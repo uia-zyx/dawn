@@ -1,11 +1,37 @@
 {
   "dependencies": {
+    "@babylonjs/core": "^8.56.2",
     "@fontsource/anton": "^5.3.1",
-    "three": "^0.160.0"
+    "@radix-ui/react-dialog": "^1.3.6",
+    "clsx": "^2.1.1",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.94.0",
+    "pathfinding": "^0.4.18",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "seedrandom": "^3.0.5",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "test": "vitest run"
   },
-  "version": "0.1.0",
-  "name": "dead-signal"
+  "version": "0.2.0",
+  "name": "dead-signal",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pathfinding": "^0.1.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/seedrandom": "^3.0.8",
+    "@vitejs/plugin-react": "^5.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^4.1.12"
+  },
+  "type": "module"
 }

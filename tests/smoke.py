@@ -1,66 +1,102 @@
-"""Run after npm run build with Python Playwright and Chromium."""
+"""Offline production bundle test. Run after npm run build."""
 from pathlib import Path
 import shutil
+import json
 from playwright.sync_api import sync_playwright
 
 html = Path(__file__).resolve().parents[1] / "dist/index.html"
 with sync_playwright() as api:
     browser = api.chromium.launch(executable_path=shutil.which("chromium"),
                                   args=["--enable-unsafe-swiftshader"])
-    page = browser.new_page(offline=True)
+    page = browser.new_page(offline=True, viewport={"width":960,"height":540})
+    page.set_default_timeout(30000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on('console', lambda m: print(m.text[:180]) if m.type=='error' else None)
     page.route("http://localhost/", lambda r: r.fulfill(path=html,content_type="text/html"))
+    page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);sessionStorage.removeItem("fixture")}""")
     page.goto("http://localhost/")
-    page.click("#start")
-    page.click("dialog button")
-    run = page.evaluate
+    page.evaluate("localStorage.setItem('ds.shadows','false')")
     key = page.keyboard.press
-    assert run("state==='playing' && chunks.size===9")
-    key("e")
-    assert run("player.car===cars[0]")
-    key("w")
-    run("damageObject(chunks.get('0,0').objects[0],1000)")
-    key("Escape")
-    assert run("state==='paused'")
-    page.reload()
+    def read():
+        return page.evaluate("JSON.parse(localStorage.getItem('ds.save.2'))")
+    def select():
+        page.locator('#actions button').first.click()
+    def load(s):
+        page.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)", s)
+        page.reload()
+        page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
+        page.wait_for_selector('#hud')
     page.click("#start")
-    assert run("player.car===cars[0] && destroyed.size && !chunks.get('0,0').objects.some(o=>destroyed.has(o.id))")
+    select()
+    key("e")
+    page.wait_for_selector('#carHealth')
+    page.keyboard.down('w')
+    page.wait_for_function("parseInt(document.querySelector('#ammo').innerText)>1")
+    page.keyboard.up('w')
+    key('Escape')
+    assert read()['player']['car']==0 and read()['cars'][0]['fuel']<100
+    page.reload()
+    page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
+    page.wait_for_selector('#carHealth')
     key("e")
     key("p")
     key("2")
-    assert run("!player.car && currentWeapon===1 && weatherIndex===1")
-    run("Object.assign(player,{x:4,z:4});zombies=[]")
+    key("i")
+    page.get_by_text("Рюкзак",exact=True).wait_for()
+    key("Escape")
+    page.wait_for_selector('#modal',state='hidden')
+    key("Escape")
+    s=read()
+    assert s['player']['car']==-1 and s['currentWeapon']==1 and s['weatherIndex']==1
+    s['player'].update(x=4,z=4)
+    s['zombies']=[]
+    load(s)
     page.keyboard.down("w")
-    page.wait_for_function("player.z<-4.2",timeout=30000)
+    page.wait_for_function("document.querySelector('#tip').innerText.includes('[Q]')")
     page.keyboard.up("w")
     key("q")
-    page.click("dialog button:first-child")
-    assert run("choices[0] && goal()===route[1]")
-    # Travel instantly between radios to exercise the dialogue graph in isolation.
-    run("""() => {
-        while(choices.length<13){
-            const g=goal();
-            player.x=g.x; player.z=g.z; updateWorld();
-            if(obstacleAt(g.x,g.z,.38))throw Error(g.title);
-            contact();
-            document.querySelector('dialog button').click();
-        }
-        player.x=goal().x; player.z=goal().z;updateWorld();
-        contact();
-    }""")
-    assert "Новый рассвет" in page.inner_text("#actions")
-    assert "Последний поезд" in page.inner_text("#actions")
-    page.get_by_text("Новый рассвет",exact=True).click()
-    page.click("dialog button")
-    assert run("goal()===null && ending==='Новый рассвет'")
-    run("choices.fill(false);ending='';contact()")
-    for title in ["Тишина","Наследие","Один среди мёртвых"]:
-        assert title in page.inner_text("#actions")
+    select()
+    assert read()['choices']==[True]
+    print('PASS driving, fuel, save, weather, weapons, backpack, first objective')
+    s=read()
+    s['player'].update(x=19.5,z=-5.4)
+    load(s)
+    page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
+    key("e")
     key("Escape")
+    assert len(read()['openDoors'])==1
+    load(read())
+    for i in range(3):
+        key('v')
+        page.wait_for_timeout(1450)
+    key('Escape')
+    assert read()['destroyed']
+    print('PASS doors and melee destruction')
+    s["player"].update(x=19,z=-37)
+    s["supplies"].update(wood=3)
+    load(s)
+    key("i")
+    for caption in ["Набрать речную воду","Рыбачить","Развести костёр","Вскипятить воду","Приготовить рыбу"]:
+        page.locator("#actions button").filter(has_text=caption).click()
+    assert read()["supplies"]["water"]==s["supplies"]["water"]+1
+    assert read()["supplies"]["food"]==s["supplies"]["food"]+1
+    assert read()["fires"]
+    print("PASS fishing, fire, boiled water, cooking")
+    for yes, names in [(True,['Новый рассвет','Последний поезд']), (False,['Наследие','Один среди мёртвых'])]:
+        s['choices']=[yes]*13
+        s['player'].update(x=68,z=-156)
+        load(s)
+        key("q")
+        for name in ['Тишина']+names:
+            page.get_by_text(name,exact=True).wait_for()
+        page.get_by_text(names[0],exact=True).click()
+        assert read()['ending']==names[0]
     page.reload()
     page.click("#free")
-    assert run("survival && !goal()")
+    page.fill("input","test-seed")
+    select()
+    page.wait_for_function("document.querySelector('#wave').innerText==='ВЫЖИВАНИЕ'")
     assert not errors, errors
-    print("PASS: offline launch, car, destruction, reload, walking, weather, weapons, radio route, ending options, survival")
+    print("PASS five ending options and survival")
     browser.close()

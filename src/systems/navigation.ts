@@ -1,0 +1,80 @@
+import PF from "pathfinding";
+import type { Zombie, Point } from "../engine/types";
+import { world as w } from "../engine/state";
+import { dist } from "../engine/math";
+import { obstacleAt } from "../engine/collision";
+import { balance } from "../config/balance";
+
+export function clearLine(a: Point, b: Point, r = 0.06) {
+  const steps = Math.ceil(dist(a, b) / 0.4);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (obstacleAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r))
+      return false;
+  }
+  return true;
+}
+const finder = new PF.AStarFinder({
+  diagonalMovement: PF.DiagonalMovement.OnlyWhenNoObstacles,
+});
+function detour(z: Zombie, target: Point) {
+  const x = Math.floor(z.x) - 12,
+    y = Math.floor(z.z) - 12;
+  const grid = new PF.Grid(25, 25);
+  for (let a = 0; a < 25; a++)
+    for (let b = 0; b < 25; b++) {
+      if (obstacleAt(x + a + 0.5, y + b + 0.5, z.radius))
+        grid.setWalkableAt(a, b, false);
+    }
+  const clamp = (n: number) => Math.max(0, Math.min(24, n));
+  return finder
+    .findPath(
+      12,
+      12,
+      clamp(Math.floor(target.x) - x),
+      clamp(Math.floor(target.z) - y),
+      grid,
+    )
+    .slice(1)
+    .map(([a, b]) => [a + x + 0.5, b + y + 0.5]);
+}
+export function pursue(z: Zombie, dt: number, night: boolean) {
+  const p = w.player,
+    d = dist(p, z);
+  z.memory = (z.memory ?? 0) - dt;
+  z.repath = (z.repath ?? 0) - dt;
+  if (z.repath <= 0) {
+    z.repath = 0.38 + Math.random() * 0.27;
+    const noise =
+      w.gunshot > 0
+        ? 40
+        : p.car && Math.abs(p.car.speed) > 1
+          ? 31
+          : p.moving
+            ? w.crouching
+              ? 2
+              : w.running
+                ? 17
+                : 8
+            : 1;
+    const visible =
+      d <
+        balance.sight[w.weatherIndex] *
+          (night ? 0.68 : 1) *
+          (w.crouching ? 0.55 : 1) && clearLine(z, p);
+    if (visible || d < noise * balance.hearing[w.weatherIndex]) {
+      z.last = { x: p.x, z: p.z };
+      z.memory = balance.memory;
+    }
+    if (z.last && z.memory > 0)
+      z.path = clearLine(z, z.last, z.radius) ? [] : detour(z, z.last);
+  }
+  if (!z.last || z.memory <= 0) return null;
+  while (
+    z.path?.length &&
+    Math.hypot(z.x - z.path[0][0], z.z - z.path[0][1]) < 0.27
+  )
+    z.path.shift();
+  const node = z.path?.[0];
+  return node ? { x: node[0], z: node[1] } : z.last;
+}

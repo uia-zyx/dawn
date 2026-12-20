@@ -1,0 +1,61 @@
+import { updateZone } from "./anomalies";
+import { gamepad } from "./gamepad";
+import { balance } from "../config/balance";
+import { updateVitals } from "./survival";
+import { scene } from "../engine/render";
+import { updateWorld } from "../engine/world";
+import { updateParticles } from "../systems/particles";
+import { updatePlayer } from "../systems/player";
+import { updateZombies } from "../systems/infected";
+import { updateDrops } from "../systems/drops";
+import { updateWeather } from "../systems/weather";
+import { renderModels } from "../engine/models";
+import { updateCamera } from "../engine/camera";
+import { updateHUD } from "../systems/hud";
+import { save } from "../systems/save";
+import { world } from "../engine/state";
+addEventListener("pagehide", () => {
+  if (world.state === "playing" || world.state === "reading") save();
+});
+scene.shadowsEnabled = world.shadows;
+export let autosave = 0;
+// Основной игровой цикл
+
+export let previous = performance.now();
+
+export function loop(now: number) {
+  requestAnimationFrame(loop);
+
+  let dt = Math.min(0.04, (now - previous) / 1000);
+  previous = now;
+
+  gamepad();
+  if (world.state === "playing") {
+    world.elapsed += dt;
+
+    updateWeather(dt);
+    updateZone();
+    updateVitals(dt);
+    if (world.state !== "playing") return;
+    updatePlayer(dt);
+    updateWorld();
+
+    updateZombies(dt);
+
+    if (world.state !== "playing") return;
+
+    updateDrops(dt);
+    updateParticles(dt);
+
+    updateCamera(dt);
+    renderModels();
+    updateHUD(dt);
+    if ((autosave += dt) >= balance.saveInterval) {
+      save();
+      autosave = 0;
+    }
+    scene.render();
+  }
+}
+
+requestAnimationFrame(loop);

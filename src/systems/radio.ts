@@ -1,0 +1,111 @@
+import { zones } from "../config/anomalies";
+import { show } from "../ui/store";
+import { weapons } from "../config/weapons";
+import { route, endings } from "../config/route";
+import { dist } from "../engine/math";
+import { spawnZombie } from "../systems/infected";
+import { changeWeather } from "../systems/weather";
+import { sound } from "../systems/audio";
+import { resumeGame } from "../systems/session";
+import { notify } from "../systems/hud";
+import { save } from "../systems/save";
+import { world } from "../engine/state";
+export const goal = () =>
+  world.survival || world.ending ? null : route[world.choices.length];
+export function journal() {
+  world.state = "reading";
+  const g = goal();
+  show(
+    g?.title || world.ending || "Выживание",
+    (g
+      ? "Цель — " +
+        g.place +
+        " · " +
+        Math.ceil(dist(world.player, g)) +
+        " м\nПодойдите к жёлтому маяку и нажмите Q."
+      : endings[world.ending] ||
+        "Отбивайтесь от волн заражённых. В этом режиме прогресс кампании сохраняется отдельно.") +
+      "\n\n" +
+      world.choices
+        .map(
+          (v, i) => route[i].title + " — " + (v ? route[i].yes : route[i].no),
+        )
+        .slice(-4)
+        .join("\n"),
+    world.seen.length
+      ? [
+          [
+            "Наблюдения",
+            () =>
+              show(
+                "Аномалии",
+                world.seen
+                  .map((i) => zones[i].name + " · " + zones[i].note)
+                  .join("\n\n"),
+                [["Вернуться", resumeGame]],
+              ),
+          ],
+          ["Вернуться", resumeGame],
+        ]
+      : [["Вернуться", resumeGame]],
+  );
+}
+export function finish(name: string) {
+  world.ending = name;
+  save();
+  journal();
+}
+export function contact() {
+  if (world.zone === 1) return notify("Радиосвязь недоступна");
+  const g = goal();
+  if (!g) return journal();
+  if (dist(world.player, g) > 3)
+    return notify(
+      "Подойдите к маяку · " + Math.ceil(dist(world.player, g)) + " м",
+    );
+  world.state = "reading";
+  sound(540, 0.13);
+  const n = world.choices.length;
+  if (n === 13) {
+    const support = world.choices.filter(Boolean).length;
+    const options = ["Тишина"];
+    if (world.choices[8] && world.choices[11] && support >= 7)
+      options.push("Новый рассвет");
+    if (world.choices[9] && support >= 4) options.push("Последний поезд");
+    if (!world.choices[10]) options.push("Наследие");
+    if (support < 4) options.push("Один среди мёртвых");
+    return show(
+      g.title,
+      g.text,
+      options.map((name) => [name, () => finish(name)]),
+    );
+  }
+  function choose(yes: boolean) {
+    world.choices.push(yes);
+    if (yes) {
+      world.player.hp = Math.min(100, world.player.hp + 20);
+      if (n === 1)
+        world.cars.forEach((c) => {
+          if (c.hp > 0) c.hp = c.maxHp;
+        });
+    } else {
+      world.player.meds++;
+      weapons[1].reserve += 30;
+    }
+    if (n === 3) changeWeather(4);
+    if (n === 6) changeWeather(2);
+    if (n === 12 && yes) for (let i = 0; i < 6; i++) spawnZombie();
+    world.player.invincible = 2;
+    save();
+    resumeGame();
+    notify(
+      yes
+        ? "Союзники оказали помощь · +20 к здоровью"
+        : "+1 аптечка · +30 патронов",
+    );
+  }
+  show(n + 1 + " / " + g.title, g.text, [
+    [g.yes, () => choose(true)],
+    [g.no, () => choose(false)],
+  ]);
+}

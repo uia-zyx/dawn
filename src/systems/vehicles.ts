@@ -1,0 +1,222 @@
+import { swimming } from "../engine/river";
+import { balance } from "../config/balance";
+import type { Car } from "../engine/types";
+import { clamp, dist } from "../engine/math";
+import { chunks } from "../engine/world";
+import { obstacleAt, moveEntity, damageObject } from "../engine/collision";
+import { burst } from "../systems/particles";
+import { hurtPlayer } from "../systems/player";
+import { killZombie } from "../systems/infected";
+import { sound, noise } from "../systems/audio";
+import { keys } from "../systems/input";
+import { notify } from "../systems/hud";
+import { world } from "../engine/state";
+export function createCar(x: number, z: number, color: number, angle = 0) {
+  const car = {
+    x,
+    z,
+    fuel: 100,
+    angle,
+    color,
+    speed: 0,
+    vx: 0,
+    vz: 0,
+    hp: 160,
+    maxHp: 160,
+    hitCD: 0,
+  };
+
+  world.cars.push(car);
+  return car;
+}
+
+export function nearestCar() {
+  let best = null;
+  let distance = 3.4;
+
+  for (const car of world.cars) {
+    let d = dist(world.player, car);
+
+    if (car.hp > 0 && d < distance) {
+      best = car;
+      distance = d;
+    }
+  }
+
+  return best;
+}
+
+export function toggleCar() {
+  if (world.player.car) {
+    let car = world.player.car;
+
+    for (let i = 0; i < 12; i++) {
+      let a = car.angle + Math.PI / 2 + (i * Math.PI) / 6;
+      let x = car.x + Math.sin(a) * 2.1;
+      let z = car.z + Math.cos(a) * 2.1;
+
+      if (!obstacleAt(x, z, 0.4)) {
+        world.player.x = x;
+        world.player.z = z;
+
+        world.player.car = null;
+        car.speed *= 0.25;
+        world.player.invincible = 0.7;
+
+        sound(180, 0.12);
+        return;
+      }
+    }
+
+    notify("НЕТ МЕСТА ДЛЯ ВЫХОДА");
+    return;
+  }
+
+  let car = nearestCar();
+
+  if (car) {
+    world.player.car = car;
+    world.player.x = car.x;
+    world.player.z = car.z;
+    world.reloadTime = 0;
+    world.mouseDown = false;
+
+    sound(95, 0.45, 0.12, "sawtooth");
+
+    notify("WASD — ЕХАТЬ · ПРОБЕЛ — ТОРМОЗ");
+  }
+}
+
+export function updateDriving(dt: number) {
+  let car = world.player.car;
+
+  if (!car) return;
+
+  let throttle = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+
+  let steer = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+
+  if (car.fuel <= 0) throttle = 0;
+  car.fuel = Math.max(
+    0,
+    car.fuel - Math.abs(car.speed) * dt * balance.fuelPerMeter,
+  );
+  car.speed += throttle * 16 * dt;
+
+  if (!throttle) car.speed *= Math.exp(-1.25 * dt);
+
+  if (keys.Space) car.speed *= Math.exp(-4.5 * dt);
+
+  car.speed = clamp(car.speed, -10, 25);
+
+  let turn = Math.min(1, Math.abs(car.speed) / 4);
+
+  car.angle += steer * turn * dt * 2.15 * Math.sign(car.speed || 1);
+
+  const grip = keys.Space ? 2.1 : [8, 5, 3.8, 8, 4.5][world.weatherIndex];
+
+  const targetVX = Math.sin(car.angle) * car.speed;
+  const targetVZ = Math.cos(car.angle) * car.speed;
+
+  car.vx += (targetVX - car.vx) * Math.min(1, dt * grip);
+  car.vz += (targetVZ - car.vz) * Math.min(1, dt * grip);
+
+  car.hitCD -= dt;
+
+  let impactSpeed = Math.abs(car.speed);
+
+  if (swimming({ x: car.x + car.vx * dt, z: car.z + car.vz * dt })) {
+    car.vx = car.vz = car.speed = 0;
+    notify("Найдите мост · пешком можно переплыть");
+  }
+  let hit = moveEntity(car, car.vx * dt, car.vz * dt, 1.05);
+
+  if (hit && car.hitCD <= 0 && impactSpeed > 1) {
+    damageObject(hit, impactSpeed * 9);
+
+    car.hp -= Math.max(1, impactSpeed * 0.43);
+    car.speed *= hit.hp <= 0 ? 0.72 : -0.15;
+
+    car.vx *= 0.25;
+    car.vz *= 0.25;
+
+    car.hitCD = 0.22;
+    world.shake = 0.28;
+
+    noise(0.18, 0.15);
+  }
+
+  for (const z of world.zombies) {
+    if (z.hp <= 0) continue;
+
+    if (Math.hypot(z.x - car.x, z.z - car.z) < 1.65 && impactSpeed > 3.5) {
+      z.hp -= impactSpeed * 17;
+
+      z.kx = car.vx;
+      z.kz = car.vz;
+
+      burst(z.x, 0.7, z.z, 0x8d2828, 10, 4);
+
+      if (z.hp <= 0) killZombie(z);
+
+      car.speed *= 0.96;
+    }
+  }
+
+  if (Math.abs(car.speed) > 8 && Math.random() < 0.3) {
+    burst(
+      car.x - Math.sin(car.angle) * 1.7,
+      0.15,
+      car.z - Math.cos(car.angle) * 1.7,
+      0x837e71,
+      1,
+      1,
+    );
+  }
+
+  world.player.x = car.x;
+  world.player.z = car.z;
+  world.player.angle = car.angle;
+
+  if (car.hp <= 0) explodeCar(car);
+}
+
+export function explodeCar(car: Car) {
+  if (car.exploded) return;
+
+  car.exploded = true;
+  car.hp = 0;
+  car.speed = 0;
+
+  burst(car.x, 0.8, car.z, 0xff7722, 55, 8);
+  burst(car.x, 1, car.z, 0x343434, 35, 6);
+
+  noise(0.7, 0.5);
+  sound(80, 0.5, 0.17, "sawtooth");
+
+  world.shake = 0.6;
+
+  if (world.player.car === car) {
+    world.player.car = null;
+    world.player.invincible = 0;
+    hurtPlayer(25);
+    world.player.invincible = 1;
+  }
+
+  for (const z of world.zombies) {
+    if (z.hp > 0 && dist(z, car) < 5) {
+      z.hp = 0;
+      killZombie(z);
+    }
+  }
+
+  for (const chunk of chunks.values()) {
+    for (const o of [...chunk.objects]) {
+      if (dist(o, car) < 4) damageObject(o, 120);
+    }
+  }
+
+  notify("МАШИНА УНИЧТОЖЕНА");
+}
+
+// Зомби

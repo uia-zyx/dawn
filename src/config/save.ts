@@ -1,0 +1,88 @@
+import { z } from "zod";
+import { initialSupplies, initialVitals } from "./balance";
+import { weapons } from "./weapons";
+import { weatherTypes } from "./weather";
+import { route } from "./route";
+const num = z.number(),
+  flag = z.boolean(),
+  items = z.array(z.string());
+const point = z.object({
+  x: num.min(-1e7).max(1e7),
+  z: num.min(-1e7).max(1e7),
+});
+const body = point.extend({ angle: num, hp: num, step: num });
+const vehicle = point.extend({
+  angle: num,
+  hp: num,
+  maxHp: num.positive(),
+  color: num,
+  speed: num,
+  vx: num,
+  vz: num,
+  hitCD: num,
+  exploded: flag.optional(),
+  fuel: num.default(100),
+});
+const zombie = body.extend({
+  type: z.string(),
+  flash: num,
+  speed: num,
+  radius: num,
+  attack: num,
+  kx: num,
+  kz: num,
+  dead: flag,
+});
+export const schema = z.object({
+  seen: z.array(z.int().min(0).max(6)).default([]),
+  cache: flag.default(false),
+  rawWater: num.default(0),
+  fish: num.default(0),
+  fires: z.array(point.extend({ until: num })).default([]),
+  version: z.literal(2).default(2),
+  seed: z.string().max(40).default("dawn"),
+  supplies: z
+    .object({
+      water: num,
+      food: num,
+      wood: num,
+      parts: num,
+      bandages: num,
+      fuel: num,
+    })
+    .default(initialSupplies),
+  vitals: z
+    .object({ water: num, hunger: num, rest: num, temp: num, bleeding: flag })
+    .default(initialVitals),
+  openDoors: items.default([]),
+  player: body.extend({
+    stamina: num,
+    meds: num,
+    car: z.int(),
+    invincible: num,
+  }),
+  cars: z.array(vehicle),
+  choices: z.array(flag).max(route.length - 1),
+  ending: z.string(),
+  weapons: z.array(z.tuple([num, num.nullable()])).length(weapons.length),
+  currentWeapon: z
+    .int()
+    .min(0)
+    .max(weapons.length - 1),
+  elapsed: num.nonnegative(),
+  dayTime: num.min(0).max(24),
+  kills: num,
+  wave: num,
+  waveTime: num,
+  weatherIndex: z
+    .int()
+    .min(0)
+    .max(weatherTypes.length - 1),
+  weatherTime: num,
+  generated: items,
+  destroyed: items,
+  collected: items,
+  zombies: z.array(zombie).max(200),
+  drops: z.array(point.extend({ life: num, type: z.string() })),
+});
+export type Snapshot = z.infer<typeof schema>;

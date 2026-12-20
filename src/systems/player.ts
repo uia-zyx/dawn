@@ -1,0 +1,125 @@
+import { swimming } from "../engine/river";
+import { balance } from "../config/balance";
+import { aim } from "../engine/render";
+import { weapons } from "../config/weapons";
+import { clamp } from "../engine/math";
+import { moveEntity } from "../engine/collision";
+import { updateDriving } from "../systems/vehicles";
+import { shoot } from "../systems/combat";
+import { sound } from "../systems/audio";
+import { keys, mouse } from "../systems/input";
+import { gameOver } from "../systems/session";
+import { notify } from "../systems/hud";
+import { world } from "../engine/state";
+export function updatePlayer(dt: number) {
+  world.player.invincible = Math.max(0, world.player.invincible - dt);
+
+  world.running = false;
+  world.crouching = false;
+  if (world.player.car) {
+    updateDriving(dt);
+    return;
+  }
+
+  let dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  let dz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+
+  const len = Math.hypot(dx, dz);
+
+  world.player.moving = len > 0;
+
+  if (len > 0) {
+    dx /= len;
+    dz /= len;
+  }
+
+  world.crouching = !!keys.KeyC;
+  const running =
+    !world.crouching &&
+    world.vitals.rest > 0 &&
+    (keys.ShiftLeft || keys.ShiftRight) &&
+    world.player.stamina > 1 &&
+    world.player.moving;
+
+  world.running = !!running;
+  let speed = world.crouching
+    ? balance.crouch
+    : running
+      ? balance.sprint
+      : balance.walk;
+
+  if (swimming(world.player)) {
+    speed = world.player.stamina > 0 ? 2.45 : 1.15;
+    world.player.stamina -= dt * 5;
+    world.vitals.temp = Math.max(32, world.vitals.temp - 0.12 * dt);
+  } else if (running) world.player.stamina -= dt * balance.staminaCost;
+  else world.player.stamina += dt * 14;
+
+  world.player.stamina = clamp(world.player.stamina, 0, 100);
+
+  if (world.player.moving) {
+    world.player.step += dt * (running ? 14 : 9);
+
+    moveEntity(world.player, dx * speed * dt, dz * speed * dt, 0.38);
+  }
+
+  const aimPoint = aim(mouse.x, mouse.y);
+  {
+    world.player.angle = Math.atan2(
+      aimPoint.x - world.player.x,
+      aimPoint.z - world.player.z,
+    );
+  }
+
+  world.shootCD -= dt;
+
+  if (world.reloadTime > 0) {
+    world.reloadTime -= dt;
+
+    if (world.reloadTime <= 0) {
+      let w = weapons[world.currentWeapon];
+      let n = Math.min(w.mag - w.ammo, w.reserve);
+
+      w.ammo += n;
+      w.reserve -= n;
+
+      sound(600, 0.08, 0.04);
+    }
+  }
+
+  if (world.mouseDown && world.shootCD <= 0 && world.reloadTime <= 0) shoot();
+}
+
+export function hurtPlayer(amount: number) {
+  if (world.player.invincible > 0) return;
+
+  if (amount >= 10 && Math.random() < 0.23) world.vitals.bleeding = true;
+  world.player.hp -= amount * world.difficulty;
+  world.player.invincible = 0.43;
+
+  world.damageFlash = 0.7;
+  world.shake = 0.22;
+
+  sound(120, 0.16, 0.1, "sawtooth");
+
+  if (world.player.hp <= 0) {
+    world.player.hp = 0;
+    gameOver();
+  }
+}
+
+export function heal() {
+  if (world.player.meds <= 0) {
+    notify("НЕТ АПТЕЧЕК");
+    return;
+  }
+
+  if (world.player.hp >= 100) return;
+
+  world.player.meds--;
+  world.vitals.bleeding = false;
+  world.player.hp = Math.min(100, world.player.hp + 45);
+
+  notify("+45 ЗДОРОВЬЯ");
+  sound(850, 0.2, 0.05, "sine");
+}

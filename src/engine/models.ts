@@ -1,0 +1,275 @@
+import { drawZones } from "../systems/anomalies";
+import { drawFires } from "../systems/camp";
+import { swimming } from "./river";
+import { dynamic } from "../engine/render";
+import type { Car, Person, Point } from "../engine/types";
+import { weapons } from "../config/weapons";
+import { dist } from "../engine/math";
+import { weatherParticles } from "../systems/weather";
+import { beacon } from "../engine/map";
+import { world } from "../engine/state";
+export function localBox(
+  entity: Point & { angle?: number },
+  lx: number,
+  y: number,
+  lz: number,
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  scale = 1,
+) {
+  let a = entity.angle || 0;
+  let c = Math.cos(a);
+  let s = Math.sin(a);
+
+  dynamic.box(
+    entity.x + (lx * c + lz * s) * scale,
+    (swimming(entity) ? -0.64 : 0) +
+      y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
+    entity.z + (-lx * s + lz * c) * scale,
+    w * scale,
+    h * scale * (entity === world.player && world.crouching ? 0.68 : 1),
+    d * scale,
+    color,
+    a,
+  );
+}
+
+export function drawPerson(e: Person, zombie = false) {
+  let tank = e.type === "tank";
+  let runner = e.type === "runner";
+
+  let scale = tank ? 1.35 : runner ? 0.9 : 1;
+
+  const skin = zombie
+    ? (e.flash ?? 0) > 0
+      ? 0xffeeee
+      : tank
+        ? 0x738347
+        : 0x7fa45b
+    : 0xe7ae7b;
+
+  const shirt = zombie
+    ? tank
+      ? 0x6e3e3c
+      : runner
+        ? 0x9b653c
+        : 0x465b54
+    : 0x70683b;
+
+  const pants = zombie ? 0x393e44 : 0x27364b;
+
+  let walk = zombie || e.moving ? Math.sin(e.step) * 0.13 : 0;
+
+  const b = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: number,
+  ) => localBox(e, x, y, z, w, h, d, color, scale);
+
+  // Тень
+
+  b(0, 0.075, 0.05, 0.92, 0.025, 0.62, 0x354734);
+
+  // Ноги
+
+  b(-0.17, 0.38, walk, 0.26, 0.6, 0.29, pants);
+  b(0.17, 0.38, -walk, 0.26, 0.6, 0.29, pants);
+
+  b(-0.17, 0.13, walk + 0.06, 0.29, 0.2, 0.42, 0x242826);
+  b(0.17, 0.13, -walk + 0.06, 0.29, 0.2, 0.42, 0x242826);
+
+  // Торс
+
+  b(0, 0.94, 0, 0.71, 0.72, 0.42, shirt);
+
+  // Голова
+
+  b(0, 1.58, 0, 0.59, 0.57, 0.55, skin);
+
+  // Глаза
+
+  b(-0.145, 1.59, 0.282, 0.09, 0.09, 0.045, zombie ? 0xff3b32 : 0x252b32);
+
+  b(0.145, 1.59, 0.282, 0.09, 0.09, 0.045, zombie ? 0xff3b32 : 0x252b32);
+
+  if (zombie) {
+    b(-0.42, 1.04, 0.33, 0.19, 0.21, 0.8, skin);
+    b(0.42, 1.04, 0.33, 0.19, 0.21, 0.8, skin);
+
+    b(0.13, 0.97, 0.22, 0.19, 0.24, 0.04, 0x7c3028);
+    b(0, 1.84, -0.03, 0.55, 0.12, 0.45, 0x384830);
+  } else {
+    // Каска, бронежилет и рюкзак
+
+    b(0, 1.85, 0, 0.66, 0.22, 0.62, 0x36483b);
+    b(0, 1.76, 0.25, 0.67, 0.1, 0.32, 0x485d42);
+    b(0, 0.98, 0.22, 0.57, 0.56, 0.13, 0x435243);
+    b(0, 0.96, -0.28, 0.59, 0.65, 0.27, 0x685036);
+
+    b(-0.37, 1.03, 0.23, 0.2, 0.21, 0.55, shirt);
+    b(0.37, 1.03, 0.23, 0.2, 0.21, 0.55, shirt);
+
+    b(-0.29, 1.04, 0.53, 0.18, 0.2, 0.22, skin);
+    b(0.29, 1.04, 0.53, 0.18, 0.2, 0.22, skin);
+
+    const w = weapons[world.currentWeapon];
+
+    let length = world.currentWeapon === 0 ? 0.55 : 1.05;
+
+    b(0.18, 1.13, 0.65, 0.19, 0.19, length, w.color);
+
+    b(0.18, 1.13, 0.65 + length / 2, 0.12, 0.12, 0.18, 0x1c2224);
+
+    if (world.currentWeapon >= 4)
+      b(0.18, 1.15, 0.88, 0.98, 0.08, 0.08, w.color);
+    if (world.currentWeapon === 1) {
+      b(0.18, 0.95, 0.69, 0.16, 0.32, 0.2, 0x262d29);
+    }
+  }
+}
+
+export function drawCar(car: Car) {
+  let broken = car.hp <= 0;
+  let color = broken ? 0x383433 : car.color;
+
+  const b = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    col: number,
+  ) => localBox(car, x, y, z, w, h, d, col);
+
+  // Тень
+
+  b(0, 0.07, 0, 2.2, 0.04, 4.3, 0x303637);
+
+  // Кузов
+
+  b(0, 0.63, 0, 1.98, 0.68, 3.9, color);
+  b(0, 0.91, 0.36, 1.92, 0.2, 3.28, color);
+
+  if (!broken) {
+    b(0, 1.27, -0.22, 1.75, 0.72, 2.1, 0x344957);
+    b(0, 1.68, -0.22, 1.8, 0.18, 2.17, color);
+
+    // Стойки
+
+    for (let x of [-0.83, 0.83]) {
+      for (let z of [-1.17, 0.73]) {
+        b(x, 1.3, z, 0.14, 0.73, 0.14, color);
+      }
+    }
+  }
+
+  // Бамперы
+
+  b(0, 0.43, 1.99, 2, 0.22, 0.15, 0x7d8588);
+  b(0, 0.43, -1.99, 2, 0.22, 0.15, 0x7d8588);
+
+  // Колёса
+
+  for (let x of [-1, 1]) {
+    for (let z of [-1.3, 1.3]) {
+      b(x, 0.4, z, 0.38, 0.75, 0.75, 0x202326);
+      b(x * 1.13, 0.4, z, 0.16, 0.36, 0.36, 0x858887);
+    }
+
+    // Фары
+
+    b(x * 0.65, 0.76, 1.97, 0.43, 0.2, 0.08, broken ? 0x505050 : 0xffeda8);
+
+    b(x * 0.65, 0.74, -1.97, 0.4, 0.17, 0.08, broken ? 0x505050 : 0xb92325);
+  }
+
+  if (world.player.car === car && (world.dayTime < 7 || world.dayTime > 19)) {
+    for (let side of [-1, 1]) {
+      for (let i = 1; i < 6; i++) {
+        b(
+          side * 0.58,
+          0.105,
+          2 + i * 0.8,
+          0.65 + i * 0.15,
+          0.025,
+          0.74,
+          0xb5ab77,
+        );
+      }
+    }
+  }
+}
+
+export function renderModels() {
+  dynamic.begin();
+  drawZones();
+  drawFires();
+  beacon();
+
+  if (!world.player.car) drawPerson(world.player);
+
+  for (const z of world.zombies) {
+    if (z.hp > 0) drawPerson(z, true);
+  }
+
+  for (const car of world.cars) {
+    if (dist(car, world.player) < 48) drawCar(car);
+  }
+
+  for (const drop of world.drops) {
+    if (dist(drop, world.player) > 36) continue;
+
+    let y = 0.48 + Math.sin(world.elapsed * 3 + drop.x) * 0.1;
+
+    if (drop.type === "med") {
+      dynamic.box(drop.x, y, drop.z, 0.65, 0.48, 0.53, 0xeeeeea);
+
+      dynamic.box(drop.x, y + 0.26, drop.z, 0.42, 0.05, 0.13, 0xe63838);
+
+      dynamic.box(drop.x, y + 0.27, drop.z, 0.13, 0.05, 0.42, 0xe63838);
+    } else {
+      dynamic.box(drop.x, y, drop.z, 0.7, 0.43, 0.55, 0x53613a);
+
+      dynamic.box(drop.x, y + 0.22, drop.z, 0.5, 0.08, 0.34, 0xd7ac4b);
+    }
+  }
+
+  for (const p of world.particles) {
+    dynamic.box(p.x, p.y, p.z, p.size, p.size, p.size, p.color);
+  }
+
+  for (const t of world.tracers) {
+    dynamic.box(t.x, 1.1, t.z, 0.035, 0.035, t.length, 0xffdd72, t.angle);
+  }
+
+  if (
+    world.weatherIndex === 1 ||
+    world.weatherIndex === 2 ||
+    world.weatherIndex === 4
+  ) {
+    const snow = world.weatherIndex === 2;
+
+    for (const p of weatherParticles) {
+      dynamic.box(
+        world.player.x + p.x,
+        p.y,
+        world.player.z + p.z,
+        snow ? 0.105 : 0.035,
+        snow ? 0.105 : 0.55,
+        snow ? 0.105 : 0.035,
+        snow ? 0xffffff : 0x9dc7e2,
+      );
+    }
+  }
+
+  dynamic.end();
+}
+
+// Камера

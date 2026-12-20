@@ -1,0 +1,116 @@
+import { weapons } from "../config/weapons";
+import { rand } from "../engine/math";
+import { obstacleAt, damageObject } from "../engine/collision";
+import { burst } from "../systems/particles";
+import { killZombie } from "../systems/infected";
+import { sound, noise } from "../systems/audio";
+import { world } from "../engine/state";
+export function reload() {
+  const w = weapons[world.currentWeapon];
+
+  if (world.reloadTime > 0 || w.ammo >= w.mag || w.reserve <= 0) return;
+
+  world.reloadTime = w.reload;
+  sound(330, 0.14, 0.05);
+}
+
+// Стрельба и попадания
+
+export function shoot() {
+  const w = weapons[world.currentWeapon];
+
+  if (w.ammo <= 0) {
+    reload();
+    return;
+  }
+
+  w.ammo--;
+  if (world.currentWeapon < 4) world.gunshot = 0.8;
+  world.shootCD = w.delay;
+
+  world.shake = world.currentWeapon === 2 ? 0.22 : 0.09;
+
+  if (world.currentWeapon < 4)
+    noise(world.currentWeapon === 2 ? 0.28 : 0.13, 0.25);
+  sound(world.currentWeapon === 2 ? 120 : 210, 0.12, 0.1);
+
+  const muzzleX = world.player.x + Math.sin(world.player.angle) * 0.8;
+  const muzzleZ = world.player.z + Math.cos(world.player.angle) * 0.8;
+
+  burst(muzzleX, 1.15, muzzleZ, 0xffcb50, 4, 2);
+
+  for (let i = 0; i < w.pellets; i++) {
+    let a = world.player.angle + rand(-w.spread, w.spread);
+
+    const vx = Math.sin(a);
+    const vz = Math.cos(a);
+
+    let range = world.currentWeapon === 2 ? 17 : 30;
+
+    let nearest = range;
+    let target = null;
+    let wall = null;
+
+    // Пересечение луча с зомби
+
+    for (const zombie of world.zombies) {
+      if (zombie.hp <= 0) continue;
+
+      let dx = zombie.x - world.player.x;
+      let dz = zombie.z - world.player.z;
+
+      let along = dx * vx + dz * vz;
+
+      if (along < 0 || along > nearest) continue;
+
+      const side = Math.abs(dx * vz - dz * vx);
+
+      if (side < zombie.radius + 0.12) {
+        nearest = along;
+        target = zombie;
+      }
+    }
+
+    // Проверка препятствий
+
+    for (let t = 0.35; t < nearest; t += 0.19) {
+      let x = world.player.x + vx * t;
+      let z = world.player.z + vz * t;
+
+      const o = obstacleAt(x, z, 0.055);
+
+      if (o) {
+        wall = o;
+        nearest = t;
+        target = null;
+        break;
+      }
+    }
+
+    if (target) {
+      target.hp -= w.damage;
+      target.flash = 0.11;
+
+      target.kx += vx * 1.4;
+      target.kz += vz * 1.4;
+
+      burst(target.x, 1, target.z, 0x9f3030, 5, 2);
+
+      if (target.hp <= 0) killZombie(target);
+    }
+
+    if (wall) damageObject(wall, w.damage * 0.82);
+
+    world.tracers.push({
+      x: world.player.x + (vx * nearest) / 2,
+      z: world.player.z + (vz * nearest) / 2,
+      angle: a,
+      length: nearest,
+      life: 0.055,
+    });
+  }
+
+  if (w.ammo === 0) reload();
+}
+
+// Машины

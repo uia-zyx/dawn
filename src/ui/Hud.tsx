@@ -1,0 +1,142 @@
+import { nearDoor } from "../systems/interactions";
+import clsx from "clsx";
+import { world as w } from "../engine/state";
+import { useUI } from "./store";
+import { map } from "../engine/map";
+import { dist } from "../engine/math";
+import { goal } from "../systems/radio";
+import { nearestCar } from "../systems/vehicles";
+import { weatherTypes } from "../config/weather";
+import { weapons } from "../config/weapons";
+import { useEffect, useRef } from "react";
+
+export function publishHUD() {
+  if (w.elapsed - useUI.getState().tick > 0.075)
+    useUI.setState({ tick: w.elapsed });
+}
+function Meter({
+  label,
+  value,
+  id,
+}: {
+  label: string;
+  value: number;
+  id: string;
+}) {
+  return (
+    <>
+      <div className="label">
+        {label} {Math.ceil(value)}
+      </div>
+      <div className="bar">
+        <div className="fill" id={id} style={{ width: value + "%" }} />
+      </div>
+    </>
+  );
+}
+export function Hud() {
+  const mount = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    map.width = map.height = 160;
+    map.id = "map";
+    mount.current!.append(map);
+  }, []);
+  useUI((s) => s.tick);
+  const message = useUI((s) => s.message);
+  const menu = useUI((s) => s.menu);
+  const p = w.player,
+    c = p.car,
+    g = goal(),
+    weapon = weapons[w.currentWeapon];
+  const range = g ? Math.ceil(dist(p, g)) : Infinity;
+  const tip =
+    range <= 3
+      ? "[Q] ВЫЙТИ НА СВЯЗЬ"
+      : c
+        ? "[E] ВЫЙТИ"
+        : nearDoor()
+          ? "[E] ДВЕРЬ"
+          : nearestCar()
+            ? "[E] СЕСТЬ В МАШИНУ"
+            : "";
+  return (
+    <div id="hud" style={{ display: menu ? "none" : "block" }}>
+      <div id="stats" className="panel">
+        <Meter id="health" label="ЗДОРОВЬЕ" value={p.hp} />
+        <Meter id="stamina" label="ВЫНОСЛИВОСТЬ" value={p.stamina} />
+        {c && (
+          <>
+            <Meter
+              id="carHealth"
+              label="КУЗОВ"
+              value={(100 * c.hp) / c.maxHp}
+            />
+            Топливо {Math.ceil(c.fuel)}%<br />
+          </>
+        )}
+        ✚ Аптечки {p.meds}
+        <div
+          className={clsx("needs", {
+            urgent:
+              w.vitals.bleeding || w.vitals.water < 20 || w.vitals.hunger < 20,
+          })}
+        >
+          {w.vitals.bleeding
+            ? "КРОВОТЕЧЕНИЕ"
+            : w.crouching
+              ? "СКРЫТНО"
+              : "Еда " +
+                Math.ceil(w.vitals.hunger) +
+                " · Вода " +
+                Math.ceil(w.vitals.water)}
+        </div>
+      </div>
+      <div id="score">
+        <div id="wave">
+          {g ? g.place + " · " + range + " м" : w.ending || "ВЫЖИВАНИЕ"}
+        </div>
+        <div id="kills">
+          {g && "ГЛАВА " + (w.choices.length + 1) + " / "}ВОЛНА {w.wave} / УБИТО{" "}
+          {w.kills}
+        </div>
+      </div>
+      <div id="mapPanel" className="panel">
+        <div ref={mount} />
+        <div id="worldInfo">
+          {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
+          {weatherTypes[w.weatherIndex].name}
+          <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
+        </div>
+      </div>
+      <div id="ammoPanel" className="panel">
+        <div id="weapon">{c ? "АВТОМОБИЛЬ" : weapon.name}</div>
+        <div id="ammo">
+          {c
+            ? Math.round(Math.abs(c.speed) * 3.6) + " км/ч"
+            : weapon.ammo +
+              " / " +
+              (isFinite(weapon.reserve) ? weapon.reserve : "∞")}
+        </div>
+        <div className="label">
+          {c
+            ? "ПРОБЕЛ — РУЧНИК"
+            : w.reloadTime > 0
+              ? "ПЕРЕЗАРЯДКА…"
+              : "ЛКМ — ОГОНЬ"}
+        </div>
+      </div>
+      <div id="controls">
+        WASD — движение · SHIFT — бег
+        <br />E — машина · F — аптечка
+        <br />
+        1–6 — оружие · R — перезарядка
+        <br />I — рюкзак · V — удар · C — скрытно
+        <br />J — журнал · P — погода · ESC — пауза
+      </div>
+      <div id="tip">{tip}</div>
+      <div id="message">{w.messageTime > 0 ? message : ""}</div>
+      <div id="crosshair" hidden={!!c} />
+      <div id="damage" style={{ opacity: w.damageFlash }} />
+    </div>
+  );
+}

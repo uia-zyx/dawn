@@ -1,0 +1,41 @@
+export const actions: Record<string, string> = {
+  KeyW: "Вперёд",
+  KeyS: "Назад",
+  KeyA: "Влево",
+  KeyD: "Вправо",
+  ShiftLeft: "Бег",
+  KeyC: "Скрытность",
+  KeyE: "Дверь или машина",
+  KeyQ: "Радиосвязь",
+  KeyJ: "Журнал",
+  KeyI: "Рюкзак",
+  KeyP: "Погода",
+  KeyV: "Удар",
+  KeyR: "Перезарядка",
+  KeyF: "Аптечка",
+  Space: "Ручник",
+};
+export const bindings: Record<string, string> = Object.fromEntries(
+  Object.keys(actions).map((k) => [k, k]),
+);
+try {
+  Object.assign(bindings, JSON.parse(localStorage.getItem("ds.keys") || "{}"));
+} catch {}
+export function resolveKey(code: string) {
+  const key = Object.keys(bindings).find((k) => bindings[k] === code);
+  return key ?? (actions[code] ? "" : code);
+}
+export function remap(action: string, key: string) {
+  if (
+    !actions[action] ||
+    !/^Key[A-Z]$|^ShiftLeft$|^Space$|^Arrow(Up|Down|Left|Right)$/.test(key)
+  )
+    return false;
+  const other = resolveKey(key);
+  if (actions[other]) bindings[other] = bindings[action];
+  bindings[action] = key;
+  try {
+    localStorage.setItem("ds.keys", JSON.stringify(bindings));
+  } catch {}
+  return true;
+}

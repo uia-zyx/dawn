@@ -1,0 +1,84 @@
+import type { VoxelBatch } from "./render";
+export interface Point {
+  x: number;
+  z: number;
+}
+export interface Car extends Point {
+  angle: number;
+  color: number;
+  speed: number;
+  vx: number;
+  vz: number;
+  hp: number;
+  maxHp: number;
+  hitCD: number;
+  exploded?: boolean;
+  fuel: number;
+}
+export interface Person extends Point {
+  angle: number;
+  hp: number;
+  step: number;
+  moving?: boolean;
+  type?: string;
+  flash?: number;
+}
+export interface Player extends Person {
+  stamina: number;
+  meds: number;
+  car: Car | null;
+  invincible: number;
+}
+export interface Zombie extends Person {
+  type: string;
+  flash: number;
+  speed: number;
+  radius: number;
+  attack: number;
+  kx: number;
+  kz: number;
+  dead: boolean;
+  memory?: number;
+  last?: Point;
+  path?: number[][];
+  repath?: number;
+}
+export interface Particle extends Point {
+  y: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  color: number;
+  size: number;
+}
+export interface Tracer extends Point {
+  angle: number;
+  length: number;
+  life: number;
+}
+export interface Drop extends Point {
+  life: number;
+  type: string;
+  id?: string;
+}
+export interface Chunk {
+  x0: number;
+  z0: number;
+  key: string;
+  objects: Prop[];
+  ground: number[][];
+  batch: VoxelBatch;
+  dirty: boolean;
+}
+export interface Prop extends Point {
+  w: number;
+  d: number;
+  height: number;
+  type: string;
+  id: string;
+  hp: number;
+  maxHp: number;
+  chunk: Chunk;
+  color: number;
+}

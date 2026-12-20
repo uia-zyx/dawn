@@ -1,0 +1,87 @@
+import { weapons } from "../config/weapons";
+import { resolveKey } from "../config/controls";
+import { interact, melee } from "./interactions";
+import { inventory } from "./survival";
+import { useUI } from "../ui/store";
+import { weatherTypes } from "../config/weather";
+import { heal } from "../systems/player";
+import { reload } from "../systems/combat";
+import { changeWeather } from "../systems/weather";
+import { sound } from "../systems/audio";
+import { journal, contact } from "../systems/radio";
+import { pauseGame, resumeGame } from "../systems/session";
+import { world } from "../engine/state";
+export const keys: Record<string, boolean> = {};
+export const mouse = {
+  x: innerWidth / 2,
+  y: innerHeight / 2,
+};
+
+addEventListener("mousemove", (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+
+  document.getElementById("crosshair")!.style.left = mouse.x + "px";
+  document.getElementById("crosshair")!.style.top = mouse.y + "px";
+});
+
+addEventListener("mousedown", (e) => {
+  if (e.button === 0 && world.state === "playing") world.mouseDown = true;
+});
+
+addEventListener("mouseup", () => {
+  world.mouseDown = false;
+});
+
+addEventListener("contextmenu", (e) => e.preventDefault());
+
+addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || useUI.getState().modal) return;
+  const code = resolveKey(e.code);
+  keys[code] = true;
+
+  if (code === "Space") e.preventDefault();
+  if (e.repeat) return;
+
+  if (code === "Escape") {
+    e.preventDefault();
+    if (world.state === "playing") pauseGame();
+    else if (world.state === "paused") resumeGame();
+    return;
+  }
+
+  if (world.state !== "playing") return;
+
+  if (code === "KeyQ") return contact();
+  if (code === "KeyJ") return journal();
+  if (code === "KeyE") interact();
+  if (code === "KeyI") return inventory();
+  if (code === "KeyV") melee();
+  if (code === "KeyR") reload();
+  if (code === "KeyF") heal();
+
+  if (code === "KeyP") {
+    changeWeather((world.weatherIndex + 1) % weatherTypes.length);
+  }
+
+  for (let i = 0; i < weapons.length; i++) {
+    if (code === "Digit" + (i + 1)) {
+      world.currentWeapon = i;
+      world.reloadTime = 0;
+      sound(470, 0.06, 0.04);
+    }
+  }
+});
+
+addEventListener("keyup", (e) => {
+  keys[resolveKey(e.code)] = false;
+});
+
+addEventListener("blur", () => {
+  for (const k in keys) keys[k] = false;
+  world.mouseDown = false;
+
+  if (world.state === "playing") pauseGame();
+});
+
+// Звук
