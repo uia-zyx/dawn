@@ -440,6 +440,13 @@ function createChunk(cx, cz) {
     ground(x0 + 20, -.025, z0 + 4,
         24, .07, 8, 0x494649);
 
+    // Изношенные пешеходные переходы
+    if((cx+cz)%2===0)for(let i=0;i<7;i++)
+        ground(x0+9,.023,z0+.96+i,1.55,.02,.49,0xa79e85);
+    for(let i=0;i<6;i++){
+        ground(x0+.35,.025,z0+10+i*4,.08,.015,3.88,0xb7af94);
+        ground(x0+7.65,.025,z0+10+i*4,.08,.015,3.88,0xb7af94);
+    }
     // Дорожная разметка
 
     for (let i = 10; i < 32; i += 5) {
@@ -491,9 +498,14 @@ function createChunk(cx, cz) {
     }
     let objectIndex = 0;
 
+    const placed=[];
     function addObject(type, x, z, w, d, hp, color, height) {
         const id = key + ":" + objectIndex++;
 
+        if(type==="crate" && Math.hypot(x-centerX,z-centerZ)<2){
+            x=centerX+(x<centerX?-3:3);
+        }
+        placed.push({x,z});
         if (destroyed.has(id)) return;
 
         chunk.objects.push({
@@ -627,6 +639,17 @@ function createChunk(cx, cz) {
         }
     }
 
+    addObject("lamp",x0+8.65,z0+10,.32,.32,75,0x655f59,5);
+    if(cx===0&&cz===-1)addObject("bus",1.58,-6,2.4,7.8,500,0xb74925,2.6);
+    if((cx===4&&cz===-3)||(cx===2&&cz===-5))
+        addObject("mast",x0+9.4,z0+5,2,2,700,0xc43120,12);
+    for(let i=0;i<9;i++){
+        const x=x0+10+detail()*20,z=z0+10+detail()*20;
+        if(Math.abs(x-centerX)<8 && Math.abs(z-centerZ)<8)continue;
+        if(placed.some(o=>Math.hypot(x-o.x,z-o.z)<2))continue;
+        addObject(i%2?"pine":"tree",x,z,.66,.66,65,0xac591d,4);
+    }
+
     // Припаркованные автомобили
 
     let carRoll = random();
@@ -660,7 +683,51 @@ function rebuildChunk(chunk) {
     for (const o of chunk.objects) {
         const {x, z, w, d, color, height} = o;
 
-        if (o.type === "tree") {
+        if(o.type==="bus"){
+            const part=(dx,y,dz,a,b,c,col)=>batch.box(x+dx,y,z+dz,a,b,c,col);
+            part(0,.94,0,2.4,1.15,7.8,0xb74925);
+            part(0,1.46,0,2.43,.25,7.84,0xecd699);
+            part(0,2,0,2.3,.96,7.72,0x25363d);
+            part(0,2.55,0,2.46,.21,7.9,0xcbbb95);
+            for(let i=-3;i<=3;i++)
+                part(0,2,i*1.25,2.4,1,.1,0xd4bc83);
+            for(const side of [-1,1]){
+                for(const axle of [-2.5,2.5]){
+                    part(side*1.13,.49,axle,.36,.95,.95,0x201e1c);
+                    part(side*1.29,.49,axle,.12,.42,.42,0x696657);
+                }
+                part(side*.91,.86,3.94,.37,.22,.07,0xf6c769);
+                part(0,.44,side*3.96,2.47,.24,.14,0x424139);
+                part(0,2.72,side*1.8,1.4,.15,1,0x897f69);
+            }
+            part(0,.91,3.94,1.2,.46,.08,0x292b27);
+            for(let i=0;i<4;i++)part(0,.76+i*.1,4,1.2,.04,.05,0x959381);
+        }
+        else if(o.type==="mast"){
+            for(let j=0;j<8;j++){
+                const r=1-j*.1, col=j%2 ? 0xeee0bf : 0xb43222;
+                batch.box(x,1.5*j+.1,z,r*2,.14,r*2,col);
+                for(const a of [-1,1])for(const b of [-1,1])
+                    batch.box(x+a*(r-.1),1.5*j+.8,z+b*(r-.1),.16,1.5,.16,col);
+            }
+            batch.box(x,12.2,z,.36,.42,.36,0xff3d22);
+        }
+        else if(o.type==="lamp"){
+            batch.box(x,2.4,z,.15,4.8,.15,0x49453f);
+            batch.box(x,.45,z,.34,.9,.34,0x746e5f);
+            batch.box(x-.8,4.8,z,1.76,.11,.14,0x434340);
+            batch.box(x-1.6,4.7,z,.88,.26,.4,0x343432);
+            batch.box(x-1.6,4.55,z,.76,.11,.34,0xffd272);
+        }
+        else if(o.type==="pine"){
+            batch.box(x,1.7,z,.48,3.4,.48,0x513327);
+            for(let j=0;j<5;j++){
+                const size=2.8-j*.52;
+                batch.box(x,1.65+j*.84,z,size,.99,size,[0x253e2b,0x304e32,0x375733,0x45653a,0x526d3e][j]);
+            }
+        }
+        else if (o.type === "tree") {
+
             batch.box(x, 1, z, .65, 2, .65, 0x6d492e);
             batch.box(x, 2.35, z, 2.4, 1.4, 2.4, color);
             batch.box(x, 3.2, z, 1.65, 1, 1.65, 0xc47b23);
@@ -1163,6 +1230,7 @@ function toggleCar() {
 
     if (car) {
         player.car = car;
+        player.x=car.x; player.z=car.z;
         reloadTime = 0;
         mouseDown = false;
 
@@ -1930,15 +1998,15 @@ function updateCamera(dt, instant = false) {
     camera.position.x +=
         (targetX + sx - camera.position.x) * smooth;
 
-    camera.position.y = 32;
+    camera.position.y = 26;
 
     camera.position.z +=
-        (targetZ + 22 + sz - camera.position.z) * smooth;
+        (targetZ + 26 + sz - camera.position.z) * smooth;
 
     camera.lookAt(
         camera.position.x,
         0,
-        camera.position.z - 22
+        camera.position.z - 26
     );
 
     let zoom = player.car ? .86 : 1.15;
@@ -1982,7 +2050,7 @@ function drawMap() {
         );
 
         for (const o of chunk.objects) {
-            if (o.type !== "wall" && o.type !== "tree") continue;
+            if (!["wall","tree","pine","bus"].includes(o.type)) continue;
 
             ctx.fillStyle = o.type === "wall"
                 ? "#ad9d83" : "#416346";

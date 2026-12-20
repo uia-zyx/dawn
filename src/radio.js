@@ -180,7 +180,7 @@ function launch(load,free=false){
     if(load)restore(saved);
     updateWorld();updateCamera(0,true);
     startGame();
-    if(!free&&!load)journal();
+    if(!free&&!load){save();journal();}
 }
 $("record").textContent="РЕКОРД ВЫЖИВАНИЯ　/　"+String(record).padStart(3,"0");
 if(saved){
