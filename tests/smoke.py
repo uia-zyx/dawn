@@ -1,7 +1,6 @@
 """Offline production bundle test. Run after npm run build."""
 from pathlib import Path
 import shutil
-import json
 from playwright.sync_api import sync_playwright
 
 html = Path(__file__).resolve().parents[1] / "dist/index.html"
@@ -67,9 +66,10 @@ with sync_playwright() as api:
     key("Escape")
     assert len(read()['openDoors'])==1
     load(read())
-    for i in range(3):
+    for i in range(2):
         key('v')
-        page.wait_for_timeout(1450)
+        page.wait_for_function("parseFloat(document.querySelector('#stamina').style.width)<96")
+        page.wait_for_function("parseFloat(document.querySelector('#stamina').style.width)>=99")
     key('Escape')
     assert read()['destroyed']
     print('PASS doors and melee destruction')
