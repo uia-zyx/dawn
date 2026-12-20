@@ -1,3 +1,4 @@
+import { nearbyAction } from "./search";
 import { world as w } from "../engine/state";
 import { chunks } from "../engine/world";
 import { damageObject } from "../engine/collision";
@@ -10,12 +11,15 @@ import { sound } from "./audio";
 import { toggleCar } from "./vehicles";
 import type { Prop } from "../engine/types";
 export function nearDoor() {
-  if (w.player.car) return;
+  if (w.player.car || w.floor > 1) return;
   for (const chunk of chunks.values())
     for (const o of chunk.objects)
       if (o.type === "door" && dist(o, w.player) < 2) return o;
 }
 export function interact() {
+  const action = nearbyAction();
+  if (action) return action.run();
+  if (w.floor > 1) return notify("Спуститесь на первый этаж по лестнице");
   const door = nearDoor();
   if (!door) return toggleCar();
   if (w.openDoors.has(door.id)) {
@@ -33,7 +37,13 @@ export function melee() {
   w.shootCD = 0.42;
   sound(110, 0.14);
   const target = w.zombies
-    .filter((z) => dist(z, p) < balance.meleeReach && clearLine(p, z))
+    .filter(
+      (z) =>
+        w.floor === 1 &&
+        z.hp > 0 &&
+        dist(z, p) < balance.meleeReach &&
+        clearLine(p, z),
+    )
     .sort((a, b) => dist(p, a) - dist(p, b))[0];
   if (target) {
     target.hp -= balance.meleeDamage;
@@ -45,6 +55,7 @@ export function melee() {
   for (const c of chunks.values())
     for (const o of c.objects)
       if (
+        (!o.floor || o.floor === w.floor) &&
         dist(p, o) < balance.meleeReach &&
         (!near || dist(p, o) < dist(p, near))
       )

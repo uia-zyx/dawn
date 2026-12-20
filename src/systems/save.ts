@@ -35,6 +35,9 @@ export function save() {
   try {
     const text = JSON.stringify({
       version: 2,
+      layout: 4,
+      floor: world.floor,
+      spawnTime: world.spawnTime,
       waypoints: route.map(({ x, z }) => ({ x, z })),
       cuts: [...excavated],
       seen: world.seen,
@@ -74,6 +77,8 @@ export function save() {
   }
 }
 export function restore(s: Snapshot) {
+  world.floor = s.floor;
+  world.spawnTime = s.spawnTime;
   s.cuts.forEach(([k, v]) => excavated.set(k, v));
   restoreHorde(s.resting);
   s.damage.forEach(([id, hp]) => damage.set(id, hp));

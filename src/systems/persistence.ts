@@ -19,7 +19,7 @@ export function resting() {
 export function streamHorde() {
   const p = world.player;
   world.zombies = world.zombies.filter((z) => {
-    if (z.hp <= 0) return false;
+    if (z.hp <= 0 && z.fallenAt === undefined) return false;
     if (dist(p, z) < 45) return true;
     store(z);
     return false;

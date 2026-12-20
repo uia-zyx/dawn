@@ -19,10 +19,10 @@ export function updateCamera(dt: number, instant = false) {
   camera.position.x += (targetX + sx - camera.position.x) * smooth;
 
   camera.position.y +=
-    (26 + elevation(targetX, targetZ) - camera.position.y) * smooth;
+    (34 + elevation(targetX, targetZ) - camera.position.y) * smooth;
 
   camera.position.z += (targetZ + 26 + sz - camera.position.z) * smooth;
 
-  projection(world.player.car ? 0.86 : 1.15, smooth);
+  projection(world.player.car ? 0.78 : 0.94, smooth);
   world.shake *= Math.exp(-9 * dt);
 }

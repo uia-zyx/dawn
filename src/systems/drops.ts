@@ -5,6 +5,7 @@ import { sound } from "../systems/audio";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
 export function updateDrops(dt: number) {
+  if (world.floor > 1) return;
   for (let i = world.drops.length - 1; i >= 0; i--) {
     let d = world.drops[i];
     d.life -= dt;

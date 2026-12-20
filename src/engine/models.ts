@@ -1,3 +1,5 @@
+import { route } from "../config/route";
+import { buildings } from "./buildings";
 import { elevation } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
 import { drawFires } from "../systems/camp";
@@ -6,7 +8,7 @@ import { dynamic } from "../engine/render";
 import type { Car, Person, Point } from "../engine/types";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
-import { weatherParticles } from "../systems/weather";
+import { sky, weatherParticles } from "../systems/weather";
 import { beacon } from "../engine/map";
 import { world } from "../engine/state";
 export function localBox(
@@ -58,7 +60,9 @@ export function drawPerson(e: Person, zombie = false) {
       : runner
         ? 0x9b653c
         : 0x465b54
-    : 0x70683b;
+    : e.type === "civilian"
+      ? [0x375661, 0x835240, 0xa49b7b][Math.abs(Math.floor(e.x)) % 3]
+      : 0x70683b;
 
   const pants = zombie ? 0x393e44 : 0x27364b;
 
@@ -119,6 +123,13 @@ export function drawPerson(e: Person, zombie = false) {
     b(0.13, 0.97, 0.22, 0.19, 0.24, 0.04, 0x7c3028);
     b(0, 1.84, -0.03, 0.55, 0.12, 0.45, 0x384830);
   } else {
+    if (e.type === "civilian") {
+      for (const side of [-1, 1]) {
+        b(side * 0.42, 1, 0, 0.19, 0.56, 0.27, shirt);
+        b(side * 0.42, 0.65, 0.05, 0.18, 0.2, 0.2, skin);
+      }
+      return;
+    }
     // Каска, бронежилет и рюкзак
 
     b(0, 1.85, 0, 0.66, 0.22, 0.62, 0x36483b);
@@ -294,14 +305,76 @@ export function drawCar(car: Car) {
 
 export function renderModels() {
   dynamic.begin();
+  buildings();
   drawZones();
   drawFires();
-  beacon();
+  if (world.floor === 1) {
+    beacon();
+    for (let i = 0; i < route.length; i++) {
+      const point = route[i];
+      if (
+        world.survival ||
+        i > world.choices.length ||
+        dist(point, world.player) > 35
+      )
+        continue;
+      const x = point.x + 1.24,
+        z = point.z - 0.44;
+      const npc = {
+        x,
+        z,
+        angle: Math.atan2(world.player.x - x, world.player.z - z),
+        hp: 100,
+        step: 0,
+        type: "civilian",
+      };
+      drawPerson(npc);
+      localBox(
+        npc,
+        0,
+        1.9,
+        0,
+        0.62,
+        0.16,
+        0.58,
+        [0x91422c, 0x35383e, 0xe9e1d0, 0x34506b][i % 4],
+      );
+      localBox(npc, 0, 1.23, 0.02, 0.78, 0.21, 0.53, 0xe49836);
+    }
+  }
 
   if (!world.player.car) drawPerson(world.player);
 
   for (const z of world.zombies) {
-    if (z.hp > 0) drawPerson(z, true);
+    if (world.floor > 1) continue;
+    if (z.fallenAt !== undefined) {
+      const f = Math.min(1, (world.elapsed - z.fallenAt) / 0.48),
+        a = (f * f * Math.PI) / 2;
+      const limb = (
+        x: number,
+        y: number,
+        width: number,
+        length: number,
+        color: number,
+      ) =>
+        localBox(
+          z,
+          x,
+          0.23 + Math.cos(a) * y,
+          -Math.sin(a) * y,
+          width,
+          0.36 + (length - 0.36) * Math.cos(a),
+          0.36 + (length - 0.36) * Math.sin(a),
+          color,
+          z.type === "tank" ? 1.32 : 1,
+        );
+      limb(0, 0.92, 0.72, 0.76, 0x465b54);
+      limb(0, 1.56, 0.54, 0.52, 0x7fa45b);
+      for (const side of [-1, 1]) {
+        limb(side * 0.18, 0.32, 0.28, 0.66, 0x393e44);
+        limb(side * 0.47, 0.88, 0.2, 0.68, 0x7fa45b);
+      }
+    } else if (z.hp > 0) drawPerson(z, true);
   }
 
   for (const car of world.cars) {
@@ -309,7 +382,7 @@ export function renderModels() {
   }
 
   for (const drop of world.drops) {
-    if (dist(drop, world.player) > 36) continue;
+    if (world.floor > 1 || dist(drop, world.player) > 36) continue;
 
     let y =
       elevation(drop.x, drop.z) +
@@ -354,14 +427,12 @@ export function renderModels() {
     );
   }
 
-  if (
-    world.weatherIndex === 1 ||
-    world.weatherIndex === 2 ||
-    world.weatherIndex === 4
-  ) {
-    const snow = world.weatherIndex === 2;
-
-    for (const p of weatherParticles) {
+  {
+    for (let i = 0; i < weatherParticles.length; i++) {
+      const ratio = (i + 0.5) / weatherParticles.length,
+        snow = ratio < sky.snow;
+      if (!snow && ratio < 1 - sky.rain) continue;
+      const p = weatherParticles[i];
       dynamic.box(
         world.player.x + p.x,
         p.y + elevation(world.player.x, world.player.z),

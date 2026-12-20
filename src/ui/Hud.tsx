@@ -1,3 +1,4 @@
+import { nearbyAction } from "../systems/search";
 import { nearDoor } from "../systems/interactions";
 import clsx from "clsx";
 import { world as w } from "../engine/state";
@@ -50,15 +51,17 @@ export function Hud() {
     weapon = weapons[w.currentWeapon];
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
   const tip =
-    range <= 3
+    w.floor === 1 && range <= 3
       ? "[Q] ВЫЙТИ НА СВЯЗЬ"
       : c
         ? "[E] ВЫЙТИ"
-        : nearDoor()
-          ? "[E] ДВЕРЬ"
-          : nearestCar()
-            ? "[E] СЕСТЬ В МАШИНУ"
-            : "";
+        : nearbyAction()
+          ? "[E] " + nearbyAction()!.label
+          : nearDoor()
+            ? "[E] ДВЕРЬ"
+            : nearestCar()
+              ? "[E] СЕСТЬ В МАШИНУ"
+              : "";
   return (
     <div id="hud" style={{ display: menu ? "none" : "block" }}>
       <div id="stats" className="panel">
@@ -96,13 +99,14 @@ export function Hud() {
           {g ? g.place + " · " + range + " м" : w.ending || "ВЫЖИВАНИЕ"}
         </div>
         <div id="kills">
-          {g && "ГЛАВА " + (w.choices.length + 1) + " / "}ВОЛНА {w.wave} / УБИТО{" "}
+          {g && "ГЛАВА " + (w.choices.length + 1) + " / "}ВОЛНА {w.wave} / СБИТО{" "}
           {w.kills}
         </div>
       </div>
       <div id="mapPanel" className="panel">
         <div ref={mount} />
         <div id="worldInfo">
+          {w.floor > 1 && "Этаж " + w.floor + " · "}
           {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
@@ -127,7 +131,7 @@ export function Hud() {
       </div>
       <div id="controls">
         WASD — движение · SHIFT — бег
-        <br />E — машина · F — аптечка
+        <br />E — действие · F — аптечка
         <br />
         М — карта · G — копать
         <br />

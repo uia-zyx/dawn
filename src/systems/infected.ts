@@ -6,7 +6,7 @@ import type { Zombie } from "../engine/types";
 import { rand } from "../engine/math";
 import { obstacleAt, moveEntity, damageObject } from "../engine/collision";
 import { explodeCar } from "../systems/vehicles";
-import { burst } from "../systems/particles";
+
 import { hurtPlayer } from "../systems/player";
 import { sound } from "../systems/audio";
 import { notify } from "../systems/hud";
@@ -41,11 +41,15 @@ export function spawnZombie() {
     x,
     z,
     type,
-    hp: tank ? 210 + world.wave * 8 : runner ? 46 : 65 + world.wave * 4,
+    hp: tank
+      ? 210 + Math.min(8, world.wave) * 8
+      : runner
+        ? 46
+        : 65 + Math.min(8, world.wave) * 4,
 
     speed:
       (tank ? 1.15 : runner ? 4.1 : rand(1.35, 2.15)) +
-      Math.min(world.wave * 0.08, 1.5),
+      Math.min(world.wave * 0.035, 0.45),
 
     radius: tank ? 0.66 : 0.4,
     angle: 0,
@@ -59,14 +63,13 @@ export function spawnZombie() {
 }
 
 export function killZombie(z: Zombie) {
-  if (z.dead) return;
+  if (z.fallenAt !== undefined) return;
 
-  z.dead = true;
+  z.fallenAt = world.elapsed;
+  z.memory = 0;
+  z.kx = z.kz = 0;
   z.hp = 0;
   world.kills++;
-
-  burst(z.x, 0.8, z.z, 0x80312c, 13, 4);
-  burst(z.x, 1.2, z.z, 0x6d8d4d, 8, 3);
 
   if (Math.random() < 0.23) {
     world.drops.push({
@@ -95,24 +98,30 @@ export function updateZombies(dt: number) {
 
   world.spawnTime -= dt;
 
-  let limit = Math.min(
-    balance.maxInfected,
-    13 + world.wave * 4 + (night ? 7 : 0),
-  );
+  let limit = Math.min(balance.maxInfected, 3 + (night ? 2 : 0));
 
   if (world.spawnTime <= 0 && world.zombies.length < limit) {
     spawnZombie();
 
-    world.spawnTime = Math.max(
-      0.32,
-      1.35 - world.wave * 0.08 - (night ? 0.25 : 0),
-    );
+    world.spawnTime = rand(35, 65);
   }
 
   for (let i = 0; i < world.zombies.length; i++) {
     let z = world.zombies[i];
 
-    if (z.hp <= 0) continue;
+    if (z.fallenAt !== undefined) {
+      if (
+        world.elapsed - z.fallenAt >= 150 &&
+        Math.hypot(z.x - world.player.x, z.z - world.player.z) > 14 &&
+        !obstacleAt(z.x, z.z, z.radius)
+      ) {
+        z.hp = z.type === "tank" ? 120 : 45;
+        z.fallenAt = undefined;
+        z.attack = 1;
+      }
+      continue;
+    }
+    if (world.floor > 1) continue;
 
     z.attack -= dt;
     z.flash -= dt;
@@ -133,7 +142,7 @@ export function updateZombies(dt: number) {
     // Зомби стараются не накладываться друг на друга
 
     for (let j = 0; j < world.zombies.length; j++) {
-      if (i === j) continue;
+      if (i === j || world.zombies[j].hp <= 0) continue;
 
       let other = world.zombies[j];
 
@@ -184,8 +193,6 @@ export function updateZombies(dt: number) {
     z.kx *= Math.exp(-5 * dt);
     z.kz *= Math.exp(-5 * dt);
   }
-
-  world.zombies = world.zombies.filter((z) => z.hp > 0);
 }
 
 // Подбор предметов

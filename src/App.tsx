@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { world } from "./engine/state";
+import { launch } from "./systems/session";
 import { Atlas } from "./ui/Atlas";
 import { useUI } from "./ui/store";
 import { recover } from "./systems/save";
@@ -7,6 +10,16 @@ import { Modal } from "./ui/Modal";
 import { Menu } from "./ui/Menu";
 import "./systems/loop";
 export function App() {
+  useEffect(() => {
+    const restart = sessionStorage.getItem("ds.restart");
+    if (restart) {
+      sessionStorage.removeItem("ds.restart");
+      const [seed, free, difficulty] = JSON.parse(restart);
+      world.seed = seed;
+      world.difficulty = difficulty;
+      launch(false, free);
+    }
+  }, []);
   return (
     <>
       <Hud />

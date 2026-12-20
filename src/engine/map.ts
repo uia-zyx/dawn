@@ -26,7 +26,8 @@ export function drawMap() {
     for (let i = 0; i < chunk.ground.length; i++) {
       const [x, y, z, , , depth, color] = chunk.ground[i];
       if (
-        chunk.ground[i][4]!==3.2||depth !== 1 ||
+        chunk.ground[i][4] !== 3.2 ||
+        depth !== 1 ||
         Math.abs(x - world.player.x) > 39 ||
         Math.abs(z - world.player.z) > 39
       )
@@ -67,6 +68,7 @@ export function drawMap() {
   }
 
   for (const z of world.zombies) {
+    if (z.hp <= 0 || world.floor > 1) continue;
     ctx.fillStyle = z.type === "tank" ? "#ff941d" : "#ff5252";
     ctx.fillRect(mx(z.x) - 2, mz(z.z) - 2, 4, 4);
   }

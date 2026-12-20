@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Compass,
   Keyboard,
@@ -45,7 +46,7 @@ function settings() {
 function help() {
   show(
     "Управление",
-    "WASD   Ходьба или управление машиной\nShift  Бег      Пробел  Ручник\nМышь   Прицел   ЛКМ     Огонь\n1–6    Оружие   R       Перезарядка\nE      Машина   F       Аптечка\nQ      Связь    J       Журнал\nI      Рюкзак   V       Удар\nC      Красться E       Дверь\nP      Погода   Esc     Пауза\n\nЖёлтый ромб ведёт к цели. Красные точки — заражённые, синие — машины.",
+    "WASD   Ходьба или управление машиной\nShift  Бег      Пробел  Ручник\nМышь   Прицел   ЛКМ     Огонь\n1–6    Оружие   R       Перезарядка\nE      Машина   F       Аптечка\nQ      Связь    J       Журнал\nI      Рюкзак   V       Удар\nC      Тихий шаг     M   Карта\nE      Дверь, ящик или лестница\nP      Погода   Esc     Пауза\n\nЖёлтый ромб ведёт к цели. Красные точки — заражённые, синие — машины.",
     [
       [
         "Назначить клавиши",
@@ -62,6 +63,16 @@ function help() {
   );
 }
 export function Menu() {
+  const [seed, setSeed] = useState(
+    () =>
+      saved?.seed ||
+      localStorage.getItem("ds.seed") ||
+      crypto.getRandomValues(new Uint32Array(1))[0].toString(36),
+  );
+  const start = () => {
+    world.seed = seed.trim() || "dawn";
+    launch(false);
+  };
   const paused = useUI((s) => s.paused);
   const menu = useUI((s) => s.menu);
   if (!menu) return null;
@@ -88,17 +99,29 @@ export function Menu() {
         <div className="subtitle">МЁРТВЫЙ ЭФИР</div>
         <button
           id="start"
-          onClick={() => (paused ? resumeGame() : launch(!!saved))}
+          onClick={() =>
+            paused ? resumeGame() : saved ? launch(true) : start()
+          }
         >
           <Play fill="currentColor" />
           {paused || saved ? "ПРОДОЛЖИТЬ" : "НОВАЯ ИГРА"}
         </button>
+        {!paused && (
+          <label className="seed">
+            СИД НОВОЙ ИГРЫ
+            <input
+              maxLength={40}
+              value={seed}
+              onChange={(e) => setSeed(e.target.value)}
+            />
+          </label>
+        )}
         {saved && !paused && (
           <button
             id="new"
             onClick={() =>
               show("Новая игра", "Заменить текущее сохранение?", [
-                ["Начать заново", () => launch(false)],
+                ["Начать заново", start],
                 back,
               ])
             }
@@ -147,7 +170,7 @@ export function Menu() {
             ? "ПАУЗА / " + (goal()?.title || world.ending || "ВЫЖИВАНИЕ")
             : "РЕКОРД　/　" + String(world.record).padStart(3, "0")}
         </span>
-        <span>ALPHA　/　0.3.0</span>
+        <span>ALPHA　/　0.4.0</span>
       </div>
     </div>
   );

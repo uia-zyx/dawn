@@ -41,6 +41,7 @@ export interface Zombie extends Person {
   kx: number;
   kz: number;
   dead: boolean;
+  fallenAt?: number;
   memory?: number;
   last?: Point;
   path?: number[][];
@@ -78,6 +79,7 @@ export interface Chunk {
   dirty: boolean;
 }
 export interface Prop extends Point {
+  floor?: number;
   w: number;
   d: number;
   height: number;

@@ -11,7 +11,7 @@ import {
   shore,
 } from "./region";
 import { surface } from "./water";
-import { VoxelBatch,camera,lowPower } from "../engine/render";
+import { VoxelBatch, camera, lowPower } from "../engine/render";
 import type { Chunk } from "../engine/types";
 import { dist, seeded } from "../engine/math";
 import { createCar } from "../systems/vehicles";
@@ -59,9 +59,11 @@ export function createChunk(cx: number, cz: number) {
     hp: number,
     color: number,
     height: number,
+    floor?: number,
   ) {
     if (Math.floor(x / 32) !== cx || Math.floor(z / 32) !== cz) return;
-    const id = type + ":" + x + ":" + z;
+    const id =
+      type + ":" + x + ":" + z + (floor && floor > 1 ? ":" + floor : "");
     if (destroyed.has(id)) {
       if (["wall", "door", "window"].includes(type))
         for (let i = -1; i <= 1; i++)
@@ -86,6 +88,7 @@ export function createChunk(cx: number, cz: number) {
         d,
         hp: damage.get(id) ?? hp,
         maxHp: hp,
+        floor,
         color,
         height,
         chunk,
@@ -98,14 +101,16 @@ export function createChunk(cx: number, cz: number) {
         k = cell(x, z);
       const t = terrain(x, z);
       const plot = nearby.find(
-        (p) => Math.abs(p.x - x) < 10 && Math.abs(p.z - z) < 10,
+        (p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < p.radius + 4,
       );
       const runway = nearby.some(
         (p) =>
           p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 24,
       );
       const pad =
-        plot && Math.abs(plot.x - x) <= 6 && Math.abs(plot.z - z) <= 6;
+        plot &&
+        Math.abs(plot.x - x) <= plot.radius &&
+        Math.abs(plot.z - z) <= plot.radius;
       const start =
         Math.abs(x - route[0].x) < 5 && Math.abs(z - route[0].z - 6) < 12;
       const road = !pad && (start || t.road <= 3.6);
@@ -120,7 +125,12 @@ export function createChunk(cx: number, cz: number) {
                 0,
                 (nearby.reduce(
                   (m, p) =>
-                    Math.min(m, Math.max(Math.abs(p.x - x), Math.abs(p.z - z))),
+                    Math.min(
+                      m,
+                      Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) -
+                        p.radius +
+                        6,
+                    ),
                   40,
                 ) -
                   10) /
@@ -152,7 +162,44 @@ export function createChunk(cx: number, cz: number) {
       ground(x, base - 1.6, z, 1, 3.2, 1, color + tint);
       if (t.edge < 3) chunk.tiles.push(x - 0.5, z - 0.5);
       if (river) {
-        if (road) ground(x, 0.025, z, 0.97, 0.05, 0.92, 0x936a49);
+        if (road) {
+          const style = Math.floor(
+            Math.abs(
+              Math.sin(Math.floor(x / 96) * 13 + Math.floor(z / 96) * 47),
+            ) * 3,
+          );
+          const deck = [0x936a49, 0x646e73, 0x89857a][style] + tint;
+          if (t.road > 2.8 && style === 1) {
+            ground(x, 1.18, z, 0.93, 0.12, 0.93, 0x883729);
+            if ((i + j) % 4 === 0)
+              ground(x, 1.43, z, 0.24, 2.85, 0.24, 0xbd5033);
+          }
+          if (t.road > 2.8 && style === 2)
+            ground(x, 0.56, z, 0.94, 0.29, 0.94, 0xaaa79c);
+          ground(
+            x,
+            0.04,
+            z,
+            style === 0 ? 0.97 : 1,
+            0.08,
+            style === 0 ? 0.91 : 1,
+            deck,
+          );
+          if (t.road > 2.8) {
+            ground(
+              x,
+              0.24,
+              z,
+              0.94,
+              0.36,
+              0.94,
+              style === 1 ? 0x973e28 : 0xd9ba84,
+            );
+            if ((i + j) % 3 === 0)
+              ground(x, 0.65, z, 0.25, 1.1, 0.25, 0x474852);
+          } else if (t.road < 0.55 && style !== 0)
+            ground(x, 0.09, z, 0.5, 0.03, 0.5, 0xeacc8b);
+        }
         continue;
       }
       if (road || runway) {
@@ -174,10 +221,10 @@ export function createChunk(cx: number, cz: number) {
           ground(x, h + 0.4, z, 0.12, 0.8 + random() * 0.6, 0.1, 0x9b8d43);
       }
       const chance = random();
-      if (chance < (t.forest > 0.12 ? 0.105 : 0.021) && h < 8 && t.road > 5) {
+      if (chance < (t.forest > 0.12 ? 0.038 : 0.003) && h < 8 && t.road > 5) {
         const pine = random() > 0.36;
         add(pine ? "pine" : "tree", x, z, 0.66, 0.66, 60, 0xb85d24, 4);
-      } else if (chance > 0.981) add("rock", x, z, 1, 1, 110, 0x79716c, 0.68);
+      } else if (chance > 0.997) add("rock", x, z, 1, 1, 110, 0x79716c, 0.68);
       else if (random() < 0.45 && h < 7) {
         const size = 0.12 + random() * 0.37;
         ground(
@@ -203,25 +250,25 @@ export function createChunk(cx: number, cz: number) {
     }
   add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
   for (const site of nearby) {
-    const { x, z, kind } = site;
+    const { x, z, kind, radius: r } = site;
     const color =
       wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
-    for (let i = -3; i <= 3; i++)
+    for (let i = -r / 2; i <= r / 2; i++)
       for (const side of [-1, 1]) {
         add(
           i === 0 ? "door" : i % 2 === 0 ? "window" : "wall",
           x + i * 2,
-          z + 6 * side,
+          z + r * side,
           2,
           0.4,
           i === 0 ? 65 : 100,
           color,
           2.6,
         );
-        if (Math.abs(i) < 3)
+        if (Math.abs(i) < r / 2)
           add(
             i === 0 && side === 1 ? "door" : i % 2 ? "window" : "wall",
-            x + side * 6,
+            x + side * r,
             z + 2 * i,
             0.4,
             2,
@@ -230,22 +277,81 @@ export function createChunk(cx: number, cz: number) {
             2.6,
           );
       }
-    add("crate", x - 3, z - 3, 1.3, 1.3, 45, 0x785329, 1);
-    add("crate", x + 3, z + 3, 1.3, 1.3, 45, 0x785329, 1);
-    add("desk", x + 3, z - 3, 2, 1, 50, kind === 2 ? 0xe1eae4 : 0x75513b, 1);
-    add("lamp", x - 4, z + 7, 0.3, 0.3, 60, 0x43423c, 4);
+    for (let floor = 1; floor <= site.floors; floor++) {
+      const side = floor % 2 ? 1 : -1;
+      add("crate", x - 2 * side, z - 3, 1.3, 1.3, 45, 0x785329, 1, floor);
+      add(
+        "crate",
+        x + 2,
+        z + (floor % 3 ? 3 : 1),
+        1.3,
+        1.3,
+        45,
+        0x785329,
+        1,
+        floor,
+      );
+      add(
+        "desk",
+        x + 2 * side,
+        z - 3,
+        2,
+        1,
+        50,
+        kind === 2 ? 0xe1eae4 : 0x75513b,
+        1,
+        floor,
+      );
+      if (r >= 8) {
+        add(
+          "bed",
+          x + side * (r - 2),
+          z - 4,
+          2,
+          3,
+          50,
+          kind === 2 ? 0xe9e9d8 : 0x465854,
+          1,
+          floor,
+        );
+        add("bed", x - side * (r - 2), z + 4, 2, 3, 50, 0x884434, 1, floor);
+      }
+    }
+    add("lamp", x - 4, z + r + 1, 0.3, 0.3, 60, 0x43423c, 4);
+    if (kind === 12)
+      for (const side of [-1, 1])
+        add("pump", x + side * 4, z + r + 3, 1, 1, 80, 0xc43822, 2);
+    if (kind === 13)
+      for (const side of [-1, 1])
+        add("cooling", x + side * 6, z - r - 6, 7, 7, 650, 0xb4afa0, 16);
+    if (r >= 8)
+      for (const side of [-1, 1]) {
+        add("desk", x + side * (r - 2), z + side * 2, 2, 1, 50, 0x806248, 1);
+        for (let j = 0; j < r / 2 - 2; j++)
+          add(
+            "wall",
+            x + side * 4,
+            z + side * (r - 1 - 2 * j),
+            0.3,
+            2,
+            70,
+            color,
+            2.4,
+          );
+      }
     if (kind === 3)
       for (let i = -2; i <= 2; i++)
-        add("barrier", x + 2 * i, z - 8, 1.9, 1, 240, 0x616052, 1.5);
-    if (kind === 6) add("lighthouse", x - 8, z - 5, 3, 3, 520, 0xffddaa, 10);
+        add("barrier", x + 2 * i, z - r - 2, 1.9, 1, 240, 0x616052, 1.5);
+    if (kind === 6)
+      add("lighthouse", x - r - 2, z - 5, 3, 3, 520, 0xffddaa, 10);
     if ([1, 10].includes(kind))
-      add("mast", x - 8, z - 5, 1.6, 1.6, 350, 0xaf3932, 12);
+      add("mast", x - r - 2, z - 5, 1.6, 1.6, 350, 0xaf3932, 12);
     if (kind === 0) add("plane", x + 14, z, 7, 6, 320, 0xcacbc1, 2);
     if ([3, 5, 7, 9].includes(kind))
       for (let i = 0; i < 5; i++)
-        add("fence", x - 6 + i * 2, z - 9, 1.9, 0.25, 40, 0x916345, 1);
+        add("fence", x - 6 + i * 2, z - r - 3, 1.9, 0.25, 40, 0x916345, 1);
     if ([4, 8, 11].includes(kind))
-      add("tank", x - 8, z - 4, 2, 2, 160, 0xb44b32, 2);
+      add("tank", x - r - 2, z - 4, 2, 2, 160, 0xb44b32, 2);
     if (x >= x0 && x < x0 + 32 && z >= z0 && z < z0 + 32) {
       const id = "site:" + x + "," + z;
       if (!collected.has(id) && !world.drops.some((d) => d.id === id))
@@ -256,10 +362,14 @@ export function createChunk(cx: number, cz: number) {
           id,
           life: Infinity,
         });
-      if (!generatedCars.has(id) && kind % 3 === 1 && shore(x + 4, z + 8) > 0) {
+      if (
+        !generatedCars.has(id) &&
+        kind % 3 === 1 &&
+        shore(x + 4, z + r + 3) > 0
+      ) {
         createCar(
           x + 4,
-          z + 8,
+          z + r + 3,
           carColors[kind % carColors.length],
           Math.PI / 2,
         );
@@ -284,11 +394,36 @@ export function rebuildChunk(chunk: Chunk) {
   for (const o of chunk.objects) {
     const { x, z, w, d, color, height } = o;
 
+    if (o.floor && o.floor !== world.floor) continue;
     batch.offset = elevation(x, z);
     if (o.hp < o.maxHp) {
       batch.box(x, 0.23, z, w + 0.22, 0.31, d + 0.22, 0x4c3a32);
     }
-    if (o.type === "barrier") {
+    if (o.type === "bed") {
+      batch.box(x, 0.33, z, 2, 0.65, 3, 0x563831);
+      batch.box(x, 0.78, z, 2, 0.3, 3, color);
+      batch.box(x, 0.99, z - 1, 1.65, 0.2, 0.65, 0xe4dec6);
+    } else if (o.type === "pump") {
+      batch.box(x, 0.8, z, 1, 1.6, 0.8, color);
+      batch.box(x, 1.3, z + 0.41, 0.8, 0.42, 0.04, 0x26373e);
+      batch.box(x, 1.7, z, 1.2, 0.22, 1, 0xeee7d7);
+      batch.box(x, 3.8, z, 5, 0.3, 4, color);
+      batch.box(x, 2.5, z - 0.5, 0.2, 2.5, 0.2, 0xdacdb9);
+    } else if (o.type === "cooling") {
+      for (let i = 0; i < 16; i++) {
+        const w = 5 + Math.pow((i - 11) / 6, 2);
+        batch.box(
+          x,
+          i + 0.5,
+          z,
+          w,
+          1,
+          w,
+          i === 14 || i === 11 ? 0xbd4833 : color,
+        );
+      }
+      batch.box(x, 16, z, 4.6, 0.1, 4.6, 0x303336);
+    } else if (o.type === "barrier") {
       batch.box(x, 0.65, z, 1.9, 1.3, 1, color);
       batch.box(x, 1.38, z, 1.95, 0.2, 1.1, 0xa59983);
     } else if (o.type === "lighthouse") {
@@ -407,7 +542,7 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x - 1.6, 4.55, z, 0.76, 0.11, 0.34, 0xffd272);
     } else if (o.type === "pine") {
       batch.box(x, 1.7, z, 0.32, 3.4, 0.32, 0x513327);
-      for (let j = 0; j < 24; j+=lowPower?3:1) {
+      for (let j = 0; j < 24; j += lowPower ? 3 : 1) {
         const a = j * 2.4 + x,
           r = (1 - j / 29) * (1.26 + 0.26 * Math.sin(j + z));
         batch.box(
@@ -437,7 +572,7 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x, 1.5, z, 0.33, 3, 0.33, 0xddd4b5);
       for (let n = 0; n < 6; n++)
         batch.box(x, 0.35 + n * 0.32, z, 0.35, 0.08, 0.35, 0x3d3431);
-      for (let n = 0; n < 24; n+=lowPower?3:1) {
+      for (let n = 0; n < 24; n += lowPower ? 3 : 1) {
         const a = n * 2.4 + x,
           r = 1.36 * Math.sin((n / 24) * Math.PI);
         batch.box(
@@ -474,7 +609,12 @@ export function rebuildChunk(chunk: Chunk) {
 
       batch.box(x, 0.55, z, w + 0.04, 0.16, d + 0.04, 0x5f4229);
 
-      batch.box(x, 1.12, z, 0.2, 0.08, d, 0xc38d58);
+      if (
+        collected.has(o.id + "/parts") ||
+        [...collected].some((k) => k.startsWith(o.id + "/"))
+      )
+        batch.box(x, 1.12, z, 1, 0.06, 1, 0x35281d);
+      else batch.box(x, 1.12, z, 0.2, 0.08, d, 0xc38d58);
     } else if (o.type === "fence") {
       batch.box(x, 0.55, z, 0.2, 1.1, 0.22, color);
       batch.box(x, 0.8, z, w, 0.18, 0.22, color);
@@ -527,9 +667,12 @@ export function updateWorld() {
 
   for (const chunk of chunks.values()) {
     if (chunk.dirty) rebuildChunk(chunk);
-    const visible=Math.abs(chunk.x0+16-world.player.x)<camera.orthoRight!+21&&Math.abs(chunk.z0+16-world.player.z)<camera.orthoTop!*1.42+24
-    chunk.batch.mesh.setEnabled(visible&&chunk.batch.count>0)
-    chunk.land?.setEnabled(visible);chunk.water?.setEnabled(visible)
+    const visible =
+      Math.abs(chunk.x0 + 16 - world.player.x) < camera.orthoRight! + 21 &&
+      Math.abs(chunk.z0 + 16 - world.player.z) < camera.orthoTop! * 1.42 + 24;
+    chunk.batch.mesh.setEnabled(visible && chunk.batch.count > 0);
+    chunk.land?.setEnabled(visible);
+    chunk.water?.setEnabled(visible);
   }
 }
 

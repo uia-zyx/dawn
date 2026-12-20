@@ -41,6 +41,7 @@ addEventListener("pointerup", () => {
 addEventListener("contextmenu", (e) => e.preventDefault());
 
 addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   if (e.defaultPrevented || useUI.getState().modal) return;
   const code = resolveKey(e.code);
   keys[code] = true;
@@ -51,7 +52,6 @@ addEventListener("keydown", (e) => {
   if (world.state === "atlas" && (code === "KeyM" || code === "Escape"))
     return resumeGame();
   if (world.state === "playing" && code === "KeyM") {
-    if (world.zone === 1) return;
     world.state = "atlas";
     world.mouseDown = false;
     useUI.setState({ atlas: true });
@@ -66,6 +66,7 @@ addEventListener("keydown", (e) => {
 
   if (world.state !== "playing") return;
 
+  if (world.floor > 1 && ["KeyG", "KeyQ"].includes(code)) return;
   if (code === "KeyG") return excavate();
   if (code === "KeyQ") return contact();
   if (code === "KeyJ") return journal();

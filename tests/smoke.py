@@ -26,12 +26,16 @@ with sync_playwright() as api:
         page.reload()
         page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
         page.wait_for_selector('#hud')
+    page.fill(".seed input","winter")
     page.click("#start")
     select()
     page.mouse.click(520,235)
     page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
     key("m")
     page.wait_for_selector(".atlas")
+    page.get_by_text("Город",exact=True).click()
+    page.mouse.wheel(0,-120)
+    page.get_by_text("Я",exact=True).click()
     key("m")
     key("e")
     page.wait_for_selector('#carHealth')
@@ -60,6 +64,8 @@ with sync_playwright() as api:
     page.wait_for_function("document.querySelector('#tip').innerText.includes('[Q]')")
     page.keyboard.up("w")
     key("q")
+    page.get_by_text("Поговорить",exact=False).click()
+    page.get_by_text("Вернуться к выбору").click()
     select()
     assert read()['choices']==[True]
     print('PASS driving, fuel, save, weather, weapons, backpack, first objective')
@@ -90,6 +96,55 @@ with sync_playwright() as api:
     assert read()["supplies"]["food"]==s["supplies"]["food"]+1
     assert read()["fires"]
     print("PASS fishing, fire, boiled water, cooking")
+    from copy import deepcopy
+    fixture=deepcopy(s)
+    fixture["seed"]=original
+    site=fixture["waypoints"][2]
+    fixture["player"].update(x=site["x"]-2,z=site["z"]+3)
+    load(fixture)
+    page.wait_for_function("document.querySelector('#tip').innerText.includes('ЛЕСТНИЦА')")
+    key("e")
+    page.get_by_text("Подняться",exact=False).click()
+    assert read()["floor"]==2
+    upstairs=read()
+    upstairs["player"].update(x=site["x"]+2,z=site["z"]+1.6)
+    load(upstairs)
+    page.wait_for_function("document.querySelector('#tip').innerText.includes('ЯЩИК')")
+    key("e")
+    select()
+    taken=read()
+    assert len(taken["collected"])==len(upstairs["collected"])+1
+    load(taken)
+    key("e")
+    page.get_by_text("Забрать всё").click()
+    load(read())
+    key("e")
+    page.get_by_text("Здесь пусто.").wait_for()
+    print("PASS stairs, individual crate contents and reload")
+    fixture["floor"]=1
+    fixture["player"].update(x=fixture["waypoints"][0]["x"],z=fixture["waypoints"][0]["z"]+11)
+    infected=dict(x=fixture["player"]["x"],z=fixture["player"]["z"]-1.6,angle=0,hp=10,step=0,type="normal",flash=0,speed=0,radius=.4,attack=5,kx=0,kz=0,dead=False)
+    fixture["zombies"]=[infected]
+    load(fixture)
+    key("v")
+    key("Escape")
+    assert read()["zombies"][0]["fallenAt"]>=0
+    load(read())
+    key("Escape")
+    assert read()["zombies"][0]["hp"]==0
+    print("PASS fallen infected persist on reload")
+    fixture["zombies"]=[]
+    fixture["player"].update(hp=1)
+    fixture["elapsed"]=2.96
+    fixture["vitals"]["bleeding"]=True
+    load(fixture)
+    page.get_by_text("Вы погибли",exact=True).wait_for()
+    select()
+    page.get_by_role("heading",name="Последний автобус",exact=True).wait_for()
+    reset=read()
+    assert reset["seed"]==original and reset["choices"]==[] and reset["player"]["hp"]==100
+    assert (reset["player"]["x"],reset["player"]["z"])==(s["waypoints"][0]["x"],s["waypoints"][0]["z"]+11)
+    print("PASS restart from bus with same seed")
     s["seed"]=original
     for yes, names in [(True,['Новый рассвет','Последний поезд']), (False,['Наследие','Один среди мёртвых'])]:
         s['choices']=[yes]*13
@@ -102,7 +157,7 @@ with sync_playwright() as api:
         assert read()['ending']==names[0]
     page.reload()
     page.click("#free")
-    page.fill("input","test-seed")
+    page.fill("#modal input","test-seed")
     select()
     page.wait_for_function("document.querySelector('#wave').innerText==='ВЫЖИВАНИЕ'")
     assert not errors, errors

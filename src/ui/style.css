@@ -493,22 +493,75 @@ p {
   color: inherit;
   margin: 0;
 }
+.seed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: bold 11px monospace;
+  color: #e3cda9;
+  margin: 6px 0;
+}
+.seed input {
+  color: white;
+  border: 1px solid #bcab8566;
+  background: #131916b8;
+  padding: 5px 8px;
+  min-width: 0;
+  flex: 1;
+  user-select: text;
+}
 .atlas {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-content: center;
-  background: #10171bea;
-  gap: 12px;
-  color: #ffe9bb;
   z-index: 20;
+  background: #10171b;
+  color: #ffe9bb;
+  overflow: hidden;
 }
 .atlas canvas {
-  width: min(72vh, 93vw);
-  border: 1px solid #dcb06a;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.atlas canvas:active {
+  cursor: grabbing;
+}
+.atlas header,
+.atlas footer {
+  position: absolute;
+  background: #111b1cec;
+  padding: 14px 18px;
+  left: 2%;
+  font: bold 14px monospace;
+}
+.atlas header {
+  top: 3%;
+  pointer-events: none;
+}
+.atlas footer {
+  bottom: 3%;
+  right: 2%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.atlas footer span {
+  flex: 1;
 }
 .atlas button {
   background: #ffb443;
   color: #151c21;
   text-shadow: none;
+  width: auto;
+  margin: 0;
+  padding: 8px 14px;
+}
+@media (max-height: 700px) {
+  #menuBox h1 {
+    font-size: 13vh;
+  }
+  .subtitle {
+    margin: 8px 0 12px;
+  }
 }

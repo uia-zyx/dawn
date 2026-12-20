@@ -32,6 +32,7 @@ const zombie = body.extend({
   kx: num,
   kz: num,
   dead: flag,
+  fallenAt: num.optional(),
 });
 export const schema = z.object({
   seen: z.array(z.int().min(0).max(6)).default([]),
@@ -40,6 +41,9 @@ export const schema = z.object({
   fish: num.default(0),
   fires: z.array(point.extend({ until: num })).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
+  layout: z.int().default(3),
+  floor: z.int().min(1).max(9).default(1),
+  spawnTime: num.default(35),
   version: z.literal(2).default(2),
   seed: z.string().max(40).default("dawn"),
   supplies: z

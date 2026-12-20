@@ -6,6 +6,14 @@ import { rand, clamp } from "../engine/math";
 import { sound, noise } from "../systems/audio";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
+export const sky = {
+  light: 1,
+  rgb: [0.57, 0.75, 0.83],
+  rain: 0,
+  snow: 0,
+  storm: 0,
+  cold: 0,
+};
 export const weatherParticles: (Point & { y: number })[] = [];
 
 for (let i = 0; i < 650; i++) {
@@ -18,7 +26,7 @@ for (let i = 0; i < 650; i++) {
 
 export function changeWeather(index: number) {
   world.front = world.weatherIndex = index;
-  world.weatherTime = rand(45, 95);
+  world.weatherTime = rand(240, 480);
 
   notify("ПОГОДА: " + weatherTypes[index].name);
 }
@@ -30,7 +38,7 @@ export function updateWeather(dt: number) {
     changeWeather(Math.floor(Math.random() * weatherTypes.length));
   }
 
-  world.dayTime = (world.dayTime + dt * 0.065) % 24;
+  world.dayTime = (world.dayTime + dt / 150) % 24;
 
   world.flash = Math.max(0, world.flash - dt);
   const p = world.player,
@@ -38,11 +46,12 @@ export function updateWeather(dt: number) {
     height = elevation(p.x, p.z);
   const localFog =
     t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
+  sky.cold += (Number(world.front === 2) - sky.cold) * (1 - Math.exp(-dt / 12));
   world.air = Math.round(
     9 +
       6 * Math.cos(((world.dayTime - 14) * Math.PI) / 12) -
       height * 1.35 -
-      (world.front === 2 ? 14 : 0),
+      sky.cold * 14,
   );
   world.weatherIndex =
     height > 10 || (world.air <= 0 && [1, 4].includes(world.front))
@@ -51,6 +60,18 @@ export function updateWeather(dt: number) {
         ? 3
         : world.front;
   const weather = weatherTypes[world.weatherIndex];
+  const blend = 1 - Math.exp(-dt / 8);
+  sky.light += (weather.light - sky.light) * blend;
+  sky.storm += (Number(world.weatherIndex === 4) - sky.storm) * blend;
+  sky.rain +=
+    (Number(world.weatherIndex === 1 || world.weatherIndex === 4) - sky.rain) *
+    blend;
+  sky.snow += (Number(world.weatherIndex === 2) - sky.snow) * blend;
+  const rgb = [16, 8, 0].map(
+    (shift, i) =>
+      (sky.rgb[i] +=
+        (((weather.color >> shift) & 255) / 255 - sky.rgb[i]) * blend),
+  );
 
   const daylight = clamp(
     Math.sin(((world.dayTime - 6) / 24) * Math.PI * 2) * 1.4,
@@ -60,17 +81,16 @@ export function updateWeather(dt: number) {
 
   world.lightning = Math.max(0, world.lightning - dt * 4);
 
-  if (world.weatherIndex === 4 && Math.random() < dt * 0.1) {
+  if (sky.storm > 0.55 && Math.random() < dt * 0.1) {
     world.lightning = 1;
 
     noise(0.95, 0.18);
     sound(65, 0.65, 0.1, "sawtooth");
   }
 
-  ambient.intensity =
-    0.28 + daylight * weather.light * 0.54 + world.lightning * 2;
+  ambient.intensity = 0.28 + daylight * sky.light * 0.54 + world.lightning * 2;
 
-  sun.intensity = daylight * weather.light * 0.82 + world.lightning * 3;
+  sun.intensity = daylight * sky.light * 0.82 + world.lightning * 3;
 
   sun.position.set(
     world.player.x + Math.cos((world.dayTime / 24) * Math.PI * 2) * 35,
@@ -79,25 +99,18 @@ export function updateWeather(dt: number) {
   );
 
   sun.direction.set(world.player.x - sun.position.x, -24, 18).normalize();
-  scene.fogColor.set(
-    (weather.color >> 16) / 255,
-    ((weather.color >> 8) & 255) / 255,
-    (weather.color & 255) / 255,
-  );
+  scene.fogColor.set(rgb[0], rgb[1], rgb[2]);
   scene.fogColor.scaleInPlace(0.12 + daylight * 0.88 + world.lightning * 0.6);
   scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
   scene.fogDensity +=
-    (Math.max(weather.fog, localFog ? 0.025 : 0) - scene.fogDensity) *
-    Math.min(1, dt * 1.8);
+    (Math.max(weather.fog, localFog ? 0.025 : 0) - scene.fogDensity) * blend;
 
-  if (
-    world.weatherIndex === 1 ||
-    world.weatherIndex === 2 ||
-    world.weatherIndex === 4
-  ) {
-    const snow = world.weatherIndex === 2;
-
-    for (let p of weatherParticles) {
+  {
+    for (let i = 0; i < weatherParticles.length; i++) {
+      const ratio = (i + 0.5) / weatherParticles.length,
+        snow = ratio < sky.snow;
+      if (!snow && ratio < 1 - sky.rain) continue;
+      const p = weatherParticles[i];
       p.y -= dt * (snow ? 2.7 : 20);
       p.x +=
         dt * ((snow ? 0.7 : 3.5) + Math.sin(world.elapsed * 0.47 + p.y * 0.35));

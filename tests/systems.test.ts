@@ -77,3 +77,43 @@ it("preserves wounded infected through unloading and restoring a region", () => 
   expect(world.zombies[0]).toMatchObject({ hp: 19, type: "runner", x: 500 });
   expect(resting()).toHaveLength(0);
 });
+
+import { terrain, shore, heights, elevation, cell } from "../src/engine/region";
+it("reconstructs the same district regardless of the travel path", () => {
+  const edge = { x: 14847, z: -3584 };
+  const sample = () =>
+    Array.from({ length: 65 }, (_, i) =>
+      terrain(edge.x + i - 32, edge.z + i - 32),
+    );
+  generate("return-trip");
+  expandAround(edge);
+  const local = sample();
+  expandAround({ x: edge.x + 700, z: edge.z + 700 });
+  expandAround({ x: edge.x - 700, z: edge.z - 700 });
+  expect(sample()).toEqual(local);
+  generate("return-trip");
+  expandAround({ x: edge.x - 700, z: edge.z - 700 });
+  expandAround(edge);
+  expect(sample()).toEqual(local);
+});
+it("places the bus on land and repeats the campaign for each seed", () => {
+  for (const seed of ["dawn", "winter", "121212", "мост"]) {
+    generate(seed);
+    const targets = route.map((p) => [p.x, p.z]);
+    expect(shore(route[0].x, route[0].z + 11)).toBeGreaterThan(0);
+    expect(sites.some((s) => s.floors >= 7)).toBe(true);
+    expect(
+      sites.find((s) => s.x === route[1].x && s.z === route[1].z)?.kind,
+    ).toBe(4);
+    for (const kind of [0, 12, 13])
+      expect(sites.some((s) => s.kind === kind)).toBe(true);
+    generate(seed);
+    expect(route.map((p) => [p.x, p.z])).toEqual(targets);
+  }
+});
+it("interpolates heights across a chunk boundary", () => {
+  heights.set(cell(31, 0), 2);
+  heights.set(cell(32, 0), 4);
+  expect(elevation(32, 0.5)).toBe(3);
+  heights.clear();
+});

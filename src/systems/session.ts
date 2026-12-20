@@ -1,3 +1,5 @@
+import { del } from "idb-keyval";
+
 import { route } from "../config/route";
 import { generate } from "../engine/region";
 import { useUI, show } from "../ui/store";
@@ -7,9 +9,9 @@ import { spawnZombie } from "../systems/infected";
 import { updateCamera } from "../engine/camera";
 import { goal, journal } from "../systems/radio";
 import { notify } from "../systems/hud";
-import { saved, save, restore } from "../systems/save";
+import { slot, saved, save, restore } from "../systems/save";
 import { world } from "../engine/state";
-export function startGame() {
+export function startGame(resuming: boolean) {
   if (!world.audio) {
     try {
       const Audio = window.AudioContext;
@@ -24,15 +26,23 @@ export function startGame() {
 
   useUI.setState({ menu: false });
 
-  if (world.zombies.length === 0) {
-    for (let i = 0; i < 8; i++) spawnZombie();
+  if (!resuming && world.zombies.length === 0) {
+    for (let i = 0; i < 2; i++) spawnZombie();
   }
 
   notify(goal()?.title || world.ending || "ВЫЖИВИ КАК МОЖНО ДОЛЬШЕ");
 }
 
 export function gameOver() {
+  if (world.state === "dead") return;
   world.state = "dead";
+  if (!world.survival) {
+    try {
+      localStorage.removeItem(slot);
+      localStorage.removeItem("ds.save.1");
+    } catch {}
+    void del(slot).catch(() => {});
+  }
   world.mouseDown = false;
 
   world.record = Math.max(world.record, world.kills);
@@ -44,11 +54,22 @@ export function gameOver() {
     "Вы погибли",
     "Волна " +
       world.wave +
-      "   ·   Убито " +
+      "   ·   Сбито " +
       world.kills +
       "\nРекорд за одну жизнь — " +
       world.record,
-    [["В главное меню", () => location.reload()]],
+    [
+      [
+        "С начала · " + world.seed,
+        () => {
+          sessionStorage.setItem(
+            "ds.restart",
+            JSON.stringify([world.seed, world.survival, world.difficulty]),
+          );
+          location.reload();
+        },
+      ],
+    ],
   );
 }
 export function pauseGame() {
@@ -65,17 +86,45 @@ export function launch(load: boolean, free = false) {
   world.survival = free;
   if (!free) {
     world.difficulty = 1;
-    world.seed = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+
     world.dayTime = 16.1;
     world.weatherIndex = 0;
   }
-  if (load) restore(saved!);
+
+  if (load) {
+    const s = saved!;
+    if (s.layout < 4) {
+      try {
+        localStorage.setItem(slot + ".backup", JSON.stringify(s));
+      } catch {}
+      restore({
+        ...s,
+        damage: [],
+        collected: [],
+        destroyed: [],
+        openDoors: [],
+        cuts: [],
+        fires: [],
+        resting: [],
+        zombies: [],
+        cars: [],
+        generated: [],
+        drops: [],
+      });
+    } else restore(s);
+  }
+  if (!free)
+    try {
+      localStorage.setItem("ds.seed", world.seed);
+    } catch {}
+
   world.front = world.weatherIndex;
   generate(world.seed);
-  createInitialCar(load);
+
+  createInitialCar(load && saved!.layout >= 4);
   updateWorld();
   updateCamera(0, true);
-  startGame();
+  startGame(load);
   if (!free && !load) {
     save();
     journal();

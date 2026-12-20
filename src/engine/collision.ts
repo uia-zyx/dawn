@@ -1,3 +1,5 @@
+import { collect } from "../systems/search";
+import { atBuilding, ruinKey } from "./region";
 import { damage } from "./world";
 import { sites } from "./region";
 let collapsing = false;
@@ -9,11 +11,11 @@ import { burst } from "../systems/particles";
 import { sound } from "../systems/audio";
 import { world } from "../engine/state";
 export function obstacleAt(x: number, z: number, radius = 0.4) {
-  let minX = Math.floor((x - radius - 1.2) / CHUNK);
-  let maxX = Math.floor((x + radius + 1.2) / CHUNK);
+  let minX = Math.floor((x - radius - 4.5) / CHUNK);
+  let maxX = Math.floor((x + radius + 4.5) / CHUNK);
 
-  let minZ = Math.floor((z - radius - 1.2) / CHUNK);
-  let maxZ = Math.floor((z + radius + 1.2) / CHUNK);
+  let minZ = Math.floor((z - radius - 4.5) / CHUNK);
+  let maxZ = Math.floor((z + radius + 4.5) / CHUNK);
 
   for (let cx = minX; cx <= maxX; cx++) {
     for (let cz = minZ; cz <= maxZ; cz++) {
@@ -22,7 +24,12 @@ export function obstacleAt(x: number, z: number, radius = 0.4) {
       if (!chunk) continue;
 
       for (const o of chunk.objects) {
-        if (o.hp <= 0 || world.openDoors.has(o.id)) continue;
+        if (
+          (o.floor && o.floor !== world.floor) ||
+          o.hp <= 0 ||
+          world.openDoors.has(o.id)
+        )
+          continue;
 
         const dx = Math.max(Math.abs(x - o.x) - o.w / 2, 0);
 
@@ -43,6 +50,12 @@ export function moveEntity(
   radius: number,
 ) {
   const can = (x: number, z: number) => {
+    if (
+      entity === world.player &&
+      world.floor > 1 &&
+      !atBuilding({ x, z }, -0.65)
+    )
+      return false;
     const rise = Math.abs(elevation(x, z) - elevation(entity.x, entity.z));
     if ("radius" in entity) return !blocked(x, z) && rise < 0.71;
     if ("fuel" in entity) return rise < 0.81;
@@ -84,13 +97,8 @@ export function damageObject(o: Prop, amount: number) {
     notify("+1 дерево");
   }
   if (o.type === "crate") {
-    const s = world.supplies;
-    s.parts++;
-    s.bandages++;
-    s.water++;
-    s.food++;
-    if (Math.random() < 0.5) s.fuel++;
-    notify("Запасы в рюкзаке · I");
+    collect(o);
+    notify("Остатки припасов в рюкзаке · I");
   }
 
   let index = o.chunk.objects.indexOf(o);
@@ -100,25 +108,29 @@ export function damageObject(o: Prop, amount: number) {
   burst(o.x, 1, o.z, o.color, 18, 5);
   if (["door", "window", "wall"].includes(o.type)) {
     const site = sites.find(
-      (p) => Math.abs(p.x - o.x) <= 6 && Math.abs(p.z - o.z) <= 6,
+      (p) => Math.abs(p.x - o.x) <= p.radius && Math.abs(p.z - o.z) <= p.radius,
     );
     if (site) {
       const parts = [...chunks.values()]
         .flatMap((c) => c.objects)
         .filter(
           (q) =>
-            Math.abs(q.x - site.x) <= 6 &&
-            Math.abs(q.z - site.z) <= 6 &&
+            Math.abs(q.x - site.x) <= site.radius &&
+            Math.abs(q.z - site.z) <= site.radius &&
             ["door", "window", "wall"].includes(q.type),
         );
       const corners = parts.filter(
-        (q) => Math.abs(q.x - site.x) === 6 && Math.abs(q.z - site.z) === 6,
+        (q) =>
+          Math.abs(q.x - site.x) === site.radius &&
+          Math.abs(q.z - site.z) === site.radius,
       );
       if (
         parts.length &&
         (parts.length <= 11 || corners.length <= 1) &&
         !collapsing
       ) {
+        destroyed.add(ruinKey(site));
+        if (atBuilding(world.player) === site) world.floor = 1;
         collapsing = true;
         for (const q of parts) damageObject(q, q.hp);
         collapsing = false;
@@ -129,15 +141,6 @@ export function damageObject(o: Prop, amount: number) {
   }
 
   sound(85, 0.14, 0.07);
-
-  if (o.type === "crate" && Math.random() < 0.78) {
-    world.drops.push({
-      x: o.x,
-      z: o.z,
-      type: Math.random() > 0.35 ? "ammo" : "med",
-      life: 65,
-    });
-  }
 }
 
 // Частицы

@@ -1,77 +1,191 @@
 import { useEffect, useRef, useState } from "react";
 import { world } from "../engine/state";
-import { roads, sites, terrain } from "../engine/region";
+import { roads, sites, terrain, expandAround } from "../engine/region";
 import { goal } from "../systems/radio";
 import { dist } from "../engine/math";
 import { resumeGame } from "../systems/session";
+
 export function Atlas() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [label, setLabel] = useState("Наведите на объект");
-  const ox = world.player.x,
-    oz = world.player.z;
-  const px = (v: number) => 300 + (v - ox) / 2;
-  const pz = (v: number) => 300 + (v - oz) / 2;
+  const [center, focus] = useState({ x: world.player.x, z: world.player.z });
+  const [scale, zoom] = useState(1);
+  const [label, setLabel] = useState(
+    "Перетаскивайте карту мышью · колесо меняет масштаб",
+  );
+  const [width, resize] = useState(() =>
+    Math.round((600 * innerWidth) / innerHeight),
+  );
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const g = goal();
+  useEffect(() => {
+    const change = () => resize(Math.round((600 * innerWidth) / innerHeight));
+    addEventListener("resize", change);
+    return () => removeEventListener("resize", change);
+  }, []);
   useEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
-    for (let i = 0; i < 600; i += 2)
-      for (let j = 0; j < 600; j += 2) {
-        const t = terrain(i * 2 - 600 + ox, j * 2 - 600 + oz);
+    const px = (x: number) => width / 2 + (x - center.x) / scale,
+      pz = (z: number) => 300 + (z - center.z) / scale;
+    const left = center.x - (width * scale) / 2,
+      top = center.z - 300 * scale;
+    for (let x = left; x < left + width * scale; x += 1024)
+      for (let z = top; z < top + 600 * scale; z += 1024)
+        expandAround({ x, z });
+    for (let i = 0; i < width; i += 3)
+      for (let j = 0; j < 600; j += 3) {
+        const t = terrain(left + i * scale, top + j * scale);
         ctx.fillStyle =
           t.edge < 0
-            ? "#37748c"
+            ? "#3e8294"
             : t.wet
-              ? "#556947"
+              ? "#596846"
               : t.h > 10
                 ? "#dcd7c4"
                 : t.h > 5
                   ? "#887e6b"
                   : t.forest > 0.12
-                    ? "#283f35"
-                    : "#48563c";
-        ctx.fillRect(i, j, 2, 2);
+                    ? "#2d483b"
+                    : "#48593e";
+        ctx.fillRect(i, j, 3, 3);
       }
-    ctx.fillStyle = "#beac82";
-    for (const p of roads) ctx.fillRect(px(p.x), pz(p.z), 1.6, 1.6);
-    for (const p of sites) {
-      ctx.fillStyle = p.kind === 0 ? "#8edcf4" : "#e0cba6";
-      ctx.fillRect(px(p.x) - 2, pz(p.z) - 2, 5, 5);
+    ctx.fillStyle = "#c1b590";
+    for (const p of roads)
+      if (
+        Math.abs(p.x - center.x) < (width * scale) / 2 &&
+        Math.abs(p.z - center.z) < 300 * scale
+      )
+        ctx.fillRect(
+          px(p.x) - 1,
+          pz(p.z) - 1,
+          Math.max(1.6, 3 / scale),
+          Math.max(1.6, 3 / scale),
+        );
+    ctx.font = "bold 12px monospace";
+    ctx.lineWidth = 3;
+    const labels: { x: number; y: number; width: number }[] = [];
+    for (const s of sites) {
+      const x = px(s.x),
+        y = pz(s.z),
+        r = Math.max(2, (s.radius * 0.72) / scale);
+      if (x < 0 || x > width || y < 0 || y > 600) continue;
+      ctx.fillStyle =
+        s.kind >= 14
+          ? "#bbae92"
+          : s.kind === 13
+            ? "#ff7249"
+            : s.kind === 0
+              ? "#99e4ff"
+              : "#f2cd88";
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      if (
+        scale <= 0.6 ||
+        (scale <= 1 && s.kind < 14) ||
+        (scale <= 2 && [0, 12, 13].includes(s.kind))
+      ) {
+        const name =
+          s.name.split(" ·")[0] + (s.floors > 1 ? " " + s.floors + " эт." : "");
+        const start = x + r + 3,
+          w = ctx.measureText(name).width + 8;
+        if (
+          labels.some(
+            (b) =>
+              Math.abs(b.y - y) < 17 &&
+              start < b.x + b.width &&
+              b.x < start + w,
+          )
+        )
+          continue;
+        labels.push({ x: start, y, width: w });
+        ctx.strokeStyle = "#141b1c";
+        ctx.strokeText(name, x + r + 3, y + 4);
+        ctx.fillText(name, x + r + 3, y + 4);
+      }
     }
-    for (const p of [goal(), world.player])
+    for (const p of [g, world.player])
       if (p) {
         ctx.beginPath();
         ctx.arc(px(p.x), pz(p.z), 6, 0, Math.PI * 2);
         ctx.strokeStyle = "#191920";
-        ctx.lineWidth = 2;
         ctx.stroke();
         ctx.fillStyle = p === world.player ? "white" : "#ffaf15";
         ctx.fill();
       }
-  }, []);
+  }, [center, scale, width, g]);
   return (
     <div className="atlas">
-      <header>СЕВЕРОРЕЧЬЕ　 /　 {world.seed}　 ↑ С</header>
       <canvas
         ref={canvas}
-        width={600}
+        width={width}
         height={600}
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
+        onWheel={(e) =>
+          zoom((v) => Math.max(0.25, Math.min(4, v * (e.deltaY > 0 ? 2 : 0.5))))
+        }
+        onPointerDown={(e) => {
+          drag.current = { x: e.clientX, y: e.clientY };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerUp={(e) => {
+          if (!drag.current) return;
+          const k = (scale * 600) / innerHeight;
+          focus({
+            x: center.x - (e.clientX - drag.current.x) * k,
+            z: center.z - (e.clientY - drag.current.y) * k,
+          });
+          drag.current = null;
+          e.currentTarget.style.transform = "";
+        }}
+        onPointerMove={(e) => {
+          if (drag.current) {
+            e.currentTarget.style.transform =
+              "translate(" +
+              (e.clientX - drag.current.x) +
+              "px," +
+              (e.clientY - drag.current.y) +
+              "px)";
+            return;
+          }
           const pos = {
-            x: ((e.clientX - r.left) / r.width) * 1200 - 600 + ox,
-            z: ((e.clientY - r.top) / r.height) * 1200 - 600 + oz,
+            x: center.x + (e.clientX / innerWidth - 0.5) * width * scale,
+            z: center.z + (e.clientY / innerHeight - 0.5) * 600 * scale,
           };
-          const p = sites.reduce((a, b) =>
+          const s = sites.reduce((a, b) =>
             dist(a, pos) < dist(b, pos) ? a : b,
           );
           setLabel(
-            dist(p, pos) < 18
-              ? p.name + " · " + Math.round(dist(world.player, p)) + " м"
+            dist(s, pos) < Math.max(12, scale * 7)
+              ? s.name +
+                  " · " +
+                  s.floors +
+                  " эт. · " +
+                  Math.round(dist(world.player, s)) +
+                  " м"
               : "X " + Math.round(pos.x) + "　Z " + Math.round(pos.z),
           );
         }}
       />
-      <div>{label}</div>
-      <button onClick={resumeGame}>M　 Закрыть карту</button>
+      <header>
+        ↑ С　 СЕВЕРОРЕЧЬЕ　 /　{world.seed}　 ·　{Math.round(600 * scale)} м по
+        вертикали
+      </header>
+      <footer>
+        <span>{label}</span>
+        <button onClick={() => focus({ ...world.player })}>Я</button>
+        <button
+          onClick={() => {
+            const tower = sites
+              .filter((s) => s.kind >= 14)
+              .reduce((a, b) =>
+                dist(world.player, a) < dist(world.player, b) ? a : b,
+              );
+            focus(tower);
+            zoom(1);
+          }}
+        >
+          Город
+        </button>
+        {g && <button onClick={() => focus(g)}>Цель</button>}
+        <button onClick={resumeGame}>M　 Закрыть</button>
+      </footer>
     </div>
   );
 }

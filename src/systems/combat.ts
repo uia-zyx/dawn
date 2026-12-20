@@ -56,7 +56,7 @@ export function shoot() {
     // Пересечение луча с зомби
 
     for (const zombie of world.zombies) {
-      if (zombie.hp <= 0) continue;
+      if (world.floor > 1 || zombie.hp <= 0) continue;
 
       let dx = zombie.x - world.player.x;
       let dz = zombie.z - world.player.z;
@@ -100,8 +100,6 @@ export function shoot() {
 
       target.kx += vx * 1.4;
       target.kz += vz * 1.4;
-
-      burst(target.x, 1, target.z, 0x9f3030, 5, 2);
 
       if (target.hp <= 0) killZombie(target);
     }

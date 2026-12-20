@@ -20,8 +20,9 @@ export const engine = new Engine(
 );
 export const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
-scene.fogDensity=.006;scene.fogMode = Scene.FOGMODE_EXP2;
-export const camera = new FreeCamera("overhead", new Vector3(0, 26, 26), scene);
+scene.fogDensity = 0.006;
+scene.fogMode = Scene.FOGMODE_EXP2;
+export const camera = new FreeCamera("overhead", new Vector3(0, 34, 26), scene);
 camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 camera.setTarget(Vector3.Zero());
 camera.minZ = 0.1;
@@ -34,9 +35,11 @@ sun.diffuse = Color3.FromHexString("#ffe1ac");
 sun.shadowMinZ = 1;
 sun.shadowMaxZ = 100;
 sun.shadowFrustumSize = 58;
-export const lowPower=/swiftshader|llvmpipe|software/i.test(engine.getGlInfo().renderer)
-const shadows=new ShadowGenerator(lowPower?512:1024,sun)
-if(lowPower)shadows.getShadowMap()!.refreshRate=5
+export const lowPower = /swiftshader|llvmpipe|software/i.test(
+  engine.getGlInfo().renderer,
+);
+const shadows = new ShadowGenerator(lowPower ? 512 : 1024, sun);
+if (lowPower) shadows.getShadowMap()!.refreshRate = 5;
 shadows.usePercentageCloserFiltering = !lowPower;
 shadows.filteringQuality = ShadowGenerator.QUALITY_LOW;
 shadows.bias = 0.0006;
@@ -62,18 +65,27 @@ export function projection(target: number, smooth: number) {
   camera.orthoLeft = -top * aspect;
   camera.orthoRight = top * aspect;
 }
-let resolution=lowPower?.55:1, frames=0,total=0
-export function adapt(seconds:number){
- if(seconds>.5)return
- frames++;total+=seconds
- if(frames<50)return
- const before=resolution
- resolution=Math.min(1,Math.max(.5,resolution+(total>2?-.12:total<.86?.07:0)))
- if(before!==resolution)resize()
- frames=total=0
+let resolution = lowPower ? 0.55 : 1,
+  frames = 0,
+  total = 0;
+export function adapt(seconds: number) {
+  if (seconds > 0.5) return;
+  frames++;
+  total += seconds;
+  if (frames < 50) return;
+  const before = resolution;
+  resolution = Math.min(
+    1,
+    Math.max(0.5, resolution + (total > 2 ? -0.12 : total < 0.86 ? 0.07 : 0)),
+  );
+  if (before !== resolution) resize();
+  frames = total = 0;
 }
 function resize() {
-  engine.setSize(Math.floor(innerWidth*resolution), Math.floor(innerHeight*resolution));
+  engine.setSize(
+    Math.floor(innerWidth * resolution),
+    Math.floor(innerHeight * resolution),
+  );
   projection(zoom, 1);
 }
 resize();
@@ -83,11 +95,14 @@ export function aim(x: number, y: number) {
     x: camera.position.x + ((2 * x) / innerWidth - 1) * camera.orthoRight!,
     z:
       camera.position.z -
-      25 +
-      ((2 * y) / innerHeight - 1) * camera.orthoTop! * Math.SQRT2,
+      26 +
+      ((2 * y) / innerHeight - 1) *
+        camera.orthoTop! *
+        (Math.hypot(34, 26) / 34),
   };
-  const base = hit.z - (camera.position.y - 26);
-  for (let n = 0; n < 3; n++) hit.z = base + elevation(hit.x, hit.z);
+  const base = hit.z - ((camera.position.y - 35) * 26) / 34;
+  for (let n = 0; n < 3; n++)
+    hit.z = base + (elevation(hit.x, hit.z) * 26) / 34;
   return hit;
 }
 export class VoxelBatch {

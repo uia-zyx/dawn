@@ -2,7 +2,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { scene,lowPower } from "./render";
+import { scene, lowPower } from "./render";
 import { terrain, cell, excavated, sites } from "./region";
 import { seeded, clamp } from "./math";
 import type { Chunk } from "./types";
@@ -35,7 +35,11 @@ export function landscape(c: Chunk) {
         z = c.z0 + j,
         t = terrain(x, z);
       const near = plots.reduce(
-        (m, p) => Math.min(m, Math.max(Math.abs(x - p.x), Math.abs(z - p.z))),
+        (m, p) =>
+          Math.min(
+            m,
+            Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) - p.radius + 6,
+          ),
         100,
       );
       const strip = plots.some(
@@ -98,10 +102,14 @@ export function landscape(c: Chunk) {
         t.edge < 0 ||
         t.road < 4 ||
         t.h > 6 ||
-        plots.some((p) => Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) < 8)
+        plots.some(
+          (p) => Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) < p.radius + 2,
+        )
       )
         continue;
-      const count = Math.floor((3 + 4 * t.patch + 3 * rng())*(lowPower?.38:1));
+      const count = Math.floor(
+        (3 + 4 * t.patch + 3 * rng()) * (lowPower ? 0.38 : 1),
+      );
       for (let n = 0; n < count; n++) {
         const a = rng(),
           b = rng(),

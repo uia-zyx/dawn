@@ -1,10 +1,23 @@
+import { zones } from "../config/anomalies";
 import { createNoise2D } from "simplex-noise";
 import seedrandom from "seedrandom";
 import { dist, clamp } from "./math";
 import type { Point } from "./types";
 import { route } from "../config/route";
 
-export const sites: (Point & { name: string; kind: number })[] = [];
+export type Site = Point & {
+  name: string;
+  kind: number;
+  radius: number;
+  floors: number;
+};
+export const sites: Site[] = [];
+export const atBuilding = (p: Point, margin = 0) =>
+  sites.find(
+    (s) =>
+      Math.max(Math.abs(p.x - s.x), Math.abs(p.z - s.z)) <= s.radius + margin,
+  );
+export const ruinKey = (s: Site) => "ruin:" + s.x + ":" + s.z;
 export const roads: Point[] = [];
 export const excavated = new Map<string, number>();
 const districts = [
@@ -34,13 +47,18 @@ const kinds = [
   "Блокпост",
   "Метеопост",
   "Рынок",
+  "АЗС",
+  "АЭС",
+  "Жилой дом",
+  "Общежитие",
+  "Гостиница",
 ];
 const paths = new Map<string, Point[]>();
 const key = (x: number, z: number) =>
   Math.floor(x / 16) + "," + Math.floor(z / 16);
 let noise = createNoise2D(seedrandom("dawn"));
 function path(a: Point, b: Point) {
-  const n = Math.ceil(dist(a, b));
+  const n = Math.max(1, Math.ceil(dist(a, b) / 1.7));
   for (let i = 0; i <= n; i++) {
     const t = i / n,
       bend = Math.sin(t * Math.PI) * Math.min(10, n * 0.1);
@@ -64,54 +82,21 @@ export function generate(seed: string) {
   noise = createNoise2D(rng);
   sites.length = roads.length = 0;
   paths.clear();
-  const hubs: Point[] = [{ x: 4, z: 4 }];
-  path({ x: 4, z: -21 }, { x: 4, z: 22 });
-  for (let i = 0; i < 12; i++) {
-    let hub: Point;
-    do {
-      hub = {
-        x: Math.round(rng() * 880 - 440),
-        z: Math.round(rng() * 880 - 440),
-      };
-    } while (hubs.some((p) => dist(p, hub) < 140));
-    const nearest = hubs.reduce((a, b) =>
-      dist(hub, a) < dist(hub, b) ? a : b,
-    );
-    path(hub, nearest);
-    hubs.push(hub);
-    for (let j = 0; j < 12; j++) {
-      const kind = (j + i) % 12;
-      for (let tries = 0; tries < 500; tries++) {
-        const a = rng() * Math.PI * 2,
-          r = 14 + rng() * (tries > 150 ? 84 : 57);
-        const p = {
-          x: Math.round(hub.x + Math.cos(a) * r) + 0.5,
-          z: Math.round(hub.z + Math.sin(a) * r) + 0.5,
-        };
-        if (
-          Math.hypot(p.x, p.z) < 55 ||
-          sites.some(
-            (s) => dist(s, p) < (kind === 0 || s.kind === 0 ? 36 : 20),
-          ) ||
-          shore(p.x, p.z) < 12
-        )
-          continue;
-        sites.push({ ...p, kind, name: kinds[kind] + " · " + districts[i] });
-        path(hub, { x: p.x, z: p.z + 9 });
-        break;
-      }
-    }
-  }
-  sites.unshift({ x: 19.5, z: -12.5, name: "Мастерская Семёныча", kind: 4 });
-  path({ x: 4, z: -3 }, { x: 19, z: -3 });
+  expandAround({ x: 0, z: 0 });
   const starts = sites.filter(
     (s) =>
       s.kind === 4 &&
-      s !== sites[0] &&
+      !zones.some((q) => dist(q, s) < 42) &&
       shore(s.x - 15, s.z + 7) > 16 &&
+      shore(s.x - 15.5, s.z + 16.5) > 4 &&
+      shore(s.x - 12.5, s.z + 17.5) > 3 &&
       !sites.some((q) => q !== s && dist(q, { x: s.x - 15, z: s.z + 10 }) < 22),
   );
-  const start = starts[Math.floor(rng() * starts.length)] ?? sites[0];
+  const start =
+    starts[Math.floor(rng() * starts.length)] ??
+    sites
+      .filter((s) => s.kind === 4)
+      .sort((a, b) => shore(b.x - 15, b.z + 11) - shore(a.x - 15, a.z + 11))[0];
   route[0].x = start.x - 15.5;
   route[0].z = start.z + 5.5;
   route[1].x = start.x;
@@ -121,12 +106,15 @@ export function generate(seed: string) {
   path(stop, { x: start.x, z: start.z + 9 });
   const used = new Set<Point>([start]);
   [2, 1, 6, 9, 5, 10, 3, 8, 0, 2, 11, 1].forEach((kind, i) => {
-    const available = sites.filter((s) => s.kind === kind && !used.has(s));
+    const available = sites.filter(
+      (s) => s.kind === kind && !used.has(s) && dist(zones[1], s) > 15,
+    );
     const prior = route[i + 1];
     available.sort((a, b) => dist(prior, a) - dist(prior, b));
     const site =
-      available[Math.floor(rng() * available.length)] ??
-      sites.find((s) => !used.has(s) && s !== sites[0])!;
+      available[
+        Math.floor(rng() * Math.min(i < 3 ? 1 : 3, available.length))
+      ] ?? sites.find((s) => !used.has(s) && s !== sites[0])!;
     used.add(site);
     route[i + 2].x = site.x;
     route[i + 2].z = site.z;
@@ -144,7 +132,7 @@ export function shore(x: number, z: number) {
     noise(x / 70, 13) * 2;
   const tributary = Math.abs(x - 226 + noise(17, z / 125) * 42) - 4;
   const lake = (0.62 - noise(x / 125 + 23, z / 125)) * 35;
-  const fork=((z+noise(x/153,92)*31)%510+510)%510;
+  const fork = (((z + noise(x / 153, 92) * 31) % 510) + 510) % 510;
   const stream = Math.abs(fork - 255) - 5;
   return Math.min(main, tributary, stream, Math.hypot(x, z) < 55 ? 100 : lake);
 }
@@ -179,8 +167,16 @@ export const cell = (x: number, z: number) =>
   Math.floor(x) + "," + Math.floor(z);
 export const heights = new Map<string, number>();
 export function elevation(x: number, z: number) {
-  const k = cell(x, z);
-  return (heights.get(k) ?? 0) - (excavated.get(k) ?? 0);
+  const a = Math.floor(x - 0.5),
+    b = Math.floor(z - 0.5),
+    u = x - a - 0.5,
+    v = z - b - 0.5;
+  const h = (i: number, j: number) => heights.get(i + "," + j) ?? 0;
+  return (
+    (1 - v) * ((1 - u) * h(a, b) + u * h(a + 1, b)) +
+    v * ((1 - u) * h(a, b + 1) + u * h(a + 1, b + 1)) -
+    (excavated.get(cell(x, z)) ?? 0)
+  );
 }
 export function blocked(x: number, z: number) {
   if (elevation(x, z) > 9) return true;
@@ -192,54 +188,124 @@ export function blocked(x: number, z: number) {
 // Districts use independent streams so arriving from the other side yields identical settlements.
 const visited = new Set<string>();
 let regionSeed = "";
+const span = 1024;
+// Reserve both incoming and outgoing arterial roads before placing buildings.
+// This test is local and never depends on which neighbours are loaded.
+function onHighway(
+  x: number,
+  z: number,
+  hub: Point,
+  ends: Point[],
+  width: number,
+) {
+  return ends.some((end) => {
+    const dx = end.x - hub.x,
+      dz = end.z - hub.z;
+    const t = clamp(
+      ((x - hub.x) * dx + (z - hub.z) * dz) / (dx * dx + dz * dz),
+      0,
+      1,
+    );
+    const bend = Math.sin(t * Math.PI) * 10;
+    return (
+      Math.max(
+        Math.abs(x - hub.x - t * dx - bend),
+        Math.abs(z - hub.z - t * dz + bend * 0.42),
+      ) < width
+    );
+  });
+}
 function hubAt(i: number, j: number) {
   const r = seedrandom(regionSeed + "/hub/" + i + "/" + j);
   return {
-    x: i * 270 + Math.round(r() * 112 - 56),
-    z: j * 270 + Math.round(r() * 112 - 56),
+    x: i * span + Math.round(r() * 240 - 120),
+    z: j * span + Math.round(r() * 240 - 120),
   };
 }
+// Every sector owns its east and south connections, including both endpoints.
+// Their reach plus the 32m terrain margin is smaller than the neighbour ring.
 export function expandAround(p: Point) {
-  const i = Math.round(p.x / 270),
-    j = Math.round(p.z / 270);
+  const i = Math.round(p.x / span),
+    j = Math.round(p.z / span);
   for (let a = i - 1; a <= i + 1; a++)
     for (let b = j - 1; b <= j + 1; b++) {
       const id = a + "," + b;
-      if (Math.max(Math.abs(a), Math.abs(b)) < 3 || visited.has(id)) continue;
+      if (visited.has(id)) continue;
       visited.add(id);
       const rng = seedrandom(regionSeed + "/town/" + id),
         hub = hubAt(a, b);
-      const local: Point[] = [];
-      const count = 7 + Math.floor(rng() * 16);
-      for (let n = 0; n < 400 && local.length < count; n++) {
-        const x = hub.x + Math.floor(rng() * 140 - 70) + 0.5,
-          z = hub.z + Math.floor(rng() * 140 - 70) + 0.5;
-        if (shore(x, z) < 13 || local.some((s) => dist(s, { x, z }) < 23))
+      const ends = [
+        hubAt(a + 1, b),
+        hubAt(a, b + 1),
+        hubAt(a - 1, b),
+        hubAt(a, b - 1),
+      ];
+      path(hub, ends[0]);
+      path(hub, ends[1]);
+      const local: Site[] = [],
+        junctions = [hub];
+      const city = (!a && !b) || rng() < 0.49;
+      const count = city
+        ? 85 + Math.floor(rng() * 36)
+        : 15 + Math.floor(rng() * 13);
+      const district = districts[Math.floor(rng() * 12)];
+      for (let n = 0; n < 3500 && local.length < count; n++) {
+        const k = local.length,
+          angle = rng() * Math.PI * 2,
+          r = Math.sqrt(rng()) * (city ? 324 : 178);
+        const x = hub.x + Math.round(Math.cos(angle) * r) + 0.5,
+          z = hub.z + Math.round(Math.sin(angle) * r) + 0.5;
+        const kind =
+          k < 14
+            ? k
+            : city && rng() < 0.82
+              ? 14 + Math.floor(rng() * 3)
+              : Math.floor(rng() * 13);
+        const radius =
+          kind >= 14
+            ? 8 + 2 * Math.floor(rng() * 3)
+            : kind === 4
+              ? 6
+              : [0, 8, 13].includes(kind)
+                ? 10
+                : 6 + 2 * Math.floor(rng() * 2);
+        if (
+          Math.hypot(x, z) < 55 ||
+          shore(x, z) < radius + 7 ||
+          onHighway(x, z, hub, ends, kind === 0 ? 28 : radius + 9) ||
+          local.some(
+            (s) => dist(s, { x, z }) < (kind === 0 || !s.kind ? 52 : 39),
+          )
+        )
           continue;
-        const kind = Math.floor(rng() * kinds.length);
+        if (
+          [-1, 0, 1].some((u) =>
+            [-1, 0, 1].some((v) => shore(x + u * radius, z + v * radius) < 1),
+          )
+        )
+          continue;
+        const floors =
+          kind >= 14
+            ? 3 + Math.floor(rng() * 7)
+            : [2, 11].includes(kind)
+              ? 2
+              : 1;
         const site = {
           x,
           z,
           kind,
-          name:
-            kinds[kind] + " · " + districts[Math.floor(rng() * 12)] + " " + id,
+          radius,
+          floors,
+          name: kinds[kind] + " · " + district + " " + (k + 1),
         };
-        local.push(site);
         sites.push(site);
-        path(hub, { x, z: z + 9 });
-      }
-      for (const [u, v] of [
-        [a - 1, b],
-        [a, b - 1],
-        [a + 1, b],
-        [a, b + 1],
-      ]) {
-        if (Math.max(Math.abs(u), Math.abs(v)) < 3) {
-          const near = sites
-            .filter((s) => Math.max(Math.abs(s.x), Math.abs(s.z)) < 545)
-            .reduce((x, y) => (dist(x, hub) < dist(y, hub) ? x : y));
-          path(hub, { x: near.x, z: near.z + 9 });
-        } else if (u > a || v > b) path(hub, hubAt(u, v));
+        local.push(site);
+        const door = { x, z: z + radius + 5 };
+        path(
+          door,
+          junctions.reduce((p, q) => (dist(p, door) < dist(q, door) ? p : q)),
+        );
+        junctions.push(door);
       }
     }
 }

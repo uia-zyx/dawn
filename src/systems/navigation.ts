@@ -55,19 +55,24 @@ export function pursue(z: Zombie, dt: number, night: boolean) {
       w.gunshot > 0
         ? 40
         : p.car && Math.abs(p.car.speed) > 1
-          ? 31
+          ? 22
           : p.moving
             ? w.crouching
-              ? 2
+              ? 0
               : w.running
-                ? 17
-                : 8
+                ? 11
+                : 4
             : 1;
+    const facing =
+      (p.x - z.x) * Math.sin(z.angle) + (p.z - z.z) * Math.cos(z.angle) >
+      d * 0.25;
     const visible =
+      (facing || d < 1.6) &&
       d <
         balance.sight[w.weatherIndex] *
           (night ? 0.68 : 1) *
-          (w.crouching ? 0.55 : 1) && clearLine(z, p);
+          (w.crouching ? 0.35 : 1) &&
+      clearLine(z, p);
     if (visible || d < noise * balance.hearing[w.weatherIndex]) {
       z.last = { x: p.x, z: p.z };
       z.memory = balance.memory;

@@ -1,3 +1,4 @@
+import { sky } from "./weather";
 import { elevation, roadDistance } from "../engine/region";
 import { swimming } from "../engine/river";
 import { balance } from "../config/balance";
@@ -133,7 +134,8 @@ export function updateDriving(dt: number) {
 
   const grip = keys.Space
     ? 2.1
-    : [8, 5, 3.8, 8, 4.5][world.weatherIndex] * (rough ? 0.69 : 1);
+    : (8 - 3 * sky.rain - 4.2 * sky.snow - 0.5 * sky.storm) *
+      (rough ? 0.69 : 1);
 
   const targetVX = Math.sin(car.angle) * car.speed;
   const targetVZ = Math.cos(car.angle) * car.speed;
@@ -174,8 +176,6 @@ export function updateDriving(dt: number) {
 
       z.kx = car.vx;
       z.kz = car.vz;
-
-      burst(z.x, 0.7, z.z, 0x8d2828, 10, 4);
 
       if (z.hp <= 0) killZombie(z);
 
@@ -232,6 +232,7 @@ export function explodeCar(car: Car) {
 
   for (const chunk of chunks.values()) {
     for (const o of [...chunk.objects]) {
+      if (o.floor && o.floor !== 1) continue;
       if (dist(o, car) < 4) damageObject(o, 120);
     }
   }

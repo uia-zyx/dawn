@@ -1,3 +1,4 @@
+import { sky } from "../systems/weather";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -28,9 +29,8 @@ export function lighting() {
   const dusk =
     Math.exp(-(((w.dayTime - 17.35) / 1.9) ** 2)) +
     Math.exp(-(((w.dayTime - 6.7) / 1.8) ** 2));
-  const night = w.dayTime > 17.8 || w.dayTime < 6.6;
-  const storm = w.weatherIndex === 4;
-  const warm = storm ? 0 : dusk;
+  const night = Math.max(0, Math.min(1, (Math.abs(w.dayTime - 12) - 5) / 2));
+  const warm = (1 - sky.storm) * dusk;
   ambient.diffuse.set(
     0.89 - 0.29 * Number(night),
     0.91 - 0.17 * Number(night),
@@ -38,15 +38,15 @@ export function lighting() {
   );
   ambient.groundColor.set(0.39, 0.36, 0.43);
   sun.diffuse.set(
-    night ? 0.49 : 1,
-    night ? 0.64 : 0.93 - warm * 0.4,
-    night ? 1 : 0.8 - warm * 0.51,
+    1 - night * 0.51,
+    0.93 - night * 0.29 - warm * 0.4 * (1 - night),
+    0.8 + night * 0.2 - warm * 0.51 * (1 - night),
   );
   sun.position.y = elevation(p.x, p.z) + 26 - warm * 16;
   sun.direction
     .set(p.x - sun.position.x, elevation(p.x, p.z) - sun.position.y, 18)
     .normalize();
-  sun.intensity = night ? 0.34 : sun.intensity + warm * 0.43;
+  sun.intensity = night * 0.34 + (1 - night) * (sun.intensity + warm * 0.43);
   scene.imageProcessingConfiguration.contrast = 1.13;
   const sources = w.fires
     .filter((f) => dist(f, p) < 18)
@@ -55,7 +55,13 @@ export function lighting() {
     for (const chunk of chunks.values())
       for (const o of chunk.objects)
         if ((o.type === "lamp" || o.type === "lighthouse") && dist(o, p) < 19)
-          sources.push({ x: o.x - 1.6, z: o.z, y: 4.3, power: 4, until: 0 });
+          sources.push({
+            x: o.x - 1.6,
+            z: o.z,
+            y: 4.3,
+            power: 4 * night,
+            until: 0,
+          });
   sources.sort((a, b) => dist(a, p) - dist(b, p));
   if (w.flash > 0)
     sources.unshift({
@@ -73,7 +79,7 @@ export function lighting() {
     lamp.range = f.y > 3 ? 10 : 6;
     lamp.diffuse.set(1, 0.52, 0.19);
   });
-  headlight.intensity = p.car && night ? 7 : 0;
+  headlight.intensity = p.car ? 7 * night : 0;
   if (p.car) {
     const s = Math.sin(p.car.angle),
       c = Math.cos(p.car.angle);

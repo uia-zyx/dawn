@@ -1,3 +1,4 @@
+import { voices, memory } from "../config/voices";
 import { zones } from "../config/anomalies";
 import { show } from "../ui/store";
 import { weapons } from "../config/weapons";
@@ -66,6 +67,8 @@ export function contact() {
   world.state = "reading";
   sound(540, 0.13);
   const n = world.choices.length;
+  const [speaker, line] = voices[n];
+  const story = memory(n, world.choices) + g.text;
   if (n === 13) {
     const support = world.choices.filter(Boolean).length;
     const options = ["Тишина"];
@@ -76,7 +79,7 @@ export function contact() {
     if (support < 4) options.push("Один среди мёртвых");
     return show(
       g.title,
-      g.text,
+      story + "\n\n" + speaker + " — «" + line + "»",
       options.map((name) => [name, () => finish(name)]),
     );
   }
@@ -94,7 +97,7 @@ export function contact() {
     }
     if (n === 3) changeWeather(4);
     if (n === 6) changeWeather(2);
-    if (n === 12 && yes) for (let i = 0; i < 6; i++) spawnZombie();
+    if (n === 12 && yes) for (let i = 0; i < 2; i++) spawnZombie();
     world.player.invincible = 2;
     save();
     resumeGame();
@@ -104,8 +107,12 @@ export function contact() {
         : "+1 аптечка · +30 патронов",
     );
   }
-  show(n + 1 + " / " + g.title, g.text, [
+  show(n + 1 + " / " + g.title, story, [
     [g.yes, () => choose(true)],
     [g.no, () => choose(false)],
+    [
+      "Поговорить · " + speaker,
+      () => show(speaker, "«" + line + "»", [["Вернуться к выбору", contact]]),
+    ],
   ]);
 }

@@ -1,3 +1,4 @@
+import { sky } from "../systems/weather";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -76,7 +77,7 @@ export function surface(c: Chunk, tiles: number[]) {
           0.38 +
             0.67 * Math.max(0, Math.sin(((world.dayTime - 6) * Math.PI) / 12)),
         )
-        .setFloat("rain", [1, 4].includes(world.weatherIndex) ? 1 : 0);
+        .setFloat("rain", sky.rain);
     });
   }
   const mesh = (c.water = new Mesh("river", scene)),
