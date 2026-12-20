@@ -104,7 +104,7 @@ export function Hud() {
         <div ref={mount} />
         <div id="worldInfo">
           {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
-          {weatherTypes[w.weatherIndex].name}
+          {weatherTypes[w.weatherIndex].name} · {w.air}°
           <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
@@ -128,6 +128,8 @@ export function Hud() {
       <div id="controls">
         WASD — движение · SHIFT — бег
         <br />E — машина · F — аптечка
+        <br />
+        М — карта · G — копать
         <br />
         1–6 — оружие · R — перезарядка
         <br />I — рюкзак · V — удар · C — скрытно

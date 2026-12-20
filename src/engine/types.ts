@@ -4,6 +4,9 @@ export interface Point {
   z: number;
 }
 export interface Car extends Point {
+  wheel?: number;
+  steer?: number;
+  braking?: boolean;
   angle: number;
   color: number;
   speed: number;
@@ -63,6 +66,9 @@ export interface Drop extends Point {
   id?: string;
 }
 export interface Chunk {
+  land?: import("@babylonjs/core/Meshes/mesh").Mesh;
+  water?: import("@babylonjs/core/Meshes/mesh").Mesh;
+  tiles: number[];
   x0: number;
   z0: number;
   key: string;

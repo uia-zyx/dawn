@@ -1,3 +1,4 @@
+import { elevation } from "../engine/region";
 import { camera, projection } from "../engine/render";
 import { rand } from "../engine/math";
 import { world } from "../engine/state";
@@ -17,7 +18,8 @@ export function updateCamera(dt: number, instant = false) {
 
   camera.position.x += (targetX + sx - camera.position.x) * smooth;
 
-  camera.position.y = 26;
+  camera.position.y +=
+    (26 + elevation(targetX, targetZ) - camera.position.y) * smooth;
 
   camera.position.z += (targetZ + 26 + sz - camera.position.z) * smooth;
 

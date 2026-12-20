@@ -1,7 +1,9 @@
+import { streamHorde } from "./persistence";
+import { blocked } from "../engine/region";
 import { balance } from "../config/balance";
 import { pursue, clearLine } from "./navigation";
 import type { Zombie } from "../engine/types";
-import { rand, dist } from "../engine/math";
+import { rand } from "../engine/math";
 import { obstacleAt, moveEntity, damageObject } from "../engine/collision";
 import { explodeCar } from "../systems/vehicles";
 import { burst } from "../systems/particles";
@@ -20,10 +22,10 @@ export function spawnZombie() {
     x = world.player.x + Math.sin(a) * r;
     z = world.player.z + Math.cos(a) * r;
 
-    if (!obstacleAt(x, z, 0.5)) break;
+    if (!blocked(x, z) && !obstacleAt(x, z, 0.5)) break;
   }
 
-  if (obstacleAt(x, z, 0.5)) return;
+  if (blocked(x, z) || obstacleAt(x, z, 0.5)) return;
 
   let roll = Math.random();
 
@@ -77,6 +79,7 @@ export function killZombie(z: Zombie) {
 }
 
 export function updateZombies(dt: number) {
+  streamHorde();
   world.waveTime += dt;
 
   if (world.waveTime >= balance.waveInterval) {
@@ -182,9 +185,7 @@ export function updateZombies(dt: number) {
     z.kz *= Math.exp(-5 * dt);
   }
 
-  world.zombies = world.zombies.filter(
-    (z) => z.hp > 0 && dist(z, world.player) < 48,
-  );
+  world.zombies = world.zombies.filter((z) => z.hp > 0);
 }
 
 // Подбор предметов

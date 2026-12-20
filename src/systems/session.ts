@@ -1,3 +1,5 @@
+import { route } from "../config/route";
+import { generate } from "../engine/region";
 import { useUI, show } from "../ui/store";
 import { updateWorld } from "../engine/world";
 import { createCar } from "../systems/vehicles";
@@ -57,16 +59,19 @@ export function pauseGame() {
 }
 export function resumeGame() {
   world.state = "playing";
-  useUI.setState({ menu: false, paused: false });
+  useUI.setState({ menu: false, paused: false, atlas: false });
 }
 export function launch(load: boolean, free = false) {
   world.survival = free;
   if (!free) {
     world.difficulty = 1;
-    world.seed = "dawn";
+    world.seed = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+    world.dayTime = 16.1;
     world.weatherIndex = 0;
   }
   if (load) restore(saved!);
+  world.front = world.weatherIndex;
+  generate(world.seed);
   createInitialCar(load);
   updateWorld();
   updateCamera(0, true);
@@ -77,5 +82,9 @@ export function launch(load: boolean, free = false) {
   }
 }
 export function createInitialCar(load: boolean) {
-  if (!load) createCar(7, 5, 0xcf4035, 0);
+  if (!load) {
+    world.player.x = route[0].x;
+    world.player.z = route[0].z + 11;
+    createCar(world.player.x + 3, world.player.z + 1, 0xcf4035, 0);
+  }
 }

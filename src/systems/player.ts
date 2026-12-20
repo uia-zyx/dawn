@@ -87,7 +87,14 @@ export function updatePlayer(dt: number) {
     }
   }
 
-  if (world.mouseDown && world.shootCD <= 0 && world.reloadTime <= 0) shoot();
+  if (
+    (world.mouseDown || world.queuedShot) &&
+    world.shootCD <= 0 &&
+    world.reloadTime <= 0
+  ) {
+    world.queuedShot = false;
+    shoot();
+  }
 }
 
 export function hurtPlayer(amount: number) {

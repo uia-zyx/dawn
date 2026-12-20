@@ -1,3 +1,4 @@
+import { elevation } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
@@ -25,7 +26,8 @@ export function localBox(
 
   dynamic.box(
     entity.x + (lx * c + lz * s) * scale,
-    (swimming(entity) ? -0.64 : 0) +
+    elevation(entity.x, entity.z) +
+      (swimming(entity) ? -0.64 : 0) +
       y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
     entity.z + (-lx * s + lz * c) * scale,
     w * scale,
@@ -60,7 +62,18 @@ export function drawPerson(e: Person, zombie = false) {
 
   const pants = zombie ? 0x393e44 : 0x27364b;
 
-  let walk = zombie || e.moving ? Math.sin(e.step) * 0.13 : 0;
+  let walk =
+    zombie || e.moving
+      ? Math.sin(e.step) * (zombie ? 0.15 : world.running ? 0.25 : 0.17)
+      : 0;
+  const bob = Math.abs(walk) * 0.36 + 0.018 * Math.sin(world.elapsed * 3.1);
+  const reload = zombie
+    ? 0
+    : Math.sin(
+        Math.PI *
+          Math.min(1, world.reloadTime / weapons[world.currentWeapon].reload),
+      );
+  const kick = zombie ? 0 : world.flash * 1.4;
 
   const b = (
     x: number,
@@ -70,7 +83,7 @@ export function drawPerson(e: Person, zombie = false) {
     h: number,
     d: number,
     color: number,
-  ) => localBox(e, x, y, z, w, h, d, color, scale);
+  ) => localBox(e, x, y + (y > 0.65 ? bob : 0), z, w, h, d, color, scale);
 
   // Тень
 
@@ -99,8 +112,9 @@ export function drawPerson(e: Person, zombie = false) {
   b(0.145, 1.59, 0.282, 0.09, 0.09, 0.045, zombie ? 0xff3b32 : 0x252b32);
 
   if (zombie) {
-    b(-0.42, 1.04, 0.33, 0.19, 0.21, 0.8, skin);
-    b(0.42, 1.04, 0.33, 0.19, 0.21, 0.8, skin);
+    b(0, 1.4, 0.28, 0.22, 0.07, 0.07, 0x552d27);
+    b(-0.42, 1.04 + walk, 0.33, 0.19, 0.21, 0.8, skin);
+    b(0.42, 1.04 - walk, 0.33, 0.19, 0.21, 0.8, skin);
 
     b(0.13, 0.97, 0.22, 0.19, 0.24, 0.04, 0x7c3028);
     b(0, 1.84, -0.03, 0.55, 0.12, 0.45, 0x384830);
@@ -115,21 +129,46 @@ export function drawPerson(e: Person, zombie = false) {
     b(-0.37, 1.03, 0.23, 0.2, 0.21, 0.55, shirt);
     b(0.37, 1.03, 0.23, 0.2, 0.21, 0.55, shirt);
 
-    b(-0.29, 1.04, 0.53, 0.18, 0.2, 0.22, skin);
+    for (const side of [-1, 1]) {
+      b(side * 0.23, 1.03, -0.43, 0.075, 0.62, 0.06, 0x302a20);
+      b(side * 0.23, 0.77, 0.27, 0.15, 0.19, 0.12, 0x74623d);
+      b(side * 0.3, 1.6, 0.02, 0.08, 0.23, 0.22, 0x342c28);
+    }
+    b(0, 0.91, -0.45, 0.32, 0.28, 0.12, 0x927447);
+    b(0.39, 1.12, 0.16, 0.18, 0.11, 0.31, 0xc66027);
+    b(-0.29, 1.04 - reload * 0.25, 0.53, 0.18, 0.2, 0.22, skin);
     b(0.29, 1.04, 0.53, 0.18, 0.2, 0.22, skin);
 
     const w = weapons[world.currentWeapon];
 
     let length = world.currentWeapon === 0 ? 0.55 : 1.05;
 
-    b(0.18, 1.13, 0.65, 0.19, 0.19, length, w.color);
+    const gz = 0.65 - kick - reload * 0.21,
+      gy = 1.13 + kick * 0.44 - reload * 0.12;
+    b(0.18, gy, gz, 0.19, 0.19, length, w.color);
+    b(0.18, gy - 0.15, gz - 0.12, 0.13, 0.24, 0.12, 0x352e26);
+    b(0.18, gy + 0.13, gz + 0.12, 0.06, 0.09, 0.07, 0x14191c);
+    if (world.currentWeapon === 3)
+      b(0.18, gy + 0.18, gz, 0.14, 0.13, 0.46, 0x1f2827);
+    if (world.currentWeapon === 2)
+      b(0.18, gy - 0.1, gz + 0.24, 0.22, 0.12, 0.33, 0x5d3925);
+    if (kick > 0)
+      b(
+        0.18,
+        gy,
+        gz + length / 2 + 0.19,
+        0.17 + kick,
+        0.17 + kick,
+        0.3,
+        0xffdb77,
+      );
 
-    b(0.18, 1.13, 0.65 + length / 2, 0.12, 0.12, 0.18, 0x1c2224);
+    b(0.18, gy, gz + length / 2, 0.12, 0.12, 0.18, 0x1c2224);
 
     if (world.currentWeapon >= 4)
       b(0.18, 1.15, 0.88, 0.98, 0.08, 0.08, w.color);
     if (world.currentWeapon === 1) {
-      b(0.18, 0.95, 0.69, 0.16, 0.32, 0.2, 0x262d29);
+      b(0.18, 0.95 - reload * 0.39, gz, 0.16, 0.32, 0.2, 0x262d29);
     }
   }
 }
@@ -179,15 +218,61 @@ export function drawCar(car: Car) {
 
   for (let x of [-1, 1]) {
     for (let z of [-1.3, 1.3]) {
-      b(x, 0.4, z, 0.38, 0.75, 0.75, 0x202326);
+      const a = car.angle,
+        s = Math.sin(a),
+        c = Math.cos(a);
+      const wheel = {
+        x: car.x + x * c + z * s,
+        z: car.z - x * s + z * c,
+        angle: a + (z > 0 ? (car.steer ?? 0) : 0),
+      };
+      for (let j = 0; j < 12; j++) {
+        const phase = (car.wheel ?? 0) + (j * Math.PI) / 6;
+        localBox(
+          wheel,
+          0,
+          0.43 + 0.31 * Math.cos(phase),
+          0.31 * Math.sin(phase),
+          0.38,
+          0.2,
+          0.2,
+          j % 3 ? 0x1a1b1b : 0x353639,
+        );
+      }
+      localBox(
+        wheel,
+        x * 0.2,
+        0.43 + 0.12 * Math.cos(car.wheel ?? 0),
+        0.12 * Math.sin(car.wheel ?? 0),
+        0.09,
+        0.1,
+        0.1,
+        0xeee2ca,
+      );
       b(x * 1.13, 0.4, z, 0.16, 0.36, 0.36, 0x858887);
     }
 
+    if (!broken) {
+      b(x * 0.95, 1.32, 0.56, 0.31, 0.16, 0.22, 0x252a29);
+      b(x * 0.87, 1.3, -0.17, 0.085, 0.8, 0.12, color);
+      b(x * 0.65, 1.84, -0.25, 0.085, 0.18, 2, 0x292d2f);
+      b(x * 0.99, 0.88, 0.15, 0.06, 0.045, 3.3, 0xc0ad87);
+      for (const z of [-0.9, 0.2])
+        b(x * 1.01, 1, z, 0.05, 0.06, 0.24, 0x262524);
+    }
     // Фары
 
     b(x * 0.65, 0.76, 1.97, 0.43, 0.2, 0.08, broken ? 0x505050 : 0xffeda8);
 
-    b(x * 0.65, 0.74, -1.97, 0.4, 0.17, 0.08, broken ? 0x505050 : 0xb92325);
+    b(
+      x * 0.65,
+      0.74,
+      -1.97,
+      0.4,
+      0.17,
+      0.08,
+      broken ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
+    );
   }
 
   if (world.player.car === car && (world.dayTime < 7 || world.dayTime > 19)) {
@@ -226,7 +311,10 @@ export function renderModels() {
   for (const drop of world.drops) {
     if (dist(drop, world.player) > 36) continue;
 
-    let y = 0.48 + Math.sin(world.elapsed * 3 + drop.x) * 0.1;
+    let y =
+      elevation(drop.x, drop.z) +
+      0.48 +
+      Math.sin(world.elapsed * 3 + drop.x) * 0.1;
 
     if (drop.type === "med") {
       dynamic.box(drop.x, y, drop.z, 0.65, 0.48, 0.53, 0xeeeeea);
@@ -242,11 +330,28 @@ export function renderModels() {
   }
 
   for (const p of world.particles) {
-    dynamic.box(p.x, p.y, p.z, p.size, p.size, p.size, p.color);
+    dynamic.box(
+      p.x,
+      p.y + elevation(p.x, p.z),
+      p.z,
+      p.size,
+      p.size,
+      p.size,
+      p.color,
+    );
   }
 
   for (const t of world.tracers) {
-    dynamic.box(t.x, 1.1, t.z, 0.035, 0.035, t.length, 0xffdd72, t.angle);
+    dynamic.box(
+      t.x,
+      1.15 + elevation(world.player.x, world.player.z),
+      t.z,
+      0.073,
+      0.073,
+      t.length,
+      0xffdd72,
+      t.angle,
+    );
   }
 
   if (
@@ -259,7 +364,7 @@ export function renderModels() {
     for (const p of weatherParticles) {
       dynamic.box(
         world.player.x + p.x,
-        p.y,
+        p.y + elevation(world.player.x, world.player.z),
         world.player.z + p.z,
         snow ? 0.105 : 0.035,
         snow ? 0.105 : 0.55,

@@ -10,7 +10,6 @@ export function notify(text: string) {
 export function updateHUD(dt: number) {
   world.messageTime -= dt;
   world.damageFlash = Math.max(0, world.damageFlash - dt * 2.1);
-  drawMap();
-  marker();
+  if(world.elapsed-useUI.getState().tick>.075){drawMap();marker()}
   publishHUD();
 }

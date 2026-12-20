@@ -493,3 +493,22 @@ p {
   color: inherit;
   margin: 0;
 }
+.atlas {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #10171bea;
+  gap: 12px;
+  color: #ffe9bb;
+  z-index: 20;
+}
+.atlas canvas {
+  width: min(72vh, 93vw);
+  border: 1px solid #dcb06a;
+}
+.atlas button {
+  background: #ffb443;
+  color: #151c21;
+  text-shadow: none;
+}

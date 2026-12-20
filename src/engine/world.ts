@@ -1,11 +1,24 @@
-import { channel, riverChunk } from "./river";
-import { VoxelBatch } from "../engine/render";
-import type { Chunk, Point } from "../engine/types";
+import { landscape } from "./landscape";
+import { expandAround } from "./region";
+import { route } from "../config/route";
+import {
+  cell,
+  heights,
+  terrain,
+  elevation,
+  excavated,
+  sites,
+  shore,
+} from "./region";
+import { surface } from "./water";
+import { VoxelBatch,camera,lowPower } from "../engine/render";
+import type { Chunk } from "../engine/types";
 import { dist, seeded } from "../engine/math";
 import { createCar } from "../systems/vehicles";
 import { world } from "../engine/state";
 export const CHUNK = 32;
 export const chunks = new Map<string, Chunk>();
+export const damage = new Map<string, number>();
 export const destroyed = new Set<string>();
 export const generatedCars = new Set<string>();
 export const collected = new Set<string>();
@@ -17,133 +30,27 @@ export const carColors = [
 ];
 
 export function createChunk(cx: number, cz: number) {
-  const key = cx + "," + cz;
-  const random = seeded(cx, cz);
-
-  const x0 = cx * CHUNK;
-  const z0 = cz * CHUNK;
-
+  const x0 = cx * 32,
+    z0 = cz * 32,
+    key = cx + "," + cz,
+    random = seeded(cx, cz);
+  expandAround({ x: x0 + 16, z: z0 + 16 });
   const chunk: Chunk = {
     key,
     x0,
     z0,
+    batch: new VoxelBatch(6500),
     objects: [],
     ground: [],
-    batch: new VoxelBatch(1400),
     dirty: true,
+    tiles: [],
   };
-
   chunks.set(key, chunk);
-  if (channel(z0) === 0) {
-    riverChunk(chunk, random);
-    rebuildChunk(chunk);
-    return;
-  }
-
-  function ground(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    color: number,
-  ) {
-    chunk.ground.push([x, y, z, w, h, d, color]);
-  }
-
-  // Земля
-
-  ground(
-    x0 + 16,
-    -0.25,
-    z0 + 16,
-    32,
-    0.45,
-    32,
-    random() > 0.5 ? 0x897a44 : 0x817644,
+  const nearby = sites.filter(
+    (p) => Math.abs(p.x - x0 - 16) < 52 && Math.abs(p.z - z0 - 16) < 52,
   );
-
-  // Дороги
-
-  ground(x0 + 4, -0.025, z0 + 16, 8, 0.07, 32, 0x494649);
-
-  ground(x0 + 20, -0.025, z0 + 4, 24, 0.07, 8, 0x494649);
-
-  // Изношенные пешеходные переходы
-  if ((cx + cz) % 2 === 0)
-    for (let i = 0; i < 7; i++)
-      ground(x0 + 9, 0.023, z0 + 0.96 + i, 1.55, 0.02, 0.49, 0xa79e85);
-  for (let i = 0; i < 6; i++) {
-    ground(x0 + 0.35, 0.025, z0 + 10 + i * 4, 0.08, 0.015, 3.88, 0xb7af94);
-    ground(x0 + 7.65, 0.025, z0 + 10 + i * 4, 0.08, 0.015, 3.88, 0xb7af94);
-  }
-  // Дорожная разметка
-
-  for (let i = 10; i < 32; i += 5) {
-    ground(x0 + 4, 0.02, z0 + i, 0.14, 0.025, 2, 0xe6c66b);
-
-    ground(x0 + i, 0.02, z0 + 4, 2, 0.025, 0.14, 0xe6c66b);
-  }
-
-  // Тротуар
-
-  ground(x0 + 8.6, 0.02, z0 + 20, 1.2, 0.12, 24, 0x979b90);
-
-  ground(x0 + 20.6, 0.02, z0 + 8.6, 22.8, 0.12, 1.2, 0x979b90);
-
-  // Пиксельная трава
-
-  for (let i = 0; i < 70; i++) {
-    let x = x0 + 9 + random() * 22;
-    let z = z0 + 9 + random() * 22;
-
-    ground(
-      x,
-      0.015,
-      z,
-      0.3 + random(),
-      0.055,
-      0.3 + random(),
-      random() > 0.5 ? 0xb29a50 : 0x727038,
-    );
-  }
-
-  // Дополнительные детали используют отдельную последовательность.
-  const detail = seeded(cx + 43, cz - 91);
-  for (let i = 0; i < 165; i++) {
-    const x = detail() * 32,
-      z = detail() * 32;
-    if (x < 8 || z < 8) {
-      ground(
-        x0 + x,
-        0.016,
-        z0 + z,
-        0.05 + detail() * 0.35,
-        0.01,
-        0.04 + detail() * 0.3,
-        detail() < 0.5 ? 0x524f50 : 0x39393b,
-      );
-    } else if (x > 9 && z > 9) {
-      ground(
-        x0 + x,
-        0.1,
-        z0 + z,
-        0.09,
-        0.13 + detail() * 0.31,
-        0.11,
-        detail() < 0.6 ? 0xa38536 : 0xdbb859,
-      );
-    }
-  }
-  for (let i = 0; i < 16; i++) {
-    ground(x0 + 8.08, 0.12, z0 + 9 + i * 1.48, 0.21, 0.23, 1.43, 0xac9f87);
-    ground(x0 + 9 + i * 1.48, 0.12, z0 + 8.08, 1.43, 0.23, 0.21, 0xac9f87);
-  }
-  let objectIndex = 0;
-
-  const placed: Point[] = [];
-  function addObject(
+  const ground = (...g: number[]) => chunk.ground.push(g);
+  function add(
     type: string,
     x: number,
     z: number,
@@ -153,213 +60,293 @@ export function createChunk(cx: number, cz: number) {
     color: number,
     height: number,
   ) {
-    const id = key + ":" + objectIndex++;
-
-    if (type === "crate" && Math.hypot(x - centerX, z - centerZ) < 2) {
-      x = centerX + (x < centerX ? -3 : 3);
-    }
-    placed.push({ x, z });
-    if (destroyed.has(id)) return;
-
-    chunk.objects.push({
-      id,
-      type,
-      x,
-      z,
-      w,
-      d,
-      hp,
-      maxHp: hp,
-      color,
-      height,
-      chunk,
-    });
-  }
-
-  // Дома без крыши для обзора сверху
-
-  let centerX = x0 + 19.5;
-  let centerZ = z0 + 19.5;
-
-  const wallColor = wallColors[Math.floor(random() * wallColors.length)];
-
-  const building = random() > 0.19 || (cx === 0 && cz === -1);
-
-  if (building) {
-    const half = 6;
-
-    ground(centerX, 0.04, centerZ, 12.5, 0.12, 12.5, 0x987c5c);
-
-    for (let i = -3; i <= 3; i++) {
-      // Передняя стена с дверью
-
-      if (i !== 0) {
-        addObject(
-          "wall",
-          centerX + i * 2,
-          centerZ + half,
-          2,
-          0.55,
-          95,
-          wallColor,
-          2.35,
-        );
-      }
-
-      // Задняя стена
-
-      if (i !== 1) {
-        addObject(
-          "wall",
-          centerX + i * 2,
-          centerZ - half,
-          2,
-          0.55,
-          95,
-          wallColor,
-          2.35,
-        );
-      }
-
-      if (Math.abs(i) < 3) {
-        addObject(
-          "wall",
-          centerX - half,
-          centerZ + i * 2,
-          0.55,
-          2,
-          95,
-          wallColor,
-          2.35,
-        );
-
-        if (i !== 0) {
-          addObject(
-            "wall",
-            centerX + half,
-            centerZ + i * 2,
-            0.55,
-            2,
-            95,
-            wallColor,
-            2.35,
+    if (Math.floor(x / 32) !== cx || Math.floor(z / 32) !== cz) return;
+    const id = type + ":" + x + ":" + z;
+    if (destroyed.has(id)) {
+      if (["wall", "door", "window"].includes(type))
+        for (let i = -1; i <= 1; i++)
+          ground(
+            x + i * 0.38,
+            0.12,
+            z + i * 0.13,
+            0.43,
+            0.24 + (i + 1) * 0.07,
+            0.42,
+            0x776b5b,
           );
-        }
+      return;
+    }
+    if (!destroyed.has(id))
+      chunk.objects.push({
+        id,
+        type,
+        x,
+        z,
+        w,
+        d,
+        hp: damage.get(id) ?? hp,
+        maxHp: hp,
+        color,
+        height,
+        chunk,
+      });
+  }
+  for (let i = 0; i < 32; i++)
+    for (let j = 0; j < 32; j++) {
+      const x = x0 + i + 0.5,
+        z = z0 + j + 0.5,
+        k = cell(x, z);
+      const t = terrain(x, z);
+      const plot = nearby.find(
+        (p) => Math.abs(p.x - x) < 10 && Math.abs(p.z - z) < 10,
+      );
+      const runway = nearby.some(
+        (p) =>
+          p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 24,
+      );
+      const pad =
+        plot && Math.abs(plot.x - x) <= 6 && Math.abs(plot.z - z) <= 6;
+      const start =
+        Math.abs(x - route[0].x) < 5 && Math.abs(z - route[0].z - 6) < 12;
+      const road = !pad && (start || t.road <= 3.6);
+      const river = t.edge < 0;
+      const h =
+        start || plot || river || runway
+          ? 0
+          : t.h *
+            Math.min(
+              1,
+              Math.max(
+                0,
+                (nearby.reduce(
+                  (m, p) =>
+                    Math.min(m, Math.max(Math.abs(p.x - x), Math.abs(p.z - z))),
+                  40,
+                ) -
+                  10) /
+                  10,
+              ),
+            );
+      heights.set(k, h);
+      const base = river && !road ? -0.65 : h;
+      const tint = Math.floor(random() * 10) * 0x010101;
+      const color = river
+        ? road
+          ? 0x906744
+          : 0x295469
+        : pad
+          ? 0x986c45
+          : road || runway
+            ? 0x46464a
+            : t.edge < 2
+              ? 0xb7a06d
+              : h > 11
+                ? 0xd4e1e9
+                : h > 5
+                  ? 0x706c64
+                  : t.wet
+                    ? 0x485933
+                    : t.forest > 0.14
+                      ? 0x536335
+                      : 0x89793f;
+      ground(x, base - 1.6, z, 1, 3.2, 1, color + tint);
+      if (t.edge < 3) chunk.tiles.push(x - 0.5, z - 0.5);
+      if (river) {
+        if (road) ground(x, 0.025, z, 0.97, 0.05, 0.92, 0x936a49);
+        continue;
+      }
+      if (road || runway) {
+        if (
+          (runway &&
+            Math.abs(x - (nearby.find((p) => p.kind === 0)?.x ?? 0) - 14) <
+              0.5 &&
+            j % 5 < 3) ||
+          (!runway && t.road < 0.46 && (i + j) % 6 < 3)
+        )
+          ground(x, h + 0.014, z, 0.55, 0.026, 0.55, 0xdac483);
+        if (random() < 0.18)
+          ground(x, h + 0.016, z, 0.37, 0.025, 0.12, 0x303039);
+        continue;
+      }
+      if (plot || Math.hypot(x - 4, z - 4) < 8) continue;
+      if (t.edge < 2 || t.wet) {
+        if (random() < 0.42)
+          ground(x, h + 0.4, z, 0.12, 0.8 + random() * 0.6, 0.1, 0x9b8d43);
+      }
+      const chance = random();
+      if (chance < (t.forest > 0.12 ? 0.105 : 0.021) && h < 8 && t.road > 5) {
+        const pine = random() > 0.36;
+        add(pine ? "pine" : "tree", x, z, 0.66, 0.66, 60, 0xb85d24, 4);
+      } else if (chance > 0.981) add("rock", x, z, 1, 1, 110, 0x79716c, 0.68);
+      else if (random() < 0.45 && h < 7) {
+        const size = 0.12 + random() * 0.37;
+        ground(
+          x,
+          h + size / 2,
+          z,
+          0.09,
+          size,
+          0.1,
+          random() < 0.5 ? 0xc99f41 : 0x606b31,
+        );
+        if (random() < 0.16)
+          ground(
+            x,
+            h + size,
+            z,
+            0.15,
+            0.13,
+            0.15,
+            random() < 0.6 ? 0xffdda1 : 0xdd7180,
+          );
       }
     }
-
-    addObject("door", centerX, centerZ + half, 1.9, 0.25, 65, 0x76563c, 2);
-    addObject("door", centerX + 2, centerZ - half, 1.9, 0.25, 65, 0x76563c, 2);
-    addObject("door", centerX + half, centerZ, 0.25, 1.9, 65, 0x76563c, 2);
-    // Мебель и ящики
-
-    for (let i = 0; i < 4; i++) {
-      addObject(
-        "crate",
-        centerX + random() * 8 - 4,
-        centerZ + random() * 8 - 4,
-        1.15,
-        1.15,
-        35,
-        0x9e6335,
-        1.1,
-      );
-    }
-
-    let lootId = key + ":loot";
-    let lootType = random() > 0.5 ? "med" : "ammo";
-
-    if (!collected.has(lootId) && !world.drops.some((d) => d.id === lootId)) {
-      world.drops.push({
-        x: centerX,
-        z: centerZ,
-        type: lootType,
-        id: lootId,
-        life: Infinity,
-      });
-    }
-  }
-
-  // Деревья и кусты
-
-  for (let i = 0; i < 13; i++) {
-    let x = x0 + 10 + random() * 20;
-    let z = z0 + 10 + random() * 20;
-
-    if (building && Math.abs(x - centerX) < 7.5 && Math.abs(z - centerZ) < 7.5)
-      continue;
-
-    let tree = random() > 0.32;
-
-    addObject(
-      tree ? "tree" : "bush",
-      x,
-      z,
-      tree ? 0.8 : 1.1,
-      tree ? 0.8 : 1.1,
-      tree ? 55 : 15,
-      tree ? 0x985424 : 0x527d39,
-      tree ? 3 : 0.7,
-    );
-  }
-
-  // Забор
-
-  if (random() > 0.35) {
-    for (let i = 0; i < 6; i++) {
-      addObject(
-        "fence",
-        x0 + 11 + i * 2,
-        z0 + 29,
-        1.9,
-        0.22,
-        25,
-        0x946944,
-        1.1,
-      );
+  add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
+  for (const site of nearby) {
+    const { x, z, kind } = site;
+    const color =
+      wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
+    for (let i = -3; i <= 3; i++)
+      for (const side of [-1, 1]) {
+        add(
+          i === 0 ? "door" : i % 2 === 0 ? "window" : "wall",
+          x + i * 2,
+          z + 6 * side,
+          2,
+          0.4,
+          i === 0 ? 65 : 100,
+          color,
+          2.6,
+        );
+        if (Math.abs(i) < 3)
+          add(
+            i === 0 && side === 1 ? "door" : i % 2 ? "window" : "wall",
+            x + side * 6,
+            z + 2 * i,
+            0.4,
+            2,
+            100,
+            color,
+            2.6,
+          );
+      }
+    add("crate", x - 3, z - 3, 1.3, 1.3, 45, 0x785329, 1);
+    add("crate", x + 3, z + 3, 1.3, 1.3, 45, 0x785329, 1);
+    add("desk", x + 3, z - 3, 2, 1, 50, kind === 2 ? 0xe1eae4 : 0x75513b, 1);
+    add("lamp", x - 4, z + 7, 0.3, 0.3, 60, 0x43423c, 4);
+    if (kind === 3)
+      for (let i = -2; i <= 2; i++)
+        add("barrier", x + 2 * i, z - 8, 1.9, 1, 240, 0x616052, 1.5);
+    if (kind === 6) add("lighthouse", x - 8, z - 5, 3, 3, 520, 0xffddaa, 10);
+    if ([1, 10].includes(kind))
+      add("mast", x - 8, z - 5, 1.6, 1.6, 350, 0xaf3932, 12);
+    if (kind === 0) add("plane", x + 14, z, 7, 6, 320, 0xcacbc1, 2);
+    if ([3, 5, 7, 9].includes(kind))
+      for (let i = 0; i < 5; i++)
+        add("fence", x - 6 + i * 2, z - 9, 1.9, 0.25, 40, 0x916345, 1);
+    if ([4, 8, 11].includes(kind))
+      add("tank", x - 8, z - 4, 2, 2, 160, 0xb44b32, 2);
+    if (x >= x0 && x < x0 + 32 && z >= z0 && z < z0 + 32) {
+      const id = "site:" + x + "," + z;
+      if (!collected.has(id) && !world.drops.some((d) => d.id === id))
+        world.drops.push({
+          x,
+          z,
+          type: kind % 2 ? "ammo" : "med",
+          id,
+          life: Infinity,
+        });
+      if (!generatedCars.has(id) && kind % 3 === 1 && shore(x + 4, z + 8) > 0) {
+        createCar(
+          x + 4,
+          z + 8,
+          carColors[kind % carColors.length],
+          Math.PI / 2,
+        );
+        generatedCars.add(id);
+      }
     }
   }
-
-  addObject("lamp", x0 + 8.65, z0 + 10, 0.32, 0.32, 75, 0x655f59, 5);
-  if (cx === 0 && cz === -1)
-    addObject("bus", 1.58, -6, 2.4, 7.8, 500, 0xb74925, 2.6);
-  if ((cx === 4 && cz === -3) || (cx === 2 && cz === -5))
-    addObject("mast", x0 + 9.4, z0 + 5, 2, 2, 700, 0xc43120, 12);
-  for (let i = 0; i < 9; i++) {
-    const x = x0 + 10 + detail() * 20,
-      z = z0 + 10 + detail() * 20;
-    if (Math.abs(x - centerX) < 8 && Math.abs(z - centerZ) < 8) continue;
-    if (placed.some((o) => Math.hypot(x - o.x, z - o.z) < 2)) continue;
-    addObject(i % 2 ? "pine" : "tree", x, z, 0.66, 0.66, 65, 0xac591d, 4);
-  }
-
-  // Припаркованные автомобили
-
-  let carRoll = random();
-  let carColor = carColors[Math.floor(random() * carColors.length)];
-
-  if (carRoll < 0.52 && !generatedCars.has(key) && !(cx === 0 && cz === 0)) {
-    createCar(x0 + 1.7, z0 + 16, carColor, random() > 0.5 ? 0 : Math.PI);
-
-    generatedCars.add(key);
-  }
-
+  landscape(chunk);
+  surface(chunk, chunk.tiles);
   rebuildChunk(chunk);
 }
-
 export function rebuildChunk(chunk: Chunk) {
   const batch = chunk.batch;
   batch.begin();
 
-  for (const g of chunk.ground)
-    batch.box(
-      ...(g as [number, number, number, number, number, number, number]),
-    );
-
+  batch.offset = 0;
+  for (const [x, y, z, w, h, d, c] of chunk.ground) {
+    const cut = excavated.get(cell(x, z)) ?? 0;
+    if (h === 3.2 || cut) continue;
+    batch.box(x, y - cut, z, w, h, d, c);
+  }
   for (const o of chunk.objects) {
     const { x, z, w, d, color, height } = o;
 
-    if (o.type === "door") {
+    batch.offset = elevation(x, z);
+    if (o.hp < o.maxHp) {
+      batch.box(x, 0.23, z, w + 0.22, 0.31, d + 0.22, 0x4c3a32);
+    }
+    if (o.type === "barrier") {
+      batch.box(x, 0.65, z, 1.9, 1.3, 1, color);
+      batch.box(x, 1.38, z, 1.95, 0.2, 1.1, 0xa59983);
+    } else if (o.type === "lighthouse") {
+      for (let i = 0; i < 6; i++)
+        batch.box(
+          x,
+          i * 1.35 + 0.68,
+          z,
+          3 - i * 0.23,
+          1.36,
+          3 - i * 0.23,
+          i % 2 ? 0xa5352c : 0xe6ddba,
+        );
+      batch.box(x, 8.35, z, 3, 0.32, 3, 0x3e4543);
+      batch.box(x, 9, z, 1.6, 1.25, 1.6, 0xffcb58);
+      batch.box(x, 9.8, z, 2.4, 0.4, 2.4, 0x963824);
+    } else if (o.type === "plane") {
+      batch.box(x, 1, z, 1, 1, 6, color);
+      batch.box(x, 1, z, 7, 0.25, 1.5, color);
+      batch.box(x, 1.6, z + 1, 0.8, 0.5, 1.4, 0x344055);
+      batch.box(x, 1.7, z - 2.6, 0.3, 1.4, 0.8, 0xb74a2b);
+      for (const a of [-1, 1]) {
+        batch.box(x + 3 * a, 1.1, z, 0.55, 0.32, 1.5, 0xc14729);
+        batch.box(x + a, 0.45, z, 0.3, 0.85, 0.7, 0x242323);
+      }
+    } else if (o.type === "desk") {
+      batch.box(x, 1, z, 2, 0.2, 1, color);
+      batch.box(x, 1.35, z, 0.7, 0.52, 0.2, 0x293f47);
+      for (const a of [-1, 1])
+        batch.box(x + a * 0.8, 0.5, z, 0.15, 1, 0.8, color);
+    } else if (o.type === "tank" || o.type === "rock") {
+      batch.box(x, height * 0.4, z, w, height * 0.8, d, color);
+      batch.box(
+        x,
+        height * 0.88,
+        z,
+        w * 0.73,
+        height * 0.24,
+        d * 0.7,
+        0x70695e,
+      );
+      if (o.type === "tank") batch.box(x, 1, z, 2.04, 0.32, 2.04, 0xddd5bb);
+    } else if (o.type === "window") {
+      batch.box(x, 0.57, z, w, 1.14, d, color);
+      batch.box(x, 2.38, z, w, 0.44, d, color);
+      batch.box(x, 1.62, z, w * 0.9, 1, d * 0.9, 0x3e5962);
+      for (const a of [-1, 0, 1])
+        batch.box(
+          x + (w > d ? a * 0.91 : 0),
+          1.6,
+          z + (d > w ? a * 0.91 : 0),
+          w > d ? 0.12 : 0.45,
+          1.15,
+          d > w ? 0.12 : 0.45,
+          0xe6cf9d,
+        );
+      batch.box(x, 1.1, z, w + 0.2, 0.12, d + 0.2, 0xe0c49c);
+    } else if (o.type === "door") {
       if (world.openDoors.has(o.id)) {
         batch.box(x, 0.13, z, w, 0.06, d, 0xcaa661);
       } else {
@@ -419,9 +406,23 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x - 1.6, 4.7, z, 0.88, 0.26, 0.4, 0x343432);
       batch.box(x - 1.6, 4.55, z, 0.76, 0.11, 0.34, 0xffd272);
     } else if (o.type === "pine") {
-      batch.box(x, 1.7, z, 0.48, 3.4, 0.48, 0x513327);
+      batch.box(x, 1.7, z, 0.32, 3.4, 0.32, 0x513327);
+      for (let j = 0; j < 24; j+=lowPower?3:1) {
+        const a = j * 2.4 + x,
+          r = (1 - j / 29) * (1.26 + 0.26 * Math.sin(j + z));
+        batch.box(
+          x + Math.cos(a) * r,
+          1.4 + j * 0.17,
+          z + Math.sin(a) * r,
+          0.62,
+          0.56,
+          0.63,
+          [0x233d30, 0x405e32, 0x526d3e][j % 3],
+          a,
+        );
+      }
       for (let j = 0; j < 5; j++) {
-        const size = 2.8 - j * 0.52;
+        const size = 1.75 - j * 0.32;
         batch.box(
           x,
           1.65 + j * 0.84,
@@ -433,7 +434,23 @@ export function rebuildChunk(chunk: Chunk) {
         );
       }
     } else if (o.type === "tree") {
-      batch.box(x, 1, z, 0.65, 2, 0.65, 0x6d492e);
+      batch.box(x, 1.5, z, 0.33, 3, 0.33, 0xddd4b5);
+      for (let n = 0; n < 6; n++)
+        batch.box(x, 0.35 + n * 0.32, z, 0.35, 0.08, 0.35, 0x3d3431);
+      for (let n = 0; n < 24; n+=lowPower?3:1) {
+        const a = n * 2.4 + x,
+          r = 1.36 * Math.sin((n / 24) * Math.PI);
+        batch.box(
+          x + Math.sin(a) * r,
+          1.95 + n * 0.117,
+          z + Math.cos(a) * r,
+          0.68,
+          0.72,
+          0.68,
+          [0xcf7a1f, 0xe29d22, 0x997121, 0xecac35][n % 4],
+          a,
+        );
+      }
       batch.box(x, 2.35, z, 2.4, 1.4, 2.4, color);
       batch.box(x, 3.2, z, 1.65, 1, 1.65, 0xc47b23);
       batch.box(x, 3.85, z, 0.9, 0.5, 0.9, 0xe3aa38);
@@ -493,6 +510,11 @@ export function updateWorld() {
       let z = Math.floor(chunk.z0 / CHUNK);
 
       if (Math.abs(x - cx) > 1 || Math.abs(z - cz) > 1) {
+        chunk.land?.dispose();
+        chunk.water?.dispose();
+        for (let i = 0; i < 32; i++)
+          for (let j = 0; j < 32; j++)
+            heights.delete(cell(chunk.x0 + i, chunk.z0 + j));
         chunk.batch.dispose();
         chunks.delete(key);
       }
@@ -505,6 +527,9 @@ export function updateWorld() {
 
   for (const chunk of chunks.values()) {
     if (chunk.dirty) rebuildChunk(chunk);
+    const visible=Math.abs(chunk.x0+16-world.player.x)<camera.orthoRight!+21&&Math.abs(chunk.z0+16-world.player.z)<camera.orthoTop!*1.42+24
+    chunk.batch.mesh.setEnabled(visible&&chunk.batch.count>0)
+    chunk.land?.setEnabled(visible);chunk.water?.setEnabled(visible)
   }
 }
 

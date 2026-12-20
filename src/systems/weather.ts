@@ -1,3 +1,4 @@
+import { terrain, elevation } from "../engine/region";
 import { sun, ambient, scene } from "../engine/render";
 import type { Point } from "../engine/types";
 import { weatherTypes } from "../config/weather";
@@ -16,7 +17,7 @@ for (let i = 0; i < 650; i++) {
 }
 
 export function changeWeather(index: number) {
-  world.weatherIndex = index;
+  world.front = world.weatherIndex = index;
   world.weatherTime = rand(45, 95);
 
   notify("ПОГОДА: " + weatherTypes[index].name);
@@ -31,6 +32,24 @@ export function updateWeather(dt: number) {
 
   world.dayTime = (world.dayTime + dt * 0.065) % 24;
 
+  world.flash = Math.max(0, world.flash - dt);
+  const p = world.player,
+    t = terrain(p.x, p.z),
+    height = elevation(p.x, p.z);
+  const localFog =
+    t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
+  world.air = Math.round(
+    9 +
+      6 * Math.cos(((world.dayTime - 14) * Math.PI) / 12) -
+      height * 1.35 -
+      (world.front === 2 ? 14 : 0),
+  );
+  world.weatherIndex =
+    height > 10 || (world.air <= 0 && [1, 4].includes(world.front))
+      ? 2
+      : localFog && world.front === 0
+        ? 3
+        : world.front;
   const weather = weatherTypes[world.weatherIndex];
 
   const daylight = clamp(
@@ -67,7 +86,9 @@ export function updateWeather(dt: number) {
   );
   scene.fogColor.scaleInPlace(0.12 + daylight * 0.88 + world.lightning * 0.6);
   scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
-  scene.fogDensity = weather.fog;
+  scene.fogDensity +=
+    (Math.max(weather.fog, localFog ? 0.025 : 0) - scene.fogDensity) *
+    Math.min(1, dt * 1.8);
 
   if (
     world.weatherIndex === 1 ||
@@ -78,7 +99,8 @@ export function updateWeather(dt: number) {
 
     for (let p of weatherParticles) {
       p.y -= dt * (snow ? 2.7 : 20);
-      p.x += dt * (snow ? 0.7 : 3.5);
+      p.x +=
+        dt * ((snow ? 0.7 : 3.5) + Math.sin(world.elapsed * 0.47 + p.y * 0.35));
 
       if (p.y < 0) {
         p.y = rand(15, 20);

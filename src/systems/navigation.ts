@@ -1,3 +1,4 @@
+import { blocked } from "../engine/region";
 import PF from "pathfinding";
 import type { Zombie, Point } from "../engine/types";
 import { world as w } from "../engine/state";
@@ -9,6 +10,8 @@ export function clearLine(a: Point, b: Point, r = 0.06) {
   const steps = Math.ceil(dist(a, b) / 0.4);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
+    if (blocked(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) && r > 0.1)
+      return false;
     if (obstacleAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r))
       return false;
   }
@@ -23,7 +26,10 @@ function detour(z: Zombie, target: Point) {
   const grid = new PF.Grid(25, 25);
   for (let a = 0; a < 25; a++)
     for (let b = 0; b < 25; b++) {
-      if (obstacleAt(x + a + 0.5, y + b + 0.5, z.radius))
+      if (
+        blocked(x + a + 0.5, y + b + 0.5) ||
+        obstacleAt(x + a + 0.5, y + b + 0.5, z.radius)
+      )
         grid.setWalkableAt(a, b, false);
     }
   const clamp = (n: number) => Math.max(0, Math.min(24, n));

@@ -1,3 +1,7 @@
+import { damage } from "./world";
+import { sites } from "./region";
+let collapsing = false;
+import { blocked, elevation } from "./region";
 import { notify } from "../systems/hud";
 import type { Prop, Point } from "../engine/types";
 import { CHUNK, chunks, destroyed } from "../engine/world";
@@ -38,16 +42,22 @@ export function moveEntity(
   dz: number,
   radius: number,
 ) {
+  const can = (x: number, z: number) => {
+    const rise = Math.abs(elevation(x, z) - elevation(entity.x, entity.z));
+    if ("radius" in entity) return !blocked(x, z) && rise < 0.71;
+    if ("fuel" in entity) return rise < 0.81;
+    return rise < 1.6;
+  };
   let hit = null;
 
   let wall = obstacleAt(entity.x + dx, entity.z, radius);
 
-  if (!wall) entity.x += dx;
+  if (!wall && can(entity.x + dx, entity.z)) entity.x += dx;
   else hit = wall;
 
   wall = obstacleAt(entity.x, entity.z + dz, radius);
 
-  if (!wall) entity.z += dz;
+  if (!wall && can(entity.x, entity.z + dz)) entity.z += dz;
   else hit = wall;
 
   return hit;
@@ -61,7 +71,11 @@ export function damageObject(o: Prop, amount: number) {
 
   burst(o.x, 0.9, o.z, o.color, 3, 2);
 
-  if (o.hp > 0) return;
+  if (o.hp > 0) {
+    damage.set(o.id, o.hp);
+    return;
+  }
+  damage.delete(o.id);
 
   destroyed.add(o.id);
   world.openDoors.delete(o.id);
@@ -84,6 +98,35 @@ export function damageObject(o: Prop, amount: number) {
   if (index !== -1) o.chunk.objects.splice(index, 1);
 
   burst(o.x, 1, o.z, o.color, 18, 5);
+  if (["door", "window", "wall"].includes(o.type)) {
+    const site = sites.find(
+      (p) => Math.abs(p.x - o.x) <= 6 && Math.abs(p.z - o.z) <= 6,
+    );
+    if (site) {
+      const parts = [...chunks.values()]
+        .flatMap((c) => c.objects)
+        .filter(
+          (q) =>
+            Math.abs(q.x - site.x) <= 6 &&
+            Math.abs(q.z - site.z) <= 6 &&
+            ["door", "window", "wall"].includes(q.type),
+        );
+      const corners = parts.filter(
+        (q) => Math.abs(q.x - site.x) === 6 && Math.abs(q.z - site.z) === 6,
+      );
+      if (
+        parts.length &&
+        (parts.length <= 11 || corners.length <= 1) &&
+        !collapsing
+      ) {
+        collapsing = true;
+        for (const q of parts) damageObject(q, q.hp);
+        collapsing = false;
+        notify("Обрушение здания");
+        world.shake = 0.45;
+      }
+    }
+  }
 
   sound(85, 0.14, 0.07);
 

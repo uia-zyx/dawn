@@ -1,3 +1,5 @@
+import { Atlas } from "./ui/Atlas";
+import { useUI } from "./ui/store";
 import { recover } from "./systems/save";
 export { recover };
 import { Hud } from "./ui/Hud";
@@ -8,6 +10,7 @@ export function App() {
   return (
     <>
       <Hud />
+      {useUI((s) => s.atlas) && <Atlas />}
       <Menu />
       <Modal />
     </>

@@ -28,6 +28,11 @@ with sync_playwright() as api:
         page.wait_for_selector('#hud')
     page.click("#start")
     select()
+    page.mouse.click(520,235)
+    page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
+    key("m")
+    page.wait_for_selector(".atlas")
+    key("m")
     key("e")
     page.wait_for_selector('#carHealth')
     page.keyboard.down('w')
@@ -48,7 +53,7 @@ with sync_playwright() as api:
     key("Escape")
     s=read()
     assert s['player']['car']==-1 and s['currentWeapon']==1 and s['weatherIndex']==1
-    s['player'].update(x=4,z=4)
+    s['player'].update(x=s['waypoints'][0]['x'],z=s['waypoints'][0]['z']+11)
     s['zombies']=[]
     load(s)
     page.keyboard.down("w")
@@ -59,7 +64,7 @@ with sync_playwright() as api:
     assert read()['choices']==[True]
     print('PASS driving, fuel, save, weather, weapons, backpack, first objective')
     s=read()
-    s['player'].update(x=19.5,z=-5.4)
+    s['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1)
     load(s)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
     key("e")
@@ -73,7 +78,9 @@ with sync_playwright() as api:
     key('Escape')
     assert read()['destroyed']
     print('PASS doors and melee destruction')
-    s["player"].update(x=19,z=-37)
+    original=s["seed"]
+    s["player"].update(x=0,z=-38)
+    s["seed"]="dawn"
     s["supplies"].update(wood=3)
     load(s)
     key("i")
@@ -83,9 +90,10 @@ with sync_playwright() as api:
     assert read()["supplies"]["food"]==s["supplies"]["food"]+1
     assert read()["fires"]
     print("PASS fishing, fire, boiled water, cooking")
+    s["seed"]=original
     for yes, names in [(True,['Новый рассвет','Последний поезд']), (False,['Наследие','Один среди мёртвых'])]:
         s['choices']=[yes]*13
-        s['player'].update(x=68,z=-156)
+        s['player'].update(s['waypoints'][-1])
         load(s)
         key("q")
         for name in ['Тишина']+names:

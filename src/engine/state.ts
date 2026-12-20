@@ -9,6 +9,9 @@ import type {
 } from "../engine/types";
 export const world = {
   zone: -1,
+  flash: 0,
+  front: 0,
+  air: 12,
   seen: [] as number[],
   cache: false,
   rawWater: 0,
@@ -41,6 +44,7 @@ export const world = {
   messageTime: 0,
   record: 0,
   mouseDown: false,
+  queuedShot: false,
   weatherIndex: 0,
   weatherTime: 55,
   lightning: 0,

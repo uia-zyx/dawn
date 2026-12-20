@@ -1,0 +1,83 @@
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { SpotLight } from "@babylonjs/core/Lights/spotLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { scene, sun, ambient } from "./render";
+import { world as w } from "./state";
+import { elevation } from "./region";
+import { chunks } from "./world";
+import { dist } from "./math";
+
+const torches = [0, 1, 2].map(
+  (i) => new PointLight("lamp" + i, Vector3.Zero(), scene),
+);
+const headlight = new SpotLight(
+  "headlights",
+  Vector3.Zero(),
+  Vector3.Forward(),
+  1.15,
+  3,
+  scene,
+);
+headlight.range = 19;
+headlight.diffuse = Color3.FromHexString("#ffe5ae");
+
+export function lighting() {
+  const p = w.player,
+    t = w.elapsed;
+  const dusk =
+    Math.exp(-(((w.dayTime - 17.35) / 1.9) ** 2)) +
+    Math.exp(-(((w.dayTime - 6.7) / 1.8) ** 2));
+  const night = w.dayTime > 17.8 || w.dayTime < 6.6;
+  const storm = w.weatherIndex === 4;
+  const warm = storm ? 0 : dusk;
+  ambient.diffuse.set(
+    0.89 - 0.29 * Number(night),
+    0.91 - 0.17 * Number(night),
+    1,
+  );
+  ambient.groundColor.set(0.39, 0.36, 0.43);
+  sun.diffuse.set(
+    night ? 0.49 : 1,
+    night ? 0.64 : 0.93 - warm * 0.4,
+    night ? 1 : 0.8 - warm * 0.51,
+  );
+  sun.position.y = elevation(p.x, p.z) + 26 - warm * 16;
+  sun.direction
+    .set(p.x - sun.position.x, elevation(p.x, p.z) - sun.position.y, 18)
+    .normalize();
+  sun.intensity = night ? 0.34 : sun.intensity + warm * 0.43;
+  scene.imageProcessingConfiguration.contrast = 1.13;
+  const sources = w.fires
+    .filter((f) => dist(f, p) < 18)
+    .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));
+  if (night)
+    for (const chunk of chunks.values())
+      for (const o of chunk.objects)
+        if ((o.type === "lamp" || o.type === "lighthouse") && dist(o, p) < 19)
+          sources.push({ x: o.x - 1.6, z: o.z, y: 4.3, power: 4, until: 0 });
+  sources.sort((a, b) => dist(a, p) - dist(b, p));
+  if (w.flash > 0)
+    sources.unshift({
+      x: p.x + Math.sin(p.angle),
+      z: p.z + Math.cos(p.angle),
+      y: 1.5,
+      power: 6,
+      until: 0,
+    });
+  torches.forEach((lamp, i) => {
+    const f = sources[i];
+    lamp.intensity = f?.power ?? 0;
+    if (!f) return;
+    lamp.position.set(f.x, elevation(f.x, f.z) + f.y, f.z);
+    lamp.range = f.y > 3 ? 10 : 6;
+    lamp.diffuse.set(1, 0.52, 0.19);
+  });
+  headlight.intensity = p.car && night ? 7 : 0;
+  if (p.car) {
+    const s = Math.sin(p.car.angle),
+      c = Math.cos(p.car.angle);
+    headlight.position.set(p.x + 2 * s, elevation(p.x, p.z) + 1, p.z + 2 * c);
+    headlight.direction.set(s, -0.18, c);
+  }
+}

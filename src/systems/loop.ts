@@ -1,8 +1,9 @@
+import { lighting } from "../engine/lighting";
 import { updateZone } from "./anomalies";
 import { gamepad } from "./gamepad";
 import { balance } from "../config/balance";
 import { updateVitals } from "./survival";
-import { scene } from "../engine/render";
+import { scene,adapt } from "../engine/render";
 import { updateWorld } from "../engine/world";
 import { updateParticles } from "../systems/particles";
 import { updatePlayer } from "../systems/player";
@@ -26,7 +27,7 @@ export let previous = performance.now();
 export function loop(now: number) {
   requestAnimationFrame(loop);
 
-  let dt = Math.min(0.04, (now - previous) / 1000);
+  if(world.state==="playing")adapt((now-previous)/1000);let dt = Math.min(0.04, (now - previous) / 1000);
   previous = now;
 
   gamepad();
@@ -54,6 +55,7 @@ export function loop(now: number) {
       save();
       autosave = 0;
     }
+    lighting();
     scene.render();
   }
 }

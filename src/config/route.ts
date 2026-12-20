@@ -128,8 +128,8 @@ export const route = (
     ],
   ] as const
 ).map(([x, z, title, place, text, yes = "", no = ""]) => ({
-  x,
-  z,
+  x: Number(x),
+  z: Number(z),
   title,
   place,
   text,

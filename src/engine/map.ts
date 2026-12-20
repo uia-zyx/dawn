@@ -1,4 +1,4 @@
-import { channel, bridge, center } from "./river";
+import { sites } from "./region";
 import { dynamic } from "../engine/render";
 import { dist } from "../engine/math";
 import { chunks } from "../engine/world";
@@ -23,22 +23,17 @@ export function drawMap() {
   const mz = (z: number) => 80 + (z - world.player.z) * scale;
 
   for (const chunk of chunks.values()) {
-    ctx.fillStyle = "#576064";
-
-    ctx.fillRect(mx(chunk.x0), mz(chunk.z0), 8 * scale, 32 * scale);
-
-    ctx.fillRect(mx(chunk.x0), mz(chunk.z0), 32 * scale, 8 * scale);
-
-    if (channel(chunk.z0) === 0) {
-      ctx.fillStyle = "#365f78";
-      for (let i = 0; i < 32; i += 2)
-        if (!bridge(chunk.x0 + i))
-          ctx.fillRect(
-            mx(chunk.x0 + i),
-            mz(chunk.z0 + center(chunk.x0 + i) - 5),
-            2 * scale + 0.4,
-            10 * scale,
-          );
+    for (let i = 0; i < chunk.ground.length; i++) {
+      const [x, y, z, , , depth, color] = chunk.ground[i];
+      if (
+        chunk.ground[i][4]!==3.2||depth !== 1 ||
+        Math.abs(x - world.player.x) > 39 ||
+        Math.abs(z - world.player.z) > 39
+      )
+        continue;
+      ctx.fillStyle =
+        y < -1.9 ? "#387491" : "#" + color.toString(16).padStart(6, "0");
+      ctx.fillRect(mx(x) - 1, mz(z) - 1, 2.4, 2.4);
     }
     for (const o of chunk.objects) {
       if (!["wall", "tree", "pine", "bus"].includes(o.type)) continue;
@@ -54,6 +49,11 @@ export function drawMap() {
     }
   }
 
+  for (const p of sites)
+    if (dist(p, world.player) < 38) {
+      ctx.fillStyle = "#ede7cb";
+      ctx.fillRect(mx(p.x) - 2, mz(p.z) - 2, 4, 4);
+    }
   for (const car of world.cars) {
     if (car.hp <= 0 || dist(car, world.player) > 50) continue;
 

@@ -147,7 +147,7 @@ export function Menu() {
             ? "ПАУЗА / " + (goal()?.title || world.ending || "ВЫЖИВАНИЕ")
             : "РЕКОРД　/　" + String(world.record).padStart(3, "0")}
         </span>
-        <span>ALPHA　/　0.2.0</span>
+        <span>ALPHA　/　0.3.0</span>
       </div>
     </div>
   );

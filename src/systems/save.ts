@@ -1,3 +1,7 @@
+import { resting, restoreHorde } from "./persistence";
+import { damage } from "../engine/world";
+import { route } from "../config/route";
+import { excavated } from "../engine/region";
 import { get, set } from "idb-keyval";
 import { schema, type Snapshot } from "../config/save";
 import { weapons } from "../config/weapons";
@@ -31,6 +35,8 @@ export function save() {
   try {
     const text = JSON.stringify({
       version: 2,
+      waypoints: route.map(({ x, z }) => ({ x, z })),
+      cuts: [...excavated],
       seen: world.seen,
       cache: world.cache,
       rawWater: world.rawWater,
@@ -51,12 +57,14 @@ export function save() {
       kills: world.kills,
       wave: world.wave,
       waveTime: world.waveTime,
-      weatherIndex: world.weatherIndex,
+      weatherIndex: world.front,
       weatherTime: world.weatherTime,
       generated: [...generatedCars],
       destroyed: [...destroyed],
       collected: [...collected],
       zombies: world.zombies,
+      resting: resting(),
+      damage: [...damage],
       drops: world.drops.filter((d) => !d.id),
     });
     void set(slot, text).catch(() => {});
@@ -66,6 +74,9 @@ export function save() {
   }
 }
 export function restore(s: Snapshot) {
+  s.cuts.forEach(([k, v]) => excavated.set(k, v));
+  restoreHorde(s.resting);
+  s.damage.forEach(([id, hp]) => damage.set(id, hp));
   world.seen = s.seen;
   world.cache = s.cache;
   world.rawWater = s.rawWater;

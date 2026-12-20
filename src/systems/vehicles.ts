@@ -1,3 +1,4 @@
+import { elevation, roadDistance } from "../engine/region";
 import { swimming } from "../engine/river";
 import { balance } from "../config/balance";
 import type { Car } from "../engine/types";
@@ -101,7 +102,19 @@ export function updateDriving(dt: number) {
     0,
     car.fuel - Math.abs(car.speed) * dt * balance.fuelPerMeter,
   );
-  car.speed += throttle * 16 * dt;
+  const grade =
+    elevation(car.x + Math.sin(car.angle), car.z + Math.cos(car.angle)) -
+    elevation(car.x, car.z);
+  const rough = roadDistance(car.x, car.z) > 4;
+  car.speed +=
+    (throttle * (throttle * car.speed < 0 ? 22 : 14) -
+      grade * 6 -
+      car.speed * (rough ? 0.83 : 0.16)) *
+    dt;
+  car.braking = keys.Space || throttle * car.speed < 0;
+  car.wheel = ((car.wheel ?? 0) + (car.speed * dt) / 0.38) % (Math.PI * 2);
+  car.steer =
+    (car.steer ?? 0) + (steer * 0.52 - (car.steer ?? 0)) * Math.min(1, dt * 7);
 
   if (!throttle) car.speed *= Math.exp(-1.25 * dt);
 
@@ -111,9 +124,16 @@ export function updateDriving(dt: number) {
 
   let turn = Math.min(1, Math.abs(car.speed) / 4);
 
-  car.angle += steer * turn * dt * 2.15 * Math.sign(car.speed || 1);
+  car.angle +=
+    car.steer *
+    turn *
+    dt *
+    (4.4 - Math.abs(car.speed) * 0.084) *
+    Math.sign(car.speed || 1);
 
-  const grip = keys.Space ? 2.1 : [8, 5, 3.8, 8, 4.5][world.weatherIndex];
+  const grip = keys.Space
+    ? 2.1
+    : [8, 5, 3.8, 8, 4.5][world.weatherIndex] * (rough ? 0.69 : 1);
 
   const targetVX = Math.sin(car.angle) * car.speed;
   const targetVZ = Math.cos(car.angle) * car.speed;

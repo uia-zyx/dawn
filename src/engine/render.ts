@@ -1,3 +1,4 @@
+import { elevation } from "../engine/region";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -19,7 +20,7 @@ export const engine = new Engine(
 );
 export const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
-scene.fogMode = Scene.FOGMODE_EXP2;
+scene.fogDensity=.006;scene.fogMode = Scene.FOGMODE_EXP2;
 export const camera = new FreeCamera("overhead", new Vector3(0, 26, 26), scene);
 camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 camera.setTarget(Vector3.Zero());
@@ -33,40 +34,65 @@ sun.diffuse = Color3.FromHexString("#ffe1ac");
 sun.shadowMinZ = 1;
 sun.shadowMaxZ = 100;
 sun.shadowFrustumSize = 58;
-const shadows = new ShadowGenerator(1024, sun);
-shadows.usePercentageCloserFiltering = true;
+export const lowPower=/swiftshader|llvmpipe|software/i.test(engine.getGlInfo().renderer)
+const shadows=new ShadowGenerator(lowPower?512:1024,sun)
+if(lowPower)shadows.getShadowMap()!.refreshRate=5
+shadows.usePercentageCloserFiltering = !lowPower;
 shadows.filteringQuality = ShadowGenerator.QUALITY_LOW;
 shadows.bias = 0.0006;
 shadows.normalBias = 0.027;
 const material = new StandardMaterial("blocks", scene);
 material.specularColor = Color3.Black();
-let zoom = 1;
+material.maxSimultaneousLights = 6;
+let zoom = 1,
+  magnification = 1;
+addEventListener("wheel", (e) => {
+  if ((e.target as HTMLElement)?.id === "game")
+    magnification = Math.min(
+      2.2,
+      Math.max(0.92, magnification * Math.exp(-e.deltaY * 0.001)),
+    );
+});
 export function projection(target: number, smooth: number) {
   zoom += (target - zoom) * smooth;
   const aspect = innerWidth / innerHeight;
-  const top = Math.min(24, 44 / aspect) / 2 / zoom;
+  const top = Math.min(24, 43 / aspect) / 2 / zoom / magnification;
   camera.orthoTop = top;
   camera.orthoBottom = -top;
   camera.orthoLeft = -top * aspect;
   camera.orthoRight = top * aspect;
 }
+let resolution=lowPower?.55:1, frames=0,total=0
+export function adapt(seconds:number){
+ if(seconds>.5)return
+ frames++;total+=seconds
+ if(frames<50)return
+ const before=resolution
+ resolution=Math.min(1,Math.max(.5,resolution+(total>2?-.12:total<.86?.07:0)))
+ if(before!==resolution)resize()
+ frames=total=0
+}
 function resize() {
-  engine.setSize(Math.floor(innerWidth * 0.8), Math.floor(innerHeight * 0.8));
+  engine.setSize(Math.floor(innerWidth*resolution), Math.floor(innerHeight*resolution));
   projection(zoom, 1);
 }
 resize();
 addEventListener("resize", resize);
 export function aim(x: number, y: number) {
-  return {
+  const hit = {
     x: camera.position.x + ((2 * x) / innerWidth - 1) * camera.orthoRight!,
     z:
       camera.position.z -
       25 +
       ((2 * y) / innerHeight - 1) * camera.orthoTop! * Math.SQRT2,
   };
+  const base = hit.z - (camera.position.y - 26);
+  for (let n = 0; n < 3; n++) hit.z = base + elevation(hit.x, hit.z);
+  return hit;
 }
 export class VoxelBatch {
   mesh = CreateBox("batch", { size: 1 }, scene);
+  offset = 0;
   count = 0;
   matrices: Float32Array;
   colors: Float32Array;
@@ -106,7 +132,7 @@ export class VoxelBatch {
     m[i + 8] = s * d;
     m[i + 10] = c * d;
     m[i + 12] = x;
-    m[i + 13] = y;
+    m[i + 13] = y + this.offset;
     m[i + 14] = z;
     m[i + 15] = 1;
     this.colors[j] = ((color >> 16) & 255) / 255;

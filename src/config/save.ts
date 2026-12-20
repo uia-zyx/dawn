@@ -39,6 +39,7 @@ export const schema = z.object({
   rawWater: num.default(0),
   fish: num.default(0),
   fires: z.array(point.extend({ until: num })).default([]),
+  cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   version: z.literal(2).default(2),
   seed: z.string().max(40).default("dawn"),
   supplies: z
@@ -82,7 +83,9 @@ export const schema = z.object({
   generated: items,
   destroyed: items,
   collected: items,
-  zombies: z.array(zombie).max(200),
+  zombies: z.array(zombie),
+  resting: z.array(zombie).default([]),
+  damage: z.array(z.tuple([z.string(), num])).default([]),
   drops: z.array(point.extend({ life: num, type: z.string() })),
 });
 export type Snapshot = z.infer<typeof schema>;

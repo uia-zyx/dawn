@@ -1,0 +1,107 @@
+import { Vector2 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { scene } from "./render";
+import { world } from "./state";
+import { shore, terrain } from "./region";
+import type { Chunk } from "./types";
+const vertexSource = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 p;
+varying float depth;varying float marsh;
+void main(){p=position.xz;depth=uv.x;marsh=uv.y;gl_Position=worldViewProjection*vec4(position,1.);}`;
+const fragmentSource = `precision highp float;
+varying vec2 p;
+varying float depth;varying float marsh;
+uniform float time,light,rain,sunset;
+uniform vec2 actor;
+float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+float field(vec2 x){
+ vec2 i=floor(x),u=fract(x);u=u*u*(3.-2.*u);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
+}
+float waves(vec2 x){
+ vec2 q=x*vec2(.8,2.4);
+ return field(q+vec2(-time*.4,time*.16))*.53+field(q*2.7+time*.45)*.26+field(q*6.4-time*.75)*.14+field(q*13.+time)*.07;
+}
+void main(){
+ float d=distance(actor,p);
+ float r=waves(p);
+ vec2 slope=vec2(waves(p+vec2(.05,0))-r,waves(p+vec2(0,.05))-r);
+ float rip=sin(d*15.-time*6.)*exp(-d*.79);
+ float n=slope.y*5.+slope.x*2.+rip+rain*.14*sin(field(p*14.)*20.+time*14.);
+ float shallow=1.-smoothstep(-.2,4.7,depth+.3*n);
+ vec3 c=mix(vec3(.033,.14,.205),vec3(.18,.42,.41),shallow);
+ c=mix(c,vec3(.155,.24,.13),marsh*.75);
+ float clouds=field(p*.11+slope*1.1+time*.009);
+ vec3 sky=mix(vec3(.30,.46,.59),vec3(.99,.52,.25),sunset);
+ c=mix(c,sky,(.14+.49*clouds+.22*n)*(1.-marsh*.52));
+ float glitter=smoothstep(.35,.76,n)*(.45+.55*clouds);
+ c+=vec3(1.,.85,.56)*glitter*(1.-marsh*.8);
+ c+=vec3(.45,.55,.51)*(1.-smoothstep(-.1,.3,depth+.34*n))*(.3+r);
+ gl_FragColor=vec4(c*light,1.);}
+`;
+let water: ShaderMaterial | undefined;
+export function surface(c: Chunk, tiles: number[]) {
+  c.water?.dispose();
+  if (!tiles.length) return;
+  if (!water) {
+    water = new ShaderMaterial(
+      "river",
+      scene,
+      { vertexSource, fragmentSource },
+      {
+        attributes: ["position", "uv"],
+        uniforms: [
+          "worldViewProjection",
+          "time",
+          "actor",
+          "light",
+          "rain",
+          "sunset",
+        ],
+      },
+    );
+    water.backFaceCulling = false;
+    scene.onBeforeRenderObservable.add(() => {
+      water!
+        .setFloat("time", world.elapsed)
+        .setFloat("sunset", Math.exp(-(((world.dayTime - 17) / 2) ** 2)))
+        .setVector2("actor", new Vector2(world.player.x, world.player.z))
+        .setFloat(
+          "light",
+          0.38 +
+            0.67 * Math.max(0, Math.sin(((world.dayTime - 6) * Math.PI) / 12)),
+        )
+        .setFloat("rain", [1, 4].includes(world.weatherIndex) ? 1 : 0);
+    });
+  }
+  const mesh = (c.water = new Mesh("river", scene)),
+    data = new VertexData();
+  const positions: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  for (let i = 0; i < tiles.length; i += 2) {
+    const n = positions.length / 3;
+    for (const [a, b] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ]) {
+      const x = tiles[i] + a,
+        z = tiles[i + 1] + b;
+      positions.push(x, -0.08, z);
+      uv.push(-shore(x, z), terrain(x, z).wet ? 1 : 0);
+    }
+    indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  data.positions = positions;
+  data.uvs = uv;
+  data.indices = indices;
+  data.applyToMesh(mesh);
+  mesh.material = water;
+}

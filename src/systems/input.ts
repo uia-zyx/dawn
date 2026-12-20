@@ -1,3 +1,4 @@
+import { excavate } from "./excavate";
 import { weapons } from "../config/weapons";
 import { resolveKey } from "../config/controls";
 import { interact, melee } from "./interactions";
@@ -25,11 +26,15 @@ addEventListener("mousemove", (e) => {
   document.getElementById("crosshair")!.style.top = mouse.y + "px";
 });
 
-addEventListener("mousedown", (e) => {
-  if (e.button === 0 && world.state === "playing") world.mouseDown = true;
+addEventListener("pointerdown", (e) => {
+  if (e.button === 0 && world.state === "playing" && !world.player.car) {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+    world.queuedShot = world.mouseDown = true;
+  }
 });
 
-addEventListener("mouseup", () => {
+addEventListener("pointerup", () => {
   world.mouseDown = false;
 });
 
@@ -43,6 +48,15 @@ addEventListener("keydown", (e) => {
   if (code === "Space") e.preventDefault();
   if (e.repeat) return;
 
+  if (world.state === "atlas" && (code === "KeyM" || code === "Escape"))
+    return resumeGame();
+  if (world.state === "playing" && code === "KeyM") {
+    if (world.zone === 1) return;
+    world.state = "atlas";
+    world.mouseDown = false;
+    useUI.setState({ atlas: true });
+    return;
+  }
   if (code === "Escape") {
     e.preventDefault();
     if (world.state === "playing") pauseGame();
@@ -52,6 +66,7 @@ addEventListener("keydown", (e) => {
 
   if (world.state !== "playing") return;
 
+  if (code === "KeyG") return excavate();
   if (code === "KeyQ") return contact();
   if (code === "KeyJ") return journal();
   if (code === "KeyE") interact();

@@ -1,3 +1,4 @@
+import { elevation } from "../engine/region";
 import { weapons } from "../config/weapons";
 import { rand } from "../engine/math";
 import { obstacleAt, damageObject } from "../engine/collision";
@@ -25,6 +26,7 @@ export function shoot() {
   }
 
   w.ammo--;
+  if (world.currentWeapon < 4) world.flash = 0.095;
   if (world.currentWeapon < 4) world.gunshot = 0.8;
   world.shootCD = w.delay;
 
@@ -77,6 +79,11 @@ export function shoot() {
       let x = world.player.x + vx * t;
       let z = world.player.z + vz * t;
 
+      if (elevation(x, z) > elevation(world.player.x, world.player.z) + 1.4) {
+        nearest = t;
+        target = null;
+        break;
+      }
       const o = obstacleAt(x, z, 0.055);
 
       if (o) {
@@ -106,7 +113,7 @@ export function shoot() {
       z: world.player.z + (vz * nearest) / 2,
       angle: a,
       length: nearest,
-      life: 0.055,
+      life: 0.14,
     });
   }
 

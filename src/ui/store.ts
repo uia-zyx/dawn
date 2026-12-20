@@ -9,6 +9,7 @@ interface Modal {
   form?: boolean | "keys";
 }
 interface UI {
+  atlas?: boolean;
   menu: boolean;
   paused: boolean;
   modal: Modal | null;
