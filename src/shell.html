@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dead Signal · Мёртвый эфир</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    user-select: none;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #10161b;
+    color: white;
+    font-family: "Courier New", monospace;
+}
+
+canvas {
+    image-rendering: pixelated;
+}
+
+#game {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: none;
+}
+
+#hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: none;
+    text-shadow: 2px 2px #000;
+}
+
+.panel {
+    background: #10181cdd;
+    border: 2px solid #60706a;
+    box-shadow: 4px 4px #0007;
+    padding: 14px;
+}
+
+#stats {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    width: 245px;
+}
+
+.label {
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: #bdcfc6;
+    margin-bottom: 6px;
+}
+
+.bar {
+    background: #222a2a;
+    height: 16px;
+    border: 2px solid #080b0d;
+    margin-bottom: 9px;
+}
+
+.fill {
+    width: 100%;
+    height: 100%;
+    transition: width .15s;
+}
+
+#health {
+    background: #e95050;
+}
+
+#stamina {
+    background: #56d995;
+}
+
+#carHealth {
+    background: #f5bb52;
+}
+
+#ammoPanel {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    min-width: 220px;
+    text-align: right;
+}
+
+#ammo {
+    color: #ffc95e;
+    font-size: 34px;
+    font-weight: bold;
+}
+
+#weapon {
+    color: #e5e9d8;
+    font-size: 18px;
+    margin-bottom: 6px;
+}
+
+#mapPanel {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    padding: 8px;
+}
+
+#map {
+    width: 160px;
+    height: 160px;
+    display: block;
+}
+
+#worldInfo {
+    text-align: center;
+    margin-top: 8px;
+    color: #b8d7c1;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#score {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    font-weight: bold;
+}
+
+#wave {
+    color: #ffc85e;
+    font-size: 21px;
+}
+
+#kills {
+    font-size: 14px;
+    margin-top: 6px;
+}
+
+#tip {
+    position: absolute;
+    bottom: 105px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ffdc82;
+    font-weight: bold;
+    font-size: 17px;
+    text-align: center;
+}
+
+#message {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 21px;
+    color: #f4c769;
+    text-align: center;
+}
+
+#controls {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #ccc;
+}
+
+#crosshair {
+    width: 22px;
+    height: 22px;
+    position: absolute;
+    transform: translate(-50%, -50%);
+}
+
+#crosshair:before,
+#crosshair:after {
+    content: "";
+    position: absolute;
+    background: #fff;
+    box-shadow: 0 0 2px black;
+}
+
+#crosshair:before {
+    width: 2px;
+    height: 22px;
+    left: 10px;
+}
+
+#crosshair:after {
+    height: 2px;
+    width: 22px;
+    top: 10px;
+}
+
+#damage {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 140px 35px #b60000;
+    opacity: 0;
+}
+
+@font-face{font-family:Anton;src:url(data:font/woff2;base64,@anton)}
+:root{--accent:#ffb443;--paper:#fff1d2;--ink:#121619}
+#menu,dialog{color:var(--paper)}
+#menu{position:fixed;inset:0;display:flex;align-items:center;padding:0 7vw;background:linear-gradient(90deg,#070e17df, #0b101987 32%,transparent 66%),linear-gradient(0deg,#060c15de,transparent 23%),url(data:image/webp;base64,@cover) 60% center/cover}
+#menu:after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 3px,#0001 3px 4px)}
+#menuBox{z-index:1;width:min(78vw,49vh,390px)}
+h1{font:normal min(16.6vh,14vw,137px)/1.01 Anton;letter-spacing:-.025em;margin:0 0 0 -.024em;filter:drop-shadow(4px 5px 0 #120f11aa)}
+h1 span{display:block;color:#ff643a}
+.subtitle{display:flex;align-items:center;gap:12px;letter-spacing:.32em;font:bold clamp(11px,1.9vh,18px) monospace;letter-spacing:.32em;margin:1.9vh 0 5vh}
+.subtitle:before,.subtitle:after{content:'';height:2px;background:#ffe8b68c;flex:1}
+.top,.bottom{position:absolute;left:7vw;right:5vw;display:flex;align-items:center;justify-content:space-between;font:bold 13px monospace;letter-spacing:1.5px;text-shadow:1px 2px 3px #000}
+.top{top:5vh}.bottom{bottom:4vh;color:#d4d1c6;font-size:12px}
+#radio{display:flex;align-items:center;color:var(--accent);gap:12px}
+#radio svg{width:63px;height:26px}
+button{color:inherit;font:bold clamp(13px,1.9vh,17px) monospace;letter-spacing:1.5px;border:none;cursor:pointer;background:transparent;display:flex;align-items:center;gap:17px;width:100%;padding:0 20px;min-height:clamp(36px,6.6vh,58px);text-align:left;text-shadow:1px 2px #10141b}
+button svg{width:21px;height:21px;fill:currentColor}
+button:hover,button:focus-visible{background:#12171fce;color:var(--accent);outline:1px solid #ffc261}
+#start,dialog button:first-of-type{background:var(--accent);color:#16171a;text-shadow:none;box-shadow:0 4px #a84c1f;margin-bottom:1.6vh}
+#start:hover,dialog button:first-of-type:hover{background:#ffcf74}
+#start:after{content:'»';font-size:23px;margin-left:auto}
+dialog{background:#101820fa;width:min(510px,94vw);padding:30px;border:1px solid #e4c99775;border-top:4px solid var(--accent);box-shadow:0 20px 70px #000a}
+dialog::backdrop{background:#050a12b8}
+h2{font:bold 23px monospace;margin:0;color:var(--accent)}
+p{white-space:pre-line;font:16px/1.6 monospace;margin:22px 0}
+.panel,#score,#tip:not(:empty),#message:not(:empty){border:1px solid #fbebbf45;border-left:3px solid #ffbc53;background:#10171ee6;box-shadow:0 4px 10px #10131c44;padding:12px}
+#score{min-width:280px}#wave{font-size:16px}#kills{color:#e6e2d9;font-size:12px}
+#message{font-size:16px;max-width:48vw}#controls{background:#0b1019bd;padding:9px}
+.bar{height:10px}#stats{width:210px}
+#crosshair{left:50%;top:50%}
+[hidden]{display:none!important}
+@media(max-width:670px),(max-height:520px){.top>span:last-child,.bottom>span:first-child{display:none}#menuBox{width:min(86vw,310px)}.top,.bottom{font-size:10px}.subtitle{margin:8px 0 16px}#menu{background-position:66% center}#score{top:170px}#message{top:32%}}
+@media(max-height:520px){.top,.bottom{display:none}#menuBox{max-height:100vh;overflow:auto}}
+</style></head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+    <div id="stats" class="panel">
+        <div class="label" id="hpText">ЗДОРОВЬЕ 100</div>
+        <div class="bar"><div class="fill" id="health"></div></div>
+
+        <div class="label">ВЫНОСЛИВОСТЬ</div>
+        <div class="bar"><div class="fill" id="stamina"></div></div>
+
+        <div id="vehicleStats" style="display:none">
+            <div class="label">ПРОЧНОСТЬ МАШИНЫ</div>
+            <div class="bar"><div class="fill" id="carHealth"></div></div>
+        </div>
+
+        <div id="meds">✚ Аптечки: 2</div>
+    </div>
+
+    <div id="score">
+        <div id="wave">ВОЛНА 1</div>
+        <div id="kills">УБИТО: 0</div>
+    </div>
+
+    <div id="mapPanel" class="panel">
+        <canvas id="map" width="160" height="160"></canvas>
+        <div id="worldInfo"></div>
+    </div>
+
+    <div id="ammoPanel" class="panel">
+        <div id="weapon">ПИСТОЛЕТ</div>
+        <div id="ammo">12 / ∞</div>
+        <div id="reloadText" class="label">ЛКМ — ОГОНЬ</div>
+    </div>
+
+    <div id="controls">
+        WASD — движение · SHIFT — бег<br>
+        E — машина · F — аптечка<br>
+        1–3 — оружие · R — перезарядка<br>
+        J — журнал · P — погода · ESC — пауза
+    </div>
+
+    <div id="tip"></div>
+    <div id="message"></div>
+    <div id="crosshair"></div>
+</div>
+
+<div id="damage"></div>
+<div id="menu">
+ <div class="top"><span id="radio"><svg viewBox="0 0 64 28"><path d="M0 14H9l3-6 4 13 4-18 4 22 5-15 4 8 4-12 5 17 4-14 3 8 4-3h11" stroke="currentColor" fill="none" stroke-width="2.5"/></svg> 87.6 МГц</span><span>СЕВЕРОРЕЧЕНСКИЙ КРАЙ</span></div>
+ <div id="menuBox">
+  <h1>DEAD<span>SIGNAL</span></h1>
+  <div class="subtitle">МЁРТВЫЙ ЭФИР</div>
+  <button id="start"><svg viewBox="0 0 24 24"><path d="M5 2L22 12 5 22Z"/></svg><span id="action">НОВАЯ ИГРА</span></button>
+  <button id="new" hidden>＋　НОВАЯ ИГРА</button>
+  <button id="free"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1a11 11 0 1 0 .01 0M12 3a9 9 0 1 0 .01 0M18 6l-4 8-8 4 4-8Z"/></svg>ВЫЖИВАНИЕ</button>
+  <button id="help"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 4h24v16H0ZM2 6v12h20V6ZM4 8h2v2H4Zm4 0h2v2H8Zm4 0h2v2h-2Zm4 0h3v2h-3ZM4 12h2v2H4Zm4 0h11v2H8Z"/></svg>УПРАВЛЕНИЕ</button>
+  <button id="settings"><svg viewBox="0 0 24 24"><path d="M1 5h4V3h4v2h14v2H9v2H5V7H1Zm0 6h14V9h4v2h4v2h-4v2h-4v-2H1Zm0 6h7v-2h4v2h11v2H12v2H8v-2H1Z"/></svg>НАСТРОЙКИ</button>
+ </div>
+ <div class="bottom"><span id="record"></span><span>ALPHA　/　0.1.0</span></div>
+</div>
+<dialog id="modal"><h2 id="heading"></h2><p id="copy"></p><div id="actions"></div></dialog>
+<!-- @licenses -->
+<script>@engine</script>
+<script>
+@game
+</script></body></html>
