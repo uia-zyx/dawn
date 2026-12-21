@@ -11,7 +11,7 @@ import { world } from "./state";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
 import { grassHeight, habitat, ridgeTone } from "./biomes";
-import { plantBudget, plantTile, type Card } from "./plantDesign";
+import { budgetGrass, plantTile, type Card, type RankedPlant } from "./plantDesign";
 import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
 const earth = new StandardMaterial("earth", scene);
@@ -40,8 +40,7 @@ export function landscape(c: Chunk) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
-  const cardLimit=lowPower?plantBudget.grassCardsLow:plantBudget.grassCards;
-  const grass:Card[]=[];
+  const mats:RankedPlant[]=[], accents:RankedPlant[]=[];
   const ridges:Array<{kind:"rock"|"snow";noise:number;patch:number;vertex:number}>=[];
   const plots = sites.filter(
     (s) => Math.abs(s.x - c.x0 - 16) < 48 && Math.abs(s.z - c.z0 - 16) < 48,
@@ -107,8 +106,8 @@ export function landscape(c: Chunk) {
                 : kind==="marsh"
                   ? (t.edge<7&&t.patch<.16 ? 0x44493c : 0x405a47)
                   : t.forest > 0.12
-                    ? 0x4c6347
-                    : 0x8e794f;
+                    ? 0x526848
+                    : t.edge>2 && t.road>4.5 && y<5.6 ? 0x79834d : 0x8e794f;
 
       const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road ? .065 : .18;
       vertex(
@@ -199,11 +198,26 @@ export function landscape(c: Chunk) {
       const inRow=field&&furrow(field,x+.5,z+.5);
       const kind=habitat(t);
       if(kind==="snow"||kind==="rock") continue;
-      const amount=field?(inRow?(field.crop==="stubble"?.54:lowPower?.78:1.55):0)
-        : grassCount(t.patch,rng(),t.wet,lowPower)*(kind==="marsh" ? (lowPower?.39:.35) : lowPower?.35:.23);
+      const r0=sample(seed,x,z,581);
+      if(!field&&kind!=="shore"&&t.road>5.05){
+        const a=.27+sample(seed,x,z,582)*.46, b=.27+sample(seed,x,z,583)*.46;
+        const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
+          +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
+        const span=1.50+r0*.46+(kind==="marsh"?.18:0);
+        const tint=kind==="marsh" ? (r0>.5?0x87a65b:0x688b51) :
+          kind==="forest" ? (r0>.49?0x78914e:0x658449)
+          : (r0>.74?0xa9a459:r0>.38?0x98a454:0x7d9952);
+        mats.push({rank:sample(seed,x,z,584),card:{
+          x:x+a,y:y+.126,z:z+b,width:span,height:span*.94,tint,
+          rotation:r0*Math.PI*2,tilt:.10+(r0-.5)*.11,
+          tile:kind==="marsh"?plantTile.marsh:plantTile.meadow,
+        }});
+      }
+      const amount=field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
+        : grassCount(t.patch,rng(),t.wet,lowPower)*(kind==="marsh" ? (lowPower?.62:.52) : lowPower?.50:.37);
       const full=Math.floor(amount);
       const count=full+Number(rng()<amount-full);
-      for(let n=0;n<count&&grass.length<cardLimit;n++){
+      for(let n=0;n<count;n++){
         const a=rng(),b=rng(), r=rng();
         const h=field ? (.26+r*.37)*(field.crop==="stubble"?.52:1)
           : grassHeight(kind,r);
@@ -214,13 +228,15 @@ export function landscape(c: Chunk) {
           : (r>.63?0xc1aa63:r>.31?0x9aa15d:0x829457);
         const angle=field ? (field.vertical?Math.PI/2:0)+r*.45 : r*Math.PI;
         const card:Card={
-          x:x+a,y:y+h*.42,z:z+b,width:.44+r*.44,height:h,
+          x:x+a,y:y+h*.43,z:z+b,width:.53+r*.54,height:h*(field?1.11:1),
           tint,tile:(field&&field.crop!=="green")||(kind==="marsh"&&r>.66)?plantTile.wheat:plantTile.grass,
           rotation:angle,tilt:1.12+r*.30,
         };
-        grass.push(card);
-        if(!lowPower&&t.wet&&r>.69&&grass.length<cardLimit)
-          grass.push({...card,rotation:angle+1.26,width:card.width*.86,y:card.y+.03});
+        accents.push({card,rank:sample(seed,x,z,590+n*2)});
+        if(!lowPower&&t.wet&&r>.65)
+          accents.push({card:{...card,rotation:angle+1.26,width:card.width*.86,y:card.y+.03},
+            rank:sample(seed,x,z,591+n*2)});
+
       }
     }
   const data = new VertexData();
@@ -232,6 +248,6 @@ export function landscape(c: Chunk) {
   data.applyToMesh(mesh, true);
   mesh.material = earth;
   mesh.receiveShadows = true;
-  supplyGrass(c,grass);
+  supplyGrass(c,budgetGrass(mats,accents,lowPower));
   rebuildPlants(c);
 }

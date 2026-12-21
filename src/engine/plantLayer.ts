@@ -12,14 +12,14 @@ import { sample, seedKey } from "./scenery";
 import type { Chunk } from "./types";
 import { world } from "./state";
 
-const tileSize=128;
+const tileSize=128, atlasSlots=8;
 function makeAtlas() {
-  const atlas=new DynamicTexture("seeded-leaves-and-grass", {width:tileSize*4,height:tileSize},scene,
+  const atlas=new DynamicTexture("seeded-leaves-and-grass", {width:tileSize*atlasSlots,height:tileSize},scene,
     true,Texture.TRILINEAR_SAMPLINGMODE);
   atlas.wrapU=atlas.wrapV=Texture.CLAMP_ADDRESSMODE;
   atlas.hasAlpha=true;
   const ctx=atlas.getContext() as CanvasRenderingContext2D;
-  ctx.clearRect(0,0,tileSize*4,tileSize);
+  ctx.clearRect(0,0,tileSize*atlasSlots,tileSize);
   const r=(i:number,j=0)=>sample(0x74c776,i,j,3);
   const gray=(n:number)=>`rgb(${n},${n},${n})`;
   const line=(x:number,y:number,a:number,b:number,w:number,shade:number)=>{
@@ -67,9 +67,9 @@ function makeAtlas() {
   // Rich grass and seed heads/crop share the same packed texture.
   for(let tile=2;tile<=3;tile++) {
     ctx.save();ctx.translate(tile*tileSize,0);
-    for(let i=0;i<(tile===2?31:21);i++) {
+    for(let i=0;i<(tile===2?49:29);i++) {
       const x=29+r(i,tile+30)*70, y=113+r(i,92)*7, xt=13+r(i+21,tile)*102;
-      const tip=11+r(i+17,42)*73, thickness=1.8+r(i,13)*3.25;
+      const tip=11+r(i+17,42)*73, thickness=2.1+r(i,13)*3.8;
       const fill=ctx.createLinearGradient(0,y,0,tip);
       fill.addColorStop(0,gray(116+Math.round(r(i,93)*33)));
       fill.addColorStop(.58,gray(185+Math.round(r(i,99)*43)));
@@ -84,6 +84,31 @@ function makeAtlas() {
           line(vx,vy,vx+(j%2?4:-4),vy-3.1,2.1,224+j*5);
         }
       }
+    }
+    ctx.restore();
+  }
+  // Ground-cover tiles use intertwined grass blades in patch shapes. They
+  // are seen from above; the other two grass tiles are upright silhouettes.
+  for(let tile=4;tile<=5;tile++){
+    ctx.save();ctx.translate(tile*tileSize,0);
+    ctx.beginPath();ctx.rect(2,2,124,124);ctx.clip();
+    for(let n=0;n<265;n++){
+      const a=n*2.39996, roll=r(n,tile+30);
+      const rr=(11+47*Math.sqrt(roll))*(1+.14*Math.sin(a*5));
+      const x=64+Math.cos(a)*rr,y=64+Math.sin(a)*rr;
+      const len=(tile===4?8:11)+r(n,91)*(tile===4?8:12);
+      const w=2+r(n,80)*3.3, shade=Math.round(145+r(n,tile+70)*105);
+      ctx.save();ctx.translate(x,y);
+      ctx.rotate(a*.55+r(n,37)*3.78);
+      const lit=ctx.createLinearGradient(0,4,0,-len);
+      lit.addColorStop(0,gray(Math.max(100,shade-38)));
+      lit.addColorStop(.58,gray(shade));
+      lit.addColorStop(1,gray(Math.min(255,shade+18)));
+      ctx.fillStyle=lit;ctx.beginPath();
+      ctx.moveTo(-w,3);ctx.quadraticCurveTo(-w,-len*.52,2,-len);
+      ctx.quadraticCurveTo(1,-len*.53,w,3);ctx.closePath();ctx.fill();
+      if(n%7===0)line(0,1,1,-len*.69,.55,Math.min(255,shade+20));
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -123,7 +148,7 @@ export function rebuildPlants(c:Chunk) {
     const a=Math.sin(p.rotation), b=Math.cos(p.rotation);
     const u=p.width*.5,v=p.height*.5;
     const up=Math.sin(p.tilt)*v, along=Math.cos(p.tilt)*v;
-    const i=pos.length/3, edge=2/tileSize, sheet=1/4;
+    const i=pos.length/3, edge=2/tileSize, sheet=1/atlasSlots;
     for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
       pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up,p.z+sx*u*a+sy*along*b);
       uv.push((p.tile+(sx<0?edge:1-edge))*sheet,sy>0?edge:1-edge);

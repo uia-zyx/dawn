@@ -1,7 +1,7 @@
 import { sample } from "./scenery";
 
 // A tile of the shared RGBA atlas.
-export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3 } as const;
+export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5 } as const;
 export type PlantTile=typeof plantTile[keyof typeof plantTile];
 export type Card = Readonly<{
   x:number; y:number; z:number; width:number; height:number;
@@ -9,7 +9,7 @@ export type Card = Readonly<{
 }>;
 export const plantBudget = {
   crownCards:12, crownCardsLow:6,
-  grassCards:1550, grassCardsLow:730,
+  grassCards:1550, grassCardsLow:850,
 } as const;
 
 export function crownDesign(seed:number, x:number, z:number, base:number, pine:boolean, wet:boolean, low:boolean) {
@@ -48,4 +48,19 @@ export function crownDesign(seed:number, x:number, z:number, base:number, pine:b
   add(0,height*.99,0,radius*(pine?.85:1.22),angle+.32,pine?.43:.22,tone[3]);
   const bark=pine?0x5b4437:wet?0x776747:0xbbad97;
   return { cards, bark, height, radius, angle, pine };
+}
+
+export type RankedPlant = { card: Card; rank: number };
+
+export function budgetGrass(mats:RankedPlant[], accents:RankedPlant[], low:boolean){
+  const limit=low?plantBudget.grassCardsLow:plantBudget.grassCards;
+  const matGoal=Math.round(limit*(low?.72:.67));
+  const takeMats=Math.min(mats.length,Math.max(matGoal,limit-accents.length));
+  const takeAccents=Math.min(accents.length,limit-takeMats);
+  // Sorting by seed instead of row order avoids running out of the budget on
+  // one edge of the chunk. The extra rows are never uploaded to the GPU.
+  const take=(list:RankedPlant[],n:number)=>list.length>n
+    ? list.sort((a,b)=>a.rank-b.rank).slice(0,n).map(x=>x.card)
+    : list.map(x=>x.card);
+  return [...take(mats,takeMats),...take(accents,takeAccents)];
 }
