@@ -1,3 +1,4 @@
+import { refreshRuts } from "./mudRuts";
 import { canAdvanceFrame, drawFrame } from "../engine/frame";
 import { filmFrame } from "../engine/cinema";
 import { updatePeople } from "./survivors";
@@ -70,6 +71,7 @@ export function loop(now: number) {
     updateWorld();
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
     flushTrampledGrass();
+    refreshRuts();
     approachBunker();
     approachVillageCamp();
 

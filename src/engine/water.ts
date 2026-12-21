@@ -6,7 +6,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { scene } from "./render";
 import { world } from "./state";
 import { shore, terrain } from "./region";
-import { swimming } from "./river";
+import { swimming, waterDepth } from "./river";
 import type { Chunk } from "./types";
 const vertexSource = `precision highp float;
 attribute vec3 position;
@@ -92,7 +92,9 @@ export function surface(c: Chunk, tiles: number[]) {
             0.67 * Math.max(0, Math.sin(((world.dayTime - 6) * Math.PI) / 12)),
         )
         .setFloat("rain", sky.rain)
-        .setFloat("swim", Number(!world.player.car && world.player.moving && swimming(world.player)));
+        .setFloat("swim", world.player.car && waterDepth(world.player.car)>.03
+          ? Math.min(1.5,Math.abs(world.player.car.speed)*.27)
+          : Number(!world.player.car && world.player.moving && swimming(world.player)));
     });
   }
   const mesh = (c.water = new Mesh("river", scene)),

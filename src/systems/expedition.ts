@@ -9,7 +9,7 @@ import { chapters } from "../config/expeditionStory";
 import { world as w } from "../engine/state";
 import { route } from "../config/route";
 import { dist } from "../engine/math";
-import { createCar } from "./vehicles";
+import { createCar,repairCar } from "./vehicles";
 import { resumeGame } from "./session";
 import { save } from "./save";
 import { show } from "../ui/store";
@@ -69,7 +69,7 @@ export function provision(m?: Mission, shared = true) {
   const near = [p.car, ...w.cars].find((c) => c && c.hp > 0 && dist(c, p) < 23);
   if (near) {
     near.fuel = Math.max(near.fuel, 94);
-    near.hp = Math.min(near.maxHp, near.hp + 22);
+    repairCar(near,22,.22);
     near.bog = undefined;
   } else if (m) {
     // At a road junction always leave a working ride if the survivor walked

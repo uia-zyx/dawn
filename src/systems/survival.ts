@@ -4,7 +4,7 @@ import { balance } from "../config/balance";
 import { hurtPlayer } from "./player";
 import { show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
-import { nearestCar } from "./vehicles";
+import { nearestCar, repairCar } from "./vehicles";
 import { save } from "./save";
 import { drainFuel, nearbyFuel, refuel, refuelTarget } from "./fuel";
 import { atBuilding, ruinKey } from "../engine/region";
@@ -84,7 +84,7 @@ export function inventory() {
       car.hp < car.maxHp && s.parts > 0,
       () => {
         s.parts--;
-        car.hp = Math.min(car.maxHp, car.hp + 60);
+        repairCar(car,60,.53);
       },
     );
     option(

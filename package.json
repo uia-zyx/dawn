@@ -19,7 +19,7 @@
     "dev": "vite  --host 0.0.0.0",
     "test": "vitest run"
   },
-  "version": "0.6.1",
+  "version": "0.6.2",
   "name": "dead-signal",
   "devDependencies": {
     "@types/node": "^26.6.12",

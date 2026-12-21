@@ -1,3 +1,4 @@
+import { waterDepth } from "../engine/river";
 import { formatDistance, expeditionLength } from "../config/expedition";
 import { mission } from "../systems/expedition";
 import { nearbyPerson, nameOf } from "../systems/survivors";
@@ -91,6 +92,10 @@ export function Hud() {
               label="КУЗОВ"
               value={(100 * c.hp) / c.maxHp}
             />
+            {(c.waterlog??0)>=.87 ? <div className="needs urgent">ДВИГАТЕЛЬ ЗАЛИТ · E — ВЫЙТИ</div> :
+              waterDepth(c)>.12 ? <div className="needs">В ВОДЕ · {waterDepth(c).toFixed(1)} м</div> : null}
+            {c.panels&&Math.max(c.panels.front,c.panels.rear,c.panels.left,c.panels.right)>.15&&
+              <div className="needs">КУЗОВ ДЕФОРМИРОВАН</div>}
             Топливо {(vehicleSpec(c.style).liters*c.fuel/100).toFixed(1)} / {vehicleSpec(c.style).liters} л<br />
           </>
         )}

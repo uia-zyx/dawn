@@ -81,7 +81,8 @@ export function lighting() {
     lamp.range = f.y > 3 ? 10 : 6;
     lamp.diffuse.set(1, 0.52, 0.19);
   });
-  headlight.intensity = p.car ? 7 * Math.max(night, sky.storm * 0.38) : 0;
+  headlight.intensity = p.car && (p.car.waterlog??0)<.87 ?
+    7*Math.max(night,sky.storm*.38)*(1-Math.min(1,(p.car.panels?.front??0)*1.6)) : 0;
   if (p.car) {
     const s = Math.sin(p.car.angle),
       c = Math.cos(p.car.angle);

@@ -1,3 +1,4 @@
+import { rutAt } from "../engine/ruts";
 import { footingStep, mudDepth } from "../config/offroad";
 import { terrain } from "../engine/region";
 import { sky } from "./weather";
@@ -52,7 +53,7 @@ export function updatePlayer(dt: number) {
       ? balance.sprint
       : balance.walk;
 
-  const mud=world.floor===1&&!world.lift ? mudDepth(terrain(world.player.x,world.player.z),sky.rain) : 0;
+  const mud=world.floor===1&&!world.lift ? Math.min(1,mudDepth(terrain(world.player.x,world.player.z),sky.rain)+rutAt(world.player.x,world.player.z)*.81) : 0;
   world.mud=mud;
   const wasBogged=world.footSink>.78;
   world.footSink=footingStep(world.footSink,mud,!!world.player.moving,!!running,dt);

@@ -1,3 +1,4 @@
+import { rutAt } from "./ruts";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -86,13 +87,14 @@ export function landscape(c: Chunk) {
       let y = t.h * clamp((near - 10) / 10, 0, 1);
       if (strip) y = 0;
       if (t.edge < 0 && !road) y = Math.max(-1.5, t.edge * 0.45);
-      y -= excavated.get(cell(x, z)) ?? 0;
+      const rut=rutAt(x,z);
+      y -= (excavated.get(cell(x, z)) ?? 0) + rut;
       const field = !pad&&!road&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
       const cultivated = field && furrow(field,x,z);
       const kind=habitat({...t,h:y});
       if(!pad&&!road&&(kind==="rock"||kind==="snow"))
         ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
-      const color = grassMark(collected,cell(x,z))==="ash" ? 0x363533 : field
+      const color = rut>.036 && t.edge>0 && !road ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 : field
         ? field.crop === "wheat" ? (cultivated?0xa5834d:0x634737)
           : field.crop === "green" ? (cultivated?0x687845:0x4a482f)
           : (cultivated?0x94744e:0x685044)
@@ -185,7 +187,7 @@ export function landscape(c: Chunk) {
       if (
         (colors[k * 4 + 1] >= colors[k * 4] &&
           colors[k * 4 + 2] > colors[k * 4 + 1]) ||
-        (excavated.has(cell(x, z))||grassMark(collected,cell(x,z))==="ash")
+        (excavated.has(cell(x, z))||rutAt(x+.5,z+.5)>.063||grassMark(collected,cell(x,z))==="ash")
       )
         continue;
       const t = terrain(x + 0.5, z + 0.5);

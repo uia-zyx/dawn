@@ -1,3 +1,4 @@
+import { rutAt } from "./ruts";
 import { zones } from "../config/anomalies";
 import { createNoise2D } from "simplex-noise";
 import seedrandom from "seedrandom";
@@ -204,7 +205,7 @@ export function elevation(x: number, z: number) {
   return (
     (1 - v) * ((1 - u) * h(a, b) + u * h(a + 1, b)) +
     v * ((1 - u) * h(a, b + 1) + u * h(a + 1, b + 1)) -
-    (excavated.get(cell(x, z)) ?? 0)
+    (excavated.get(cell(x, z)) ?? 0) - rutAt(x,z)
   );
 }
 export function blocked(x: number, z: number) {

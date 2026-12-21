@@ -19,6 +19,10 @@ export interface Car extends Point {
   fuel: number;
   style?: import("../config/offroad").VehicleStyle;
   bog?: import("../config/offroad").Bog;
+  panels?: import("../config/vehiclePhysics").Panels;
+  waterlog?: number;
+  heightOffset?: number;
+  flooded?: boolean;
 }
 export interface Person extends Point {
   angle: number;

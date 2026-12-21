@@ -1,3 +1,4 @@
+import { repairCar } from "./vehicles";
 import { formatDistance, optionsForEnding } from "../config/expedition";
 import {
   journalSummary,
@@ -133,7 +134,7 @@ export function contact() {
       world.player.hp = Math.min(100, world.player.hp + 20);
       if (n === 1)
         world.cars.forEach((c) => {
-          if (c.hp > 0) c.hp = c.maxHp;
+          if (c.hp > 0) repairCar(c,c.maxHp,1);
         });
     } else {
       world.player.meds++;

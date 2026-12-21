@@ -1,3 +1,5 @@
+import { emptyPanels } from "../config/vehiclePhysics";
+import { waterDepth } from "./river";
 import { atBuilding } from "./region";
 import { survivorFloor, survivorHeight } from "../systems/survivors";
 import { civilianLook } from "../config/polish";
@@ -206,6 +208,10 @@ export function drawPerson(e: Person, zombie = false) {
 
 export function drawCar(car: Car) {
   let broken = car.hp <= 0;
+  const damage=car.panels??emptyPanels(),wet=waterDepth(car);
+  car.heightOffset = -Math.min(1.9,wet*.76)-Math.min(.27,(car.bog?.sink??0)*.25);
+  const nose=1.99-damage.front*.53, tail=1.99-damage.rear*.49;
+  const sideDent=(x:number)=>x<0?damage.left:damage.right;
   let color = broken ? 0x574236 : car.color;
   const utility=car.style==="van"||car.style==="pickup";
   const detailed=!lowPower&&dist(car,world.player)<17;
@@ -227,7 +233,17 @@ export function drawCar(car: Car) {
 
   // Кузов
 
-  b(0, 0.63, 0, 1.98, 0.68, 3.9, color);
+  b(0, .63, (nose-tail)*.5, 1.98, .68, nose+tail-.09, color);
+  for(const z of [-1,1]){
+    const panel=z>0?damage.front:damage.rear;
+    if(panel>.06) {
+      const end=z>0?nose:tail;
+      for(let rail=0;rail<4;rail++){
+        const x=(rail-1.5)*.39;
+        b(x,.79+panel*(rail%2?.28:-.19),z*(end-.12),.43,.14,.44,rail%2?color:0x5b4b42);
+      }
+    }
+  }
   b(0, 0.91, 0.36, 1.92, 0.2, 3.28, color);
 
   if (!broken) {
@@ -250,20 +266,24 @@ export function drawCar(car: Car) {
 
   // Бамперы
 
-  b(0, 0.43, 1.99, 2, 0.22, 0.15, 0x7d8588);
-  b(0, 0.43, -1.99, 2, 0.22, 0.15, 0x7d8588);
+  b(0,.43-damage.front*.18,nose,2-damage.front*.32,.22,.15,damage.front>.45?0x53483f:0x7d8588);
+  b(0,.43-damage.rear*.18,-tail,2-damage.rear*.32,.22,.15,damage.rear>.45?0x53483f:0x7d8588);
+  if(damage.front>.22&&!broken)for(let i=0;i<5;i++)
+    b((i-2)*.19,1.30+i*.06,.84-i*.023,.025,.022,.13,0xc3c0b9);
 
   // Колёса
 
   for (let x of [-1, 1]) {
     for (let z of [-1.3, 1.3]) {
-      const a = car.angle,
+      const dent=sideDent(x),
+        a = car.angle,
         s = Math.sin(a),
         c = Math.cos(a);
       const wheel = {
-        x: car.x + x * c + z * s,
-        z: car.z - x * s + z * c,
-        angle: a + (z > 0 ? (car.steer ?? 0) : 0),
+        x: car.x + x * (1-dent*.24) * c + z * s,
+        z: car.z - x * (1-dent*.24) * s + z * c,
+        angle: a + (z > 0 ? (car.steer ?? 0) : 0) + dent*x*.34,
+        heightOffset:car.heightOffset,
       };
       if (!detailed) localBox(wheel,0,.43,0,.39,.69,.69,0x242620);
       for (let j = 0; detailed && j < 12; j++) {
@@ -296,22 +316,28 @@ export function drawCar(car: Car) {
       b(x * 0.95, 1.32, 0.56, 0.31, 0.16, 0.22, 0x252a29);
       b(x * 0.87, 1.3, -0.17, 0.085, 0.8, 0.12, color);
       b(x * 0.65, 1.84, -0.25, 0.085, 0.18, 2, 0x292d2f);
-      b(x * 0.99, 0.88, 0.15, 0.06, 0.045, 3.3, 0xc0ad87);
+      const dent=sideDent(x);
+      b(x*(.99-dent*.13), .88-dent*.14, .15,.073,.06,3.3, dent>.3?0x574e44:0xc0ad87);
+      if(dent>.14){
+        const skin=(.996-dent*.095)*x;
+        for(let i=0;i<4;i++)b(skin,.69+i*.075,-.48+i*.13,.09,.062,.61,dent>.44?0x4b4039:0x9b8c76);
+        if(dent>.48)b(x*.87,1.33,-.12,.112,.44,.81,0x211d1d);
+      }
       for (const z of [-0.9, 0.2])
         b(x * 1.01, 1, z, 0.05, 0.06, 0.24, 0x262524);
     }
     // Фары
 
-    b(x * 0.65, 0.76, 1.97, 0.43, 0.2, 0.08, broken ? 0x505050 : 0xffeda8);
+    b(x*.65,.76-damage.front*.23,nose-.02,.43,.2,.08,broken||damage.front>(x<0?.35:.58)?0x454947:0xffeda8);
 
     b(
       x * 0.65,
       0.74,
-      -1.97,
+      -tail+.02,
       0.4,
       0.17,
       0.08,
-      broken ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
+      broken||damage.rear>(x<0?.66:.43) ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
     );
   }
 }

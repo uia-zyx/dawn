@@ -28,6 +28,8 @@ for (let i = 0; i < 650; i++) {
 export function initializeWeatherView() {
   const front=weatherTypes[world.front] ?? weatherTypes[0];
   scene.fogDensity=front.fog;
+  sky.rain=Number(world.front===1||world.front===4);
+  sky.snow=Number(world.front===2);
   sky.rgb=[(front.color>>16&255)/255,(front.color>>8&255)/255,(front.color&255)/255];
   scene.fogColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2]);
   scene.clearColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2],1);

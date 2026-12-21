@@ -1,3 +1,4 @@
+import { ruts } from "../engine/ruts";
 import { resting, restoreHorde } from "./persistence";
 import { damage } from "../engine/world";
 import { route } from "../config/route";
@@ -43,6 +44,7 @@ export function save() {
       waypoints: route.map(({ x, z }) => ({ x, z })),
       expeditionWaypoints: expedition.map(({stops})=>stops),
       cuts: [...excavated],
+      ruts: [...ruts].map(([key,depth])=>[key,Number(depth.toFixed(3))]),
       seen: world.seen,
       cache: world.cache,
       rawWater: world.rawWater,
@@ -103,6 +105,8 @@ export function restore(s: Snapshot) {
   world.floor = s.floor;
   world.lift = s.lift;
   world.spawnTime = s.spawnTime;
+  ruts.clear();
+  s.ruts.forEach(([key,depth])=>ruts.set(key,depth));
   s.cuts.forEach(([k, v]) => excavated.set(k, v));
   restoreHorde(s.restingPacked.length?s.restingPacked.map(([x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt,settled])=>({
     x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt:fallenAt??undefined,settled,kx:0,kz:0,flash:0,

@@ -134,6 +134,7 @@ export function launch(load: boolean, free = false) {
         destroyed: [],
         openDoors: [],
         cuts: [],
+        ruts: [],
         fires: [],
         resting: [],
         restingPacked: [],
