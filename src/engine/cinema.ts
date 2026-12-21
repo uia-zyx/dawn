@@ -1,3 +1,4 @@
+import { drawFrame, armFrameCheck } from "./frame";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { sequence, type Shot } from "../config/film";
@@ -32,6 +33,7 @@ export function playFilm(chapter: number, after: () => void) {
   lens.maxZ = 130;
   lens.fov = 0.76;
   scene.activeCamera = lens;
+  armFrameCheck();
   const restoreGameplay = suspendGameplayLights();
   const restoreStage = enterFilmLight(w.shadows);
   restoreLight = () => {
@@ -72,6 +74,7 @@ export function nextShot(skip = false) {
   }
   dynamic.offset = 0;
   scene.activeCamera = camera;
+  armFrameCheck();
   restoreLight();
   useUI.setState({ film: undefined });
   done();
@@ -561,5 +564,5 @@ export function filmFrame(dt: number) {
   }
   dynamic.end();
   dynamic.offset = 0;
-  scene.render();
+  drawFrame(index);
 }

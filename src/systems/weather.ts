@@ -25,6 +25,13 @@ for (let i = 0; i < 650; i++) {
   });
 }
 
+export function initializeWeatherView() {
+  const front=weatherTypes[world.front] ?? weatherTypes[0];
+  scene.fogDensity=front.fog;
+  sky.rgb=[(front.color>>16&255)/255,(front.color>>8&255)/255,(front.color&255)/255];
+  scene.fogColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2]);
+  scene.clearColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2],1);
+}
 export function changeWeather(index: number) {
   world.front = world.weatherIndex = index;
   world.weatherTime = rand(240, 480);
@@ -105,7 +112,7 @@ export function updateWeather(dt: number) {
   scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
   scene.fogDensity = blendFog(
     scene.fogDensity,
-    Math.max(weather.fog, localFog ? 0.025 : 0),
+    Math.max(weather.fog, localFog ? 0.022 : 0),
     dt,
   );
 

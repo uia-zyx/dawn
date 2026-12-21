@@ -1,3 +1,4 @@
+import { initializeWeatherView } from "./weather";
 import { expedition } from "../engine/region";
 import { onExpedition, provision } from "./expedition";
 import { playFilm } from "../engine/cinema";
@@ -149,6 +150,7 @@ export function launch(load: boolean, free = false) {
     } catch {}
 
   world.front = world.weatherIndex;
+  initializeWeatherView();
   generate(world.seed);
 
   createInitialCar(load && saved!.layout >= 4);

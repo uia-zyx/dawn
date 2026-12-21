@@ -59,7 +59,7 @@ addEventListener("wheel", (e) => {
 });
 export function projection(target: number, smooth: number) {
   zoom += (target - zoom) * smooth;
-  const aspect = innerWidth / innerHeight;
+  const aspect = Math.max(1,innerWidth) / Math.max(1,innerHeight);
   const top = Math.min(24, 43 / aspect) / 2 / zoom / magnification;
   camera.orthoTop = top;
   camera.orthoBottom = -top;
@@ -84,8 +84,8 @@ export function adapt(seconds: number) {
 }
 function resize() {
   engine.setSize(
-    Math.floor(innerWidth * resolution),
-    Math.floor(innerHeight * resolution),
+    Math.max(2,Math.floor(innerWidth * resolution)),
+    Math.max(2,Math.floor(innerHeight * resolution)),
   );
   projection(zoom, 1);
 }

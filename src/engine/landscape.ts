@@ -48,6 +48,7 @@ export function landscape(c: Chunk) {
     (s) => Math.abs(s.x - c.x0 - 16) < 48 && Math.abs(s.z - c.z0 - 16) < 48,
   );
   const mesh = (c.land ??= new Mesh("hill", scene));
+  mesh.alwaysSelectAsActiveMesh = true;
   const positions: number[] = [],
     colors: number[] = [],
     normals: number[] = [],

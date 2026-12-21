@@ -1,3 +1,4 @@
+import { rendererLabel, toggleRenderer } from "../engine/frame";
 import { useState } from "react";
 import {
   Compass,
@@ -36,6 +37,10 @@ function settings() {
         settings();
       },
     ],
+    ["Графика · "+rendererLabel(),()=>{
+      toggleRenderer();
+      settings();
+    }],
     ...(saved || (world.state === "paused" && !world.survival)
       ? [["Экспорт сохранения", exportSave] as Action]
       : []),

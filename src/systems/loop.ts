@@ -1,3 +1,4 @@
+import { canAdvanceFrame, drawFrame } from "../engine/frame";
 import { filmFrame } from "../engine/cinema";
 import { updatePeople } from "./survivors";
 import { approachBunker } from "./bunkers";
@@ -43,6 +44,16 @@ export function loop(now: number) {
   }
   gamepad();
   if (world.state === "playing") {
+    if(!canAdvanceFrame()){
+      // No damage, movement or world clock while the first visible frame
+      // is being prepared. Keep rendering so shader compilation can finish.
+      updateWorld();
+      updateCamera(0,true);
+      renderModels();
+      lighting();
+      drawFrame();
+      return;
+    }
     world.elapsed += dt;
 
     updateWeather(dt);
@@ -79,7 +90,7 @@ export function loop(now: number) {
       autosave = 0;
     }
     lighting();
-    scene.render();
+    drawFrame();
   }
 }
 

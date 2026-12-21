@@ -1,3 +1,5 @@
+import type { Car } from "../engine/types";
+import { transferFuel } from "../config/fuelTransfer";
 import { world as w } from "../engine/state";
 import { chunks, collected } from "../engine/world";
 import { dist } from "../engine/math";
@@ -30,5 +32,36 @@ export function drainFuel() {
   }
   w.fuelStock=Math.min(60,w.fuelStock+amount);
   notify("Слито "+amount.toFixed(1)+" л · в канистрах "+w.fuelStock.toFixed(1)+" л");
+  save();
+}
+
+export function refuelTarget() {
+  if(w.floor!==1||w.lift)return undefined;
+  if(w.player.car)return w.player.car.hp>0?w.player.car:undefined;
+  let target:Car|undefined=undefined, nearest=4.2;
+  for(const candidate of w.cars) {
+    const d=dist(candidate,w.player);
+    if(candidate.hp>0&&d<=nearest){target=candidate;nearest=d;}
+  }
+  return target;
+}
+export function canRefuel() {
+  const car=refuelTarget();
+  return !!car && Math.abs(car.speed)<.65 && (100-car.fuel)*vehicleSpec(car.style).liters/100>=.05 &&
+    (w.fuelStock>=.05||w.supplies.fuel>0);
+}
+export const refuelHint = () => "["+keyLabel("KeyY")+"] ЗАПРАВИТЬ";
+export function refuel() {
+  const car=refuelTarget();
+  if(!car)return notify("Подойдите к целой машине");
+  if(Math.abs(car.speed)>=.65)return notify("Остановите машину для заправки");
+  const capacity=vehicleSpec(car.style).liters;
+  if((100-car.fuel)*capacity/100<.05)return notify("Бак уже полный");
+  const fuel=transferFuel(capacity,car.fuel,w.fuelStock,w.supplies.fuel);
+  if(!fuel.amount)return notify("Нет топлива · слейте из другой машины или найдите канистру");
+  car.fuel=fuel.tankPercent;
+  w.fuelStock=fuel.reserve;
+  w.supplies.fuel=fuel.canisters;
+  notify("Залито "+fuel.amount.toFixed(1)+" л · бак "+(capacity*car.fuel/100).toFixed(1)+" / "+capacity+" л");
   save();
 }

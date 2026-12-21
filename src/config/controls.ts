@@ -13,6 +13,7 @@ export const actions: Record<string, string> = {
   KeyV: "Удар",
   KeyX: "Шумовая приманка",
   KeyT: "Слить топливо",
+  KeyY: "Заправить машину",
   KeyL: "Поджечь траву",
   KeyR: "Перезарядка",
   KeyF: "Аптечка",
@@ -24,6 +25,8 @@ export const bindings: Record<string, string> = Object.fromEntries(
 try {
   Object.assign(bindings, JSON.parse(localStorage.getItem("ds.keys") || "{}"));
 } catch {}
+if (Object.keys(actions).some(k=>k!=="KeyY"&&bindings[k]===bindings.KeyY))
+  bindings.KeyY = ["KeyU","KeyH","KeyB","KeyN"].find(code=>!Object.values(bindings).includes(code)) ?? "";
 export function keyLabel(action: string) {
   const key = bindings[action] ?? action;
   return ({

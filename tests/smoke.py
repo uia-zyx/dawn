@@ -76,6 +76,20 @@ with sync_playwright() as api:
     drained=read()
     assert drained["fuelStock"]>0 and drained["cars"][0]["fuel"]<fuel_car["fuel"]
     print("PASS siphoning liters from a parked vehicle")
+    key("y")
+    page.wait_for_function("document.querySelector('#message').innerText.includes('Залито')")
+    filled=read()
+    assert filled["cars"][0]["fuel"]>drained["cars"][0]["fuel"]
+    in_car=__import__("copy").deepcopy(filled)
+    in_car["player"].update(x=filled["cars"][0]["x"],z=filled["cars"][0]["z"],car=0)
+    in_car["cars"][0].update(fuel=70,speed=0,vx=0,vz=0)
+    in_car["supplies"]["fuel"]=0
+    in_car["fuelStock"]=8
+    load(in_car)
+    key("y")
+    page.wait_for_function("document.querySelector('#message').innerText.includes('Залито')")
+    assert read()["cars"][0]["fuel"]>70 and read()["fuelStock"]<.1
+    print("PASS refuel from a supply while standing and while seated")
     load(s)
     page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('ДОЖДЬ')")
     lure = __import__("copy").deepcopy(s)

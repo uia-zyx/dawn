@@ -11,14 +11,17 @@ import type { Chunk } from "./types";
 const vertexSource = `precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
-uniform mat4 worldViewProjection;
+uniform mat4 worldViewProjection,view;
+varying vec3 eyeDistance;
 varying vec2 p;
 varying float depth;varying float marsh;
-void main(){p=position.xz;depth=uv.x;marsh=uv.y;gl_Position=worldViewProjection*vec4(position,1.);}`;
+void main(){p=position.xz;depth=uv.x;marsh=uv.y;eyeDistance=(view*vec4(position,1.)).xyz;gl_Position=worldViewProjection*vec4(position,1.);}`;
 const fragmentSource = `precision highp float;
 varying vec2 p;
 varying float depth;varying float marsh;
-uniform float time,light,rain,sunset,swim;
+uniform float time,light,rain,sunset,swim,fogDensity;
+uniform vec3 fogColor;
+varying vec3 eyeDistance;
 uniform vec2 actor;
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float field(vec2 x){
@@ -30,6 +33,9 @@ float waves(vec2 x){
  return field(q+vec2(-time*.4,time*.16))*.53+field(q*2.7+time*.45)*.26+field(q*6.4-time*.75)*.14+field(q*13.+time)*.07;
 }
 void main(){
+ // Interpolate the same signed shore as the terrain triangles. Do not
+ // render whole rectangular tiles above dry ground.
+ if(depth<.12)discard;
  float d=distance(actor,p);
  float r=waves(p);
  vec2 slope=vec2(waves(p+vec2(.05,0))-r,waves(p+vec2(0,.05))-r);
@@ -44,7 +50,10 @@ void main(){
  float glitter=smoothstep(.35,.76,n)*(.45+.55*clouds);
  c+=mix(vec3(.69,.86,.92),vec3(1.,.80,.49),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
  c+=vec3(.45,.55,.51)*(1.-smoothstep(-.1,.3,depth+.34*n))*(.3+r);
- gl_FragColor=vec4(c*light,1.);}
+ // The custom material must apply the scene's EXP2 fog explicitly.
+ float fogDistance=length(eyeDistance)*(fogDensity > 0. ? fogDensity+.003+.004*smoothstep(0.,12.,depth) : 0.);
+ float clear=exp(-fogDistance*fogDistance);
+ gl_FragColor=vec4(mix(fogColor,c*light,clear),1.);}
 `;
 let water: ShaderMaterial | undefined;
 export function surface(c: Chunk, tiles: number[]) {
@@ -59,6 +68,7 @@ export function surface(c: Chunk, tiles: number[]) {
         attributes: ["position", "uv"],
         uniforms: [
           "worldViewProjection",
+          "view", "fogDensity", "fogColor",
           "time",
           "actor",
           "light",
@@ -72,6 +82,8 @@ export function surface(c: Chunk, tiles: number[]) {
     scene.onBeforeRenderObservable.add(() => {
       water!
         .setFloat("time", world.elapsed)
+        .setFloat("fogDensity", scene.fogEnabled ? scene.fogDensity : 0)
+        .setColor3("fogColor", scene.fogColor)
         .setFloat("sunset", Math.exp(-(((world.dayTime - 17) / 2) ** 2)))
         .setVector2("actor", new Vector2(world.player.x, world.player.z))
         .setFloat(
@@ -85,6 +97,7 @@ export function surface(c: Chunk, tiles: number[]) {
   }
   const mesh = (c.water = new Mesh("river", scene)),
     data = new VertexData();
+  mesh.alwaysSelectAsActiveMesh = true;
   const positions: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
@@ -101,7 +114,7 @@ export function surface(c: Chunk, tiles: number[]) {
       positions.push(x, -0.08, z);
       uv.push(-shore(x, z), terrain(x, z).wet ? 1 : 0);
     }
-    indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    indices.push(n, n + 1, n + 3, n + 1, n + 2, n + 3);
   }
   data.positions = positions;
   data.uvs = uv;

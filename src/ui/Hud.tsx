@@ -15,7 +15,7 @@ import { weatherTypes } from "../config/weather";
 import { weapons } from "../config/weapons";
 import { useEffect, useRef } from "react";
 import { vehicleSpec } from "../config/offroad";
-import { fuelHint, nearbyFuel } from "../systems/fuel";
+import { fuelHint, nearbyFuel, canRefuel, refuelHint } from "../systems/fuel";
 import { keyLabel } from "../config/controls";
 import { dangerAt } from "../systems/pressureZones";
 import { pressureLabel } from "../config/pressure";
@@ -159,10 +159,10 @@ export function Hud() {
         1–6 — оружие · R — перезарядка
         <br />I — рюкзак · V — удар · C — скрытно
         <br />{keyLabel("KeyL")} — поджечь траву
-        <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.) · {keyLabel("KeyT")} — слить топливо
+        <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.) · {keyLabel("KeyT")} — слить · {keyLabel("KeyY")} — заправить
         <br />J — журнал · P — погода · ESC — пауза
       </div>
-      <div id="tip">{[tip, !c && nearbyFuel() ? fuelHint() : ""].filter(Boolean).join(" · ")}</div>
+      <div id="tip">{[tip, !c && nearbyFuel() ? fuelHint() : "",canRefuel() ? refuelHint() : ""].filter(Boolean).join(" · ")}</div>
       <div id="message">{w.messageTime > 0 ? message : ""}</div>
       <div id="crosshair" hidden={!!c} />
       <div id="damage" style={{ opacity: w.damageFlash }} />

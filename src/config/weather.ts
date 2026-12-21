@@ -19,7 +19,7 @@ export const weatherTypes = [
   },
   {
     name: "ТУМАН",
-    fog: 0.032,
+    fog: 0.023,
     light: 0.8,
     color: 0x9ba9a6,
   },

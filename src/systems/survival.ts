@@ -6,8 +6,7 @@ import { show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
 import { nearestCar } from "./vehicles";
 import { save } from "./save";
-import { vehicleSpec } from "../config/offroad";
-import { drainFuel, nearbyFuel } from "./fuel";
+import { drainFuel, nearbyFuel, refuel, refuelTarget } from "./fuel";
 import { atBuilding, ruinKey } from "../engine/region";
 import { destroyed } from "../engine/world";
 export function sheltered() {
@@ -78,17 +77,8 @@ export function inventory() {
     p.hp = Math.min(100, p.hp + 15);
   });
   if (nearbyFuel()) list.push(["Слить топливо в канистру", () => { drainFuel(); inventory(); }]);
+  if (refuelTarget()) list.push(["Заправить машину",()=>{refuel();inventory();}]);
   if (car) {
-    option("Залить топливо из запаса", car.fuel < 99 && w.fuelStock >= .1, () => {
-      const capacity=vehicleSpec(car.style).liters;
-      const used=Math.min(w.fuelStock,(100-car.fuel)*capacity/100);
-      w.fuelStock=Math.max(0,w.fuelStock-used);
-      car.fuel=Math.min(100,car.fuel+used/capacity*100);
-    });
-    option("Заправить машину", car.fuel < 99 && s.fuel > 0, () => {
-      s.fuel--;
-      car.fuel = Math.min(100, car.fuel + 50);
-    });
     option(
       "Починить кузов · 1 деталь",
       car.hp < car.maxHp && s.parts > 0,
