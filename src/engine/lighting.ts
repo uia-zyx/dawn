@@ -93,3 +93,12 @@ export function lighting() {
     headlight.direction.set(s, pitch, c).normalize();
   }
 }
+
+// Skip inactive gameplay sources during a cut so they cannot occupy the
+// block material's limited light slots ahead of the cinematic key and fill.
+export function suspendGameplayLights() {
+  const sources = [...torches, headlight];
+  const enabled = sources.map(source => source.isEnabled());
+  for (const source of sources) source.setEnabled(false);
+  return () => sources.forEach((source, i) => source.setEnabled(enabled[i]));
+}

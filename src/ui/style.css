@@ -661,3 +661,25 @@ body:has(#film) #hud {
 }
 #hud #map { border-color: #b7bf9c; }
 #worldInfo { color: #d3dfbf; }
+
+/* The stage stays legible: feathered mattes, not a dark tint over the subject. */
+#film {
+  background:
+    linear-gradient(#06080b 0 7%, transparent 7.3% 70%, #040609df 91%, #06080b 91%),
+    radial-gradient(ellipse at 50% 44%, transparent 46%, #03050977 100%);
+}
+#film .slate { top: 2.4%; font-size: clamp(10px,1.65vh,16px); }
+#film h2 { top: 9%; margin: 0; max-width: 90%; }
+#film p {
+  bottom: 13%;
+  padding: .38em .7em;
+  box-sizing: border-box;
+  background: linear-gradient(90deg, transparent, #070a0dd6 14% 86%, transparent);
+  font-size: clamp(14px,2.7vh,27px);
+  text-shadow: 0 2px 3px #000;
+}
+#film footer { height: 9%; }
+@media (max-aspect-ratio: 4/5) {
+  #film h2 { font-size: clamp(17px,3vw,30px); letter-spacing: .1em; }
+  #film p { bottom: 14%; font-size: clamp(15px,4vw,25px); }
+}
