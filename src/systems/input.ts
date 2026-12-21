@@ -1,5 +1,6 @@
 import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
 import { throwLure } from "./lure";
+import { drainFuel } from "./fuel";
 import { excavate } from "./excavate";
 import { weapons } from "../config/weapons";
 import { resolveKey } from "../config/controls";
@@ -93,6 +94,7 @@ addEventListener("keydown", (e) => {
   if (code === "KeyI") return inventory();
   if (code === "KeyV") melee();
   if (code === "KeyX") return throwLure(mouse.x, mouse.y);
+  if (code === "KeyT") return drainFuel();
   if (code === "KeyR") reload();
   if (code === "KeyF") heal();
 

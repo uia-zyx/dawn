@@ -21,7 +21,9 @@ const vehicle = point.extend({
   vz: num,
   hitCD: num,
   exploded: flag.optional(),
-  fuel: num.default(100),
+  fuel: num.min(0).max(100).default(100),
+  style: z.enum(["sedan","pickup","van"]).optional(),
+  bog: z.object({sink:num.min(0).max(1),last:num.min(-1).max(1),release:num.min(0).max(1.25)}).optional(),
 });
 const zombie = body.extend({
   type: z.string(),
@@ -39,6 +41,7 @@ export const schema = z.object({
   cache: flag.default(false),
   rawWater: num.default(0),
   fish: num.default(0),
+  fuelStock: num.min(0).max(60).default(0),
   fires: z.array(point.extend({ until: num })).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   layout: z.int().default(3),
@@ -94,7 +97,8 @@ export const schema = z.object({
         id: z
           .int()
           .min(0)
-          .max(route.length - 1),
+          .max(Number.MAX_SAFE_INTEGER),
+        bunker: flag.optional(),
         hostile: flag,
         follow: flag,
         cooldown: num,

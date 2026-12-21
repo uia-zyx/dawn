@@ -17,6 +17,8 @@ export interface Car extends Point {
   hitCD: number;
   exploded?: boolean;
   fuel: number;
+  style?: import("../config/offroad").VehicleStyle;
+  bog?: import("../config/offroad").Bog;
 }
 export interface Person extends Point {
   angle: number;
@@ -29,6 +31,7 @@ export interface Person extends Point {
 }
 export interface Survivor extends Person {
   id: number;
+  bunker?: boolean;
   hostile: boolean;
   follow: boolean;
   cooldown: number;

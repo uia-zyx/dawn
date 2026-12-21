@@ -1,11 +1,14 @@
 import { lane, storey, progress } from "./stairs";
 import { sites, ruinKey } from "./region";
+import { localBunkerType } from "../systems/bunkers";
+import { sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { destroyed, wallColors } from "./world";
 import { dynamic } from "./render";
 
 export function buildings() {
   const p = world.player;
+  const seed = seedKey(world.seed);
   for (const s of sites) {
     const { x, z, radius: r, floors: n, kind } = s;
     const dx = Math.abs(p.x - x),
@@ -97,6 +100,25 @@ export function buildings() {
             box(a - 0.69, y + 0.36, z, 0.065, 0.75, 0.065, 0x51483c);
           box(a - 0.69, y + 0.75, z, 0.09, 0.19, 0.26, 0xcc8b38);
         }
+      }
+      const roomColor=kind===2?0xa9a694:kind===3?0x727870:
+        [0x807763,0x9c8170,0x798474][Math.floor(sample(seed,x,z,world.floor)*3)];
+      for(const side of [-1,1]) {
+        // Trim sits on the existing wall; door and stair lanes remain open.
+        box(side*(r-.11),h+.14,0,.15,.22,r*1.83,0x483e35);
+        box(side*(r-.12),h+.54,-r*.55,.08,.54,r*.52,roomColor);
+        box(side*(r-.11),h+.52,r*.56,.08,.48,r*.52,roomColor);
+        for(let i=0;i<4;i++) box(side*(r-.095),h+.3+i*.16,-r*.48,.10,.045,.93,0x514b44);
+      }
+      if(kind===2 || kind===3) {
+        const tint=kind===2 ? 0x627f80 : localBunkerType(s,world.seed)==="occupied"?0x9d8b63:0x535e5a;
+        box(r-1.6,h+.024,-r*.45,2.25,.04,2.3,tint);
+        box(r-.27,h+1.18,-r*.6,.08,.26,1.06,0xb7b097);
+      } else {
+        const colors=[0xa6644b,0x466f74,0x8c7848];
+        const shade=colors[Math.floor(sample(seed,x+world.floor,z,52)*3)];
+        box(r*.55,h+.024,-r*.55,Math.min(r*.48,2.8),.042,Math.min(r*.63,3.8),shade);
+        for(let n=0;n<4;n++) box(r*.55,h+.048,-r*.55+(n-1.5)*.41,Math.min(r*.44,2.65),.012,.045,0xd1ad7c);
       }
       if (n > 1) {
         box(

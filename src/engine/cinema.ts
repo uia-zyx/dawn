@@ -97,7 +97,8 @@ export function filmFrame(dt: number) {
   const [set] = shots[index],
     reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     u = reducedMotion ? 0.4 : time / shotDuration;
-  const lab = set === "lab",
+  const ward = set === "ward",
+    lab = set === "lab" || ward,
     dawn = set === "dawn" || set === "bus",
     train = set === "train";
   const pan = (
@@ -149,7 +150,23 @@ export function filmFrame(dt: number) {
     }
   };
   box(0, -0.17, -10, 100, 0.32, 100, lab ? 0x343f45 : 0x474947);
-  if (lab) {
+  if (ward) {
+    pan(3.1-u*2.7,1.9+u*.36,4.35-u*.8,0,.91,-.45);
+    box(0,2.1,-3.15,13,4.3,.55,0x59665b);
+    box(-4,2,0,.53,4.2,6.1,0x4d5650);
+    box(0,.39,.03,1.56,.28,2.92,0x414844);
+    box(0,.59,.03,1.5,.25,2.88,0xb7bda0);
+    box(0,.81,.39,1.31,.26,1.99,0x889c83);
+    box(0,.91,-.97,.46,.39,.49,0xd3a782);
+    box(1.38,.73,-.60,.69,1.24,.91,0x6f6552);
+    box(1.29,1.41,-.5,.36,.065,.37,0xe5d2a4);
+    box(1.57,1.54,-.74,.19,.28,.18,0x715039);
+    box(-2.2,1.27,-1.62,1.55,2.55,.61,0x444f48);
+    for(let i=0;i<5;i++) box(-2.2,.36+i*.42,-1.27,1.37,.038,.06,0xadb199);
+    box(-1.35,1.27,.53,.077,2.54,.07,0xaaa18d);
+    box(-1.35,2.29,.53,.24,.31,.16,0xbfd1a1);
+    box(0,3.8,.12,2.04,.10,.39,Math.sin(time*8)>.80?0x887d61:0xffe6a1);
+  } else if (lab) {
     pan(0.7 - 2.7 * u, 1.6 + 0.45 * u, 4.7 - u, 0, 1.27, 0);
     box(0, 3, -3, 19, 6, 0.3, 0x3e5361);
     for (let i = -4; i <= 4; i++) {

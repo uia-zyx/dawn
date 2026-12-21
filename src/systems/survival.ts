@@ -6,6 +6,8 @@ import { show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
 import { nearestCar } from "./vehicles";
 import { save } from "./save";
+import { vehicleSpec } from "../config/offroad";
+import { drainFuel, nearbyFuel } from "./fuel";
 import { atBuilding, ruinKey } from "../engine/region";
 import { destroyed } from "../engine/world";
 export function sheltered() {
@@ -75,7 +77,14 @@ export function inventory() {
     s.wood -= 2;
     p.hp = Math.min(100, p.hp + 15);
   });
+  if (nearbyFuel()) list.push(["Слить топливо в канистру", () => { drainFuel(); inventory(); }]);
   if (car) {
+    option("Залить топливо из запаса", car.fuel < 99 && w.fuelStock >= .1, () => {
+      const capacity=vehicleSpec(car.style).liters;
+      const used=Math.min(w.fuelStock,(100-car.fuel)*capacity/100);
+      w.fuelStock=Math.max(0,w.fuelStock-used);
+      car.fuel=Math.min(100,car.fuel+used/capacity*100);
+    });
     option("Заправить машину", car.fuel < 99 && s.fuel > 0, () => {
       s.fuel--;
       car.fuel = Math.min(100, car.fuel + 50);
@@ -111,7 +120,7 @@ export function inventory() {
   list.push(["Закрыть", resumeGame]);
   show(
     "Рюкзак",
-    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Топливо ×${s.fuel}  Дерево ×${s.wood}\n\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
+    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Канистры ×${s.fuel} · слито ${w.fuelStock.toFixed(1)} л  Дерево ×${s.wood}\n\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
     list,
   );
 }

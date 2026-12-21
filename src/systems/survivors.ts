@@ -13,7 +13,9 @@ import { show, type Action } from "../ui/store";
 import { save } from "./save";
 import { resumeGame } from "./session";
 
-export const nameOf = (s: Survivor) => voices[s.id][0].split(",")[0];
+const voiceFor = (s:Survivor):readonly [string,string] =>
+  voices[s.id] ?? ["Дежурный бункера", "У нас есть укрытие, но за людьми никто не пришёл. На северной линии радио ещё ловит ответы."];
+export const nameOf = (s: Survivor) => voiceFor(s)[0].split(",")[0];
 export function meet() {
   for (
     let id = 0;
@@ -96,12 +98,12 @@ export function speak(s: Survivor) {
       ]);
   }
   show(
-    voices[s.id][0] + " · " + Math.ceil(s.hp) + " ОЗ",
+    voiceFor(s)[0] + " · " + Math.ceil(s.hp) + " ОЗ",
     s.hp <= 0
       ? "Нужна аптечка."
       : s.hostile
         ? "Бросай оружие! Есть что предложить?"
-        : voices[s.id][1],
+        : voiceFor(s)[1],
     [...actions, ["Уйти", resumeGame]],
   );
 }

@@ -45,6 +45,7 @@ export function save() {
       cache: world.cache,
       rawWater: world.rawWater,
       fish: world.fish,
+      fuelStock: world.fuelStock,
       fires: world.fires,
       seed: world.seed,
       vitals: world.vitals,
@@ -91,6 +92,7 @@ export function restore(s: Snapshot) {
   world.cache = s.cache;
   world.rawWater = s.rawWater;
   world.fish = s.fish;
+  world.fuelStock = s.fuelStock;
   world.fires = s.fires;
   world.openDoors = new Set(s.openDoors);
   world.vitals = s.vitals;

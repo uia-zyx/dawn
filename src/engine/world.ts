@@ -1,4 +1,6 @@
 import { atBuilding } from "./region";
+import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
+  isEquipment, sample, seedKey, treeParts, type Equipment } from "./scenery";
 import { landscape } from "./landscape";
 import { expandAround } from "./region";
 import { route } from "../config/route";
@@ -51,6 +53,8 @@ export function createChunk(cx: number, cz: number) {
     (p) => Math.abs(p.x - x0 - 16) < 52 && Math.abs(p.z - z0 - 16) < 52,
   );
   const ground = (...g: number[]) => chunk.ground.push(g);
+  const sceneSeed = seedKey(world.seed);
+  const chunkField=fieldInCell(sceneSeed,Math.floor(x0/fieldCell),Math.floor(z0/fieldCell));
   function add(
     type: string,
     x: number,
@@ -217,6 +221,8 @@ export function createChunk(cx: number, cz: number) {
         continue;
       }
       if (plot || Math.hypot(x - 4, z - 4) < 8) continue;
+      const field = arable(t) && containsField(chunkField,x,z);
+      if (field) continue;
       if (t.edge < 2 || t.wet) {
         if (random() < 0.42)
           ground(x, h + 0.4, z, 0.12, 0.8 + random() * 0.6, 0.1, 0x9b8d43);
@@ -249,11 +255,43 @@ export function createChunk(cx: number, cz: number) {
           );
       }
     }
+  function machine(kind: Equipment, x:number, z:number, color:number) {
+    const [w,d]=equipmentFootprint(kind);
+    // Keep the entire footprint out of water and away from doors/road centerlines.
+    if ([[-w/2,-d/2],[-w/2,d/2],[w/2,-d/2],[w/2,d/2],[0,0]].some(([dx,dz]) =>
+      shore(x+dx,z+dz) < 1.2 || atBuilding({x:x+dx,z:z+dz}, .65))) return;
+    if (Math.hypot(x-route[0].x,z-route[0].z)<28 || terrain(x,z).h>3.5) return;
+    add(kind,x,z,w,d,kind==="tracked-wreck"?310:180,color,1.8);
+  }
+  for(let a=Math.floor(x0/fieldCell);a<=Math.floor((x0+31)/fieldCell);a++)
+    for(let b=Math.floor(z0/fieldCell);b<=Math.floor((z0+31)/fieldCell);b++) {
+      const field=fieldInCell(sceneSeed,a,b);
+      if(!field) continue;
+      const offsets = [0,-5,5,-11,11];
+      for(const [index,kind] of (["tractor","combine"] as const).entries()) {
+        for(const offset of offsets) {
+          const x=field.vertical ? field.x+offset+(index?7:-7) : field.x+(index?1:-1)*(field.halfX-4);
+          const z=field.vertical ? field.z+(index?1:-1)*(field.halfZ-4) : field.z+offset+(index?6:-6);
+          if(!arable(terrain(x,z))||!fieldAt(sceneSeed,x,z)||
+            atBuilding({x,z},5)) continue;
+          machine(kind,x,z,kind==="tractor"?0xa8523b:0x9a7848);
+          break;
+        }
+      }
+    }
   add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
   for (const site of nearby) {
     const { x, z, kind, radius: r } = site;
     const color =
       wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
+    if ([4, 8, 11, 12].includes(kind)) {
+      const col=[0x704739,0x69716c,0x635454][Math.floor(sample(sceneSeed,x,z,72)*3)];
+      machine("wreck",x+r+4,z-r*.45,col);
+    }
+    if ([3,9].includes(kind)) {
+      machine("military-truck",x+r+5,z+2,0x666a47);
+      machine("tracked-wreck",x-r-5,z+4,0x535e43);
+    }
     for (let i = -r / 2; i <= r / 2; i++)
       for (const side of [-1, 1]) {
         add(
@@ -303,6 +341,10 @@ export function createChunk(cx: number, cz: number) {
         1,
         floor,
       );
+      if (r >= 5) {
+        add("cabinet", x + r - 1.15, z - r + 1.28, 1.3, .56, 48, kind===2?0xb7b7a2:0x786252, 1.65, floor);
+        add("cabinet", x - r + 1.15, z - r + 1.28, 1.3, .56, 48, kind===3?0x6a6d64:0x8d6a50, 1.65, floor);
+      }
       if (r >= 8) {
         add(
           "bed",
@@ -373,6 +415,7 @@ export function createChunk(cx: number, cz: number) {
           z + r + 3,
           carColors[kind % carColors.length],
           Math.PI / 2,
+          kind === 4 ? "pickup" : kind === 7 ? "van" : "sedan",
         );
         generatedCars.add(id);
       }
@@ -393,6 +436,7 @@ export function rebuildChunk(chunk: Chunk) {
     batch.box(x, y - cut, z, w, h, d, c);
   }
   const active = world.floor > 1 ? atBuilding(world.player) : undefined;
+  const sceneSeed = seedKey(world.seed);
   for (const o of chunk.objects) {
     const { x, z, w, d, color, height } = o;
 
@@ -454,9 +498,20 @@ export function rebuildChunk(chunk: Chunk) {
         batch.box(x + 3 * a, 1.1, z, 0.55, 0.32, 1.5, 0xc14729);
         batch.box(x + a, 0.45, z, 0.3, 0.85, 0.7, 0x242323);
       }
+    } else if (o.type === "cabinet") {
+      batch.box(x,.83,z,w,1.66,d,color);
+      batch.box(x,1.68,z,w+.06,.09,d+.06,0x45473c);
+      for(let shelf=0;shelf<3;shelf++) {
+        batch.box(x,.33+shelf*.45,z+d*.52,w*.91,.035,.04,0x3e3a32);
+        batch.box(x,.46+shelf*.45,z+d*.54,w*.4,.043,.063,0xb2a58a);
+      }
     } else if (o.type === "desk") {
       batch.box(x, 1, z, 2, 0.2, 1, color);
       batch.box(x, 1.35, z, 0.7, 0.52, 0.2, 0x293f47);
+      if (!lowPower) {
+        batch.box(x-.56,1.14,z+.18,.36,.069,.29,0xc0ad89);
+        batch.box(x+.54,1.17,z-.12,.19,.14,.19,0x665144);
+      }
       for (const a of [-1, 1])
         batch.box(x + a * 0.8, 0.5, z, 0.15, 1, 0.8, color);
     } else if (o.type === "tank" || o.type === "rock") {
@@ -548,55 +603,13 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x - 0.8, 4.8, z, 1.76, 0.11, 0.14, 0x434340);
       batch.box(x - 1.6, 4.7, z, 0.88, 0.26, 0.4, 0x343432);
       batch.box(x - 1.6, 4.55, z, 0.76, 0.11, 0.34, 0xffd272);
-    } else if (o.type === "pine") {
-      batch.box(x, 1.7, z, 0.32, 3.4, 0.32, 0x513327);
-      for (let j = 0; j < 24; j += lowPower ? 3 : 1) {
-        const a = j * 2.4 + x,
-          r = (1 - j / 29) * (1.26 + 0.26 * Math.sin(j + z));
-        batch.box(
-          x + Math.cos(a) * r,
-          1.4 + j * 0.17,
-          z + Math.sin(a) * r,
-          0.62,
-          0.56,
-          0.63,
-          [0x233d30, 0x405e32, 0x526d3e][j % 3],
-          a,
-        );
-      }
-      for (let j = 0; j < 5; j++) {
-        const size = 1.75 - j * 0.32;
-        batch.box(
-          x,
-          1.65 + j * 0.84,
-          z,
-          size,
-          0.99,
-          size,
-          [0x253e2b, 0x304e32, 0x375733, 0x45653a, 0x526d3e][j],
-        );
-      }
-    } else if (o.type === "tree") {
-      batch.box(x, 1.5, z, 0.33, 3, 0.33, 0xddd4b5);
-      for (let n = 0; n < 6; n++)
-        batch.box(x, 0.35 + n * 0.32, z, 0.35, 0.08, 0.35, 0x3d3431);
-      for (let n = 0; n < 24; n += lowPower ? 3 : 1) {
-        const a = n * 2.4 + x,
-          r = 1.36 * Math.sin((n / 24) * Math.PI);
-        batch.box(
-          x + Math.sin(a) * r,
-          1.95 + n * 0.117,
-          z + Math.cos(a) * r,
-          0.68,
-          0.72,
-          0.68,
-          [0xcf7a1f, 0xe29d22, 0x997121, 0xecac35][n % 4],
-          a,
-        );
-      }
-      batch.box(x, 2.35, z, 2.4, 1.4, 2.4, color);
-      batch.box(x, 3.2, z, 1.65, 1, 1.65, 0xc47b23);
-      batch.box(x, 3.85, z, 0.9, 0.5, 0.9, 0xe3aa38);
+    } else if (o.type === "pine" || o.type === "tree") {
+      const wet = terrain(x,z).wet;
+      for(const [dx,y,dz,bw,bh,bd,shade,angle] of treeParts(sceneSeed,x,z,o.type === "pine",wet,lowPower))
+        batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle);
+    } else if (isEquipment(o.type)) {
+      for(const [dx,y,dz,bw,bh,bd,shade,angle] of equipmentParts(o.type,color,lowPower))
+        batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle);
     } else if (o.type === "bush") {
       batch.box(x, 0.4, z, 1.4, 0.75, 1.2, color);
       batch.box(x, 0.85, z, 0.85, 0.35, 0.8, 0x6b9346);

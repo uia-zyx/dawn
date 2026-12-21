@@ -1,3 +1,6 @@
+import { footingStep, mudDepth } from "../config/offroad";
+import { terrain } from "../engine/region";
+import { sky } from "./weather";
 import { walkStairs } from "../engine/stairs";
 import { swimming } from "../engine/river";
 import { balance } from "../config/balance";
@@ -49,6 +52,16 @@ export function updatePlayer(dt: number) {
       ? balance.sprint
       : balance.walk;
 
+  const mud=world.floor===1&&!world.lift ? mudDepth(terrain(world.player.x,world.player.z),sky.rain) : 0;
+  world.mud=mud;
+  const wasBogged=world.footSink>.78;
+  world.footSink=footingStep(world.footSink,mud,!!world.player.moving,!!running,dt);
+  if(!wasBogged&&world.footSink>.78) notify("НОГИ ВЯЗНУТ · отпустите бег, выбирайтесь шагом");
+  speed*=1-world.footSink*.69;
+  if(mud>.24) {
+    speed*=1-mud*(running?.64:.43);
+    if(world.player.moving&&(running||mud>.65)) world.player.stamina-=dt*mud*(running?9:2);
+  }
   if (swimming(world.player)) {
     speed = world.player.stamina > 0 ? 2.45 : 1.15;
     world.player.stamina -= dt * 5;

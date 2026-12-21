@@ -5,7 +5,7 @@ export type CivilianLook = Readonly<{ coat: number; cap: number; gear: number }>
 
 export const buildingCellSize = 84;
 export const grassProfile: GrassProfile = { density: 3.5, patchWeight: 3, lowScale: 0.42 };
-export const readingProfile: ReadingProfile = { lead: 2.6, charsPerSecond: 14.45 };
+export const readingProfile: ReadingProfile = { lead: 2.35, charsPerSecond: 13.8 };
 export const fogProfile: FogProfile = { rise: 6.3, clear: 10.3 };
 export const modelLightness = 1.04;
 

@@ -8,13 +8,14 @@ import { elevation } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
-import { dynamic } from "../engine/render";
+import { dynamic, lowPower } from "../engine/render";
 import type { Car, Person, Point } from "../engine/types";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
 import { sky, weatherParticles } from "../systems/weather";
 import { beacon } from "../engine/map";
 import { world } from "../engine/state";
+let elevations=new WeakMap<Point,number>();
 export function localBox(
   entity: Point & { angle?: number },
   lx: number,
@@ -30,14 +31,15 @@ export function localBox(
   let c = Math.cos(a);
   let s = Math.sin(a);
 
+  let base=elevations.get(entity);
+  if(base===undefined) {
+    base = world.state === "film" ? 0 : (entity === world.player ? playerHeight() : 0)
+      + elevation(entity.x, entity.z) + (swimming(entity) ? -.64 : 0);
+    elevations.set(entity,base);
+  }
   dynamic.box(
     entity.x + (lx * c + lz * s) * scale,
-    (world.state === "film"
-      ? 0
-      : (entity === world.player ? playerHeight() : 0) +
-        elevation(entity.x, entity.z) +
-        (swimming(entity) ? -0.64 : 0)) +
-      y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
+    base + y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
     entity.z + (-lx * s + lz * c) * scale,
     w * scale,
     h * scale * (entity === world.player && world.crouching ? 0.68 : 1),
@@ -202,7 +204,10 @@ export function drawPerson(e: Person, zombie = false) {
 
 export function drawCar(car: Car) {
   let broken = car.hp <= 0;
-  let color = broken ? 0x383433 : car.color;
+  let color = broken ? 0x574236 : car.color;
+  const utility=car.style==="van"||car.style==="pickup";
+  const detailed=!lowPower&&dist(car,world.player)<17;
+  const roof=car.style==="van"?2.18:car.style==="pickup"?1.73:1.68;
 
   const b = (
     x: number,
@@ -225,7 +230,12 @@ export function drawCar(car: Car) {
 
   if (!broken) {
     b(0, 1.27, -0.22, 1.75, 0.72, 2.1, 0x344957);
-    b(0, 1.68, -0.22, 1.8, 0.18, 2.17, color);
+    b(0, roof, -0.22, 1.8, 0.18, 2.17, color);
+    if(utility) {
+      b(0,.92,-1.34,1.94,.37,1.03,color);
+      if(car.style==="van") b(0,1.56,-.92,1.94,1.12,1.98,color);
+      else for(const side of [-1,1]) b(side*.89,1.17,-1.16,.22,.46,1.28,color);
+    }
 
     // Стойки
 
@@ -253,7 +263,8 @@ export function drawCar(car: Car) {
         z: car.z - x * s + z * c,
         angle: a + (z > 0 ? (car.steer ?? 0) : 0),
       };
-      for (let j = 0; j < 12; j++) {
+      if (!detailed) localBox(wheel,0,.43,0,.39,.69,.69,0x242620);
+      for (let j = 0; detailed && j < 12; j++) {
         const phase = (car.wheel ?? 0) + (j * Math.PI) / 6;
         localBox(
           wheel,
@@ -304,6 +315,7 @@ export function drawCar(car: Car) {
 }
 
 export function renderModels() {
+  elevations=new WeakMap();
   dynamic.begin();
   buildings();
   drawZones();

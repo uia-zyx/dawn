@@ -12,6 +12,8 @@ import { nearestCar } from "../systems/vehicles";
 import { weatherTypes } from "../config/weather";
 import { weapons } from "../config/weapons";
 import { useEffect, useRef } from "react";
+import { vehicleSpec } from "../config/offroad";
+import { fuelHint, nearbyFuel } from "../systems/fuel";
 import { keyLabel } from "../config/controls";
 import { sheltered } from "../systems/survival";
 
@@ -83,7 +85,7 @@ export function Hud() {
               label="КУЗОВ"
               value={(100 * c.hp) / c.maxHp}
             />
-            Топливо {Math.ceil(c.fuel)}%<br />
+            Топливо {(vehicleSpec(c.style).liters*c.fuel/100).toFixed(1)} / {vehicleSpec(c.style).liters} л<br />
           </>
         )}
         ✚ Аптечки {p.meds}
@@ -121,6 +123,7 @@ export function Hud() {
           {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           {sheltered() && " · ПОД КРЫШЕЙ"}
+          {w.mud > .38 && !sheltered() && <><br/>{c && (c.bog?.sink ?? 0) > .79 ? "КОЛЁСА В ГРЯЗИ" : !c && w.footSink>.78 ? "НОГИ ВЯЗНУТ" : "ГРЯЗЬ"}</>}
           <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
@@ -149,10 +152,10 @@ export function Hud() {
         <br />
         1–6 — оружие · R — перезарядка
         <br />I — рюкзак · V — удар · C — скрытно
-        <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.)
+        <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.) · {keyLabel("KeyT")} — слить топливо
         <br />J — журнал · P — погода · ESC — пауза
       </div>
-      <div id="tip">{tip}</div>
+      <div id="tip">{[tip, !c && nearbyFuel() ? fuelHint() : ""].filter(Boolean).join(" · ")}</div>
       <div id="message">{w.messageTime > 0 ? message : ""}</div>
       <div id="crosshair" hidden={!!c} />
       <div id="damage" style={{ opacity: w.damageFlash }} />

@@ -37,7 +37,7 @@ export function lighting() {
     0.91 - 0.17 * Number(night),
     1,
   );
-  ambient.groundColor.set(0.39, 0.36, 0.43);
+  ambient.groundColor.set(0.27, 0.34, 0.44);
   sun.diffuse.set(
     1 - night * 0.51,
     0.93 - night * 0.29 - warm * 0.4 * (1 - night),
@@ -48,7 +48,8 @@ export function lighting() {
     .set(p.x - sun.position.x, elevation(p.x, p.z) - sun.position.y, 18)
     .normalize();
   sun.intensity = night * 0.34 + (1 - night) * (sun.intensity + warm * 0.43);
-  scene.imageProcessingConfiguration.contrast = 1.13;
+  scene.imageProcessingConfiguration.contrast = 1.16 + warm*.07;
+  scene.imageProcessingConfiguration.exposure = 1.04 + night*.09;
   const sources = w.fires
     .filter((f) => dist(f, p) < 18)
     .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));

@@ -1,5 +1,6 @@
 import { sky } from "./weather";
-import { elevation, roadDistance } from "../engine/region";
+import { bogStep, mudDepth, vehicleSpec, type VehicleStyle } from "../config/offroad";
+import { elevation, roadDistance, terrain } from "../engine/region";
 import { swimming } from "../engine/river";
 import { balance } from "../config/balance";
 import type { Car } from "../engine/types";
@@ -13,8 +14,9 @@ import { sound, noise } from "../systems/audio";
 import { keys } from "../systems/input";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
-export function createCar(x: number, z: number, color: number, angle = 0) {
-  const car = {
+export function createCar(x: number, z: number, color: number, angle = 0, style:VehicleStyle="sedan") {
+  const car:Car = {
+    style,
     x,
     z,
     fuel: 100,
@@ -62,7 +64,7 @@ export function toggleCar() {
         world.player.z = z;
 
         world.player.car = null;
-        car.speed *= 0.25;
+        car.speed = car.vx = car.vz = 0;
         world.player.invincible = 0.7;
 
         sound(180, 0.12);
@@ -107,10 +109,20 @@ export function updateDriving(dt: number) {
     elevation(car.x + Math.sin(car.angle), car.z + Math.cos(car.angle)) -
     elevation(car.x, car.z);
   const rough = roadDistance(car.x, car.z) > 4;
+  const spec = vehicleSpec(car.style);
+  const depth=mudDepth(terrain(car.x,car.z),sky.rain);
+  world.mud=depth;
+  const wasStuck=(car.bog?.sink??0)>.79;
+  car.bog=bogStep(car.bog??{sink:0,last:0,release:0},depth,throttle,car.speed,spec.grip,dt);
+  const stuck=car.bog.sink>.79;
+  if(stuck&&!wasStuck) notify("МАШИНА В ГРЯЗИ · чередуйте вперёд и назад");
+  const power=Math.max(.08,1-car.bog.sink*.88)*(car.bog.release>0?1.38:1);
+  if(throttle&&depth>.56&&Math.random()<dt*8)
+    burst(car.x,.18,car.z,0x514031,2,.8);
   car.speed +=
-    (throttle * (throttle * car.speed < 0 ? 22 : 14) -
+    (throttle * (throttle * car.speed < 0 ? 22 : spec.power) * power -
       grade * 6 -
-      car.speed * (rough ? 0.83 : 0.16)) *
+      car.speed * ((rough ? 0.83 : 0.16)+depth*1.1)) *
     dt;
   car.braking = keys.Space || throttle * car.speed < 0;
   car.wheel = ((car.wheel ?? 0) + (car.speed * dt) / 0.38) % (Math.PI * 2);
@@ -121,7 +133,8 @@ export function updateDriving(dt: number) {
 
   if (keys.Space) car.speed *= Math.exp(-4.5 * dt);
 
-  car.speed = clamp(car.speed, -10, 25);
+  const limit=spec.top*(1-depth*.48)*(stuck?.23:1);
+  car.speed = clamp(car.speed, -Math.min(10,limit), limit);
 
   let turn = Math.min(1, Math.abs(car.speed) / 4);
 
@@ -135,7 +148,7 @@ export function updateDriving(dt: number) {
   const grip = keys.Space
     ? 2.1
     : (8 - 3 * sky.rain - 4.2 * sky.snow - 0.5 * sky.storm) *
-      (rough ? 0.69 : 1);
+      (rough ? 0.69 : 1) * (1-depth*.5);
 
   const targetVX = Math.sin(car.angle) * car.speed;
   const targetVZ = Math.cos(car.angle) * car.speed;

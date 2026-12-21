@@ -30,6 +30,7 @@ with sync_playwright() as api:
     page.fill(".seed input","winter")
     page.click("#start")
     page.wait_for_selector("#film")
+    page.get_by_role("heading",name="ЛЕСНОЙ БУНКЕР",exact=False).wait_for()
     key("Enter")
     page.wait_for_function("document.querySelector('#film h2').innerText.includes('СТАНЦИЯ')")
     page.get_by_role("button", name="Пауза", exact=True).click()
@@ -68,6 +69,13 @@ with sync_playwright() as api:
     key("Escape")
     s=read()
     assert s['player']['car']==-1 and s['currentWeapon']==1 and s['weatherIndex']==1
+    fuel_car=s['cars'][0]
+    key("Escape")
+    key("t")
+    page.wait_for_function("document.querySelector('#message').innerText.includes('Слито')")
+    drained=read()
+    assert drained["fuelStock"]>0 and drained["cars"][0]["fuel"]<fuel_car["fuel"]
+    print("PASS siphoning liters from a parked vehicle")
     load(s)
     page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('ДОЖДЬ')")
     lure = __import__("copy").deepcopy(s)
@@ -190,6 +198,9 @@ with sync_playwright() as api:
     assert read()["vitals"]["temp"] >= 36.7
     print("PASS indoor shelter and rest")
     load(upstairs)
+    if os.environ.get("DAWN_INTERIOR_SHOT"):
+        page.wait_for_timeout(600)
+        page.screenshot(path=os.environ["DAWN_INTERIOR_SHOT"])
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ЯЩИК')")
     key("e")
     select()
