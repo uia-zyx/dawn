@@ -80,5 +80,56 @@ with sync_playwright() as api:
         else:
             assert not snapshot["zombies"] and not any(p.get("bunker",False) for p in snapshot["people"])
         print("PASS bunker population",site["type"],flush=True)
+    for name,x,z,shot in (
+        ("БОЛОТО",-35,-28,"DAWN_MARSH_SHOT"),
+        ("СНЕЖНЫЕ СКАЛЫ",-518,-224,"DAWN_SNOW_SHOT"),
+    ):
+        fixture=deepcopy(save)
+        fixture["player"].update(x=x,z=z)
+        fixture["dayTime"]=13.4
+        load(fixture)
+        page.wait_for_function(
+            "name=>document.querySelector('#worldInfo').textContent.includes(name)",arg=name)
+        if os.environ.get(shot):
+            page.wait_for_timeout(550)
+            page.screenshot(path=os.environ[shot])
+        print("PASS biome",name,flush=True)
+    camp=deepcopy(save)
+    camp["player"].update(x=-909.5,z=720.5)
+    camp["dayTime"]=16.2
+    load(camp)
+    page.wait_for_function("JSON.parse(localStorage.getItem('ds.save.2')).generated.includes('village-camp:-1,1')")
+    snap=read()
+    assert sum(p.get("camp",False) for p in snap["people"])==2 and snap["fires"]
+    if os.environ.get("DAWN_VILLAGE_SHOT"):
+        page.wait_for_timeout(500)
+        page.screenshot(path=os.environ["DAWN_VILLAGE_SHOT"])
+    load(snap)
+    key("Escape")
+    assert sum(p.get("camp",False) for p in read()["people"])==2
+    print("PASS village camp, fire and visitors persist",flush=True)
+    zone=deepcopy(save)
+    zone["generated"]=[]
+    zone["zombies"]=[]
+    zone["resting"]=[]
+    zone["player"].update(x=196,z=-84)
+    zone["waveTime"]=900
+    zone["spawnTime"]=0
+    load(zone)
+    page.wait_for_function("document.querySelector('#kills').textContent.includes('ОЧАГ')")
+    page.wait_for_timeout(550)
+    key("Escape")
+    observed=read()
+    alive=[z for z in observed["zombies"] if z.get("settled") and z["hp"]>0]
+    assert len(alive)>=5 and "pressure:3:-2" in observed["generated"], observed["zombies"]
+    assert observed["wave"]==zone["wave"] and "ВОЛНА" not in page.locator("#kills").text_content()
+    for z in observed["zombies"]:
+        if z.get("settled"):
+            z.update(hp=0,dead=True,fallenAt=0)
+    load(observed)
+    page.wait_for_timeout(800)
+    key("Escape")
+    assert not [z for z in read()["zombies"] if z.get("settled") and z["hp"]>0]
+    print("PASS fixed pressure zone and no respawn after clearing/reload",flush=True)
     assert not errors,errors
     browser.close()

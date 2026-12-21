@@ -4,6 +4,8 @@ import seedrandom from "seedrandom";
 import { dist, clamp } from "./math";
 import type { Point } from "./types";
 import { route } from "../config/route";
+import { planVillage, sectorSpan, type Village } from "./villagePlan";
+import { seedKey } from "./scenery";
 import { buildingCellSize } from "../config/polish";
 import { makeSiteIndex } from "./siteIndex";
 
@@ -12,8 +14,14 @@ export type Site = Point & {
   kind: number;
   radius: number;
   floors: number;
+  village?: string;
 };
 export const sites: Site[] = [];
+export const villages = new Map<string,Village>();
+export function villageAround(p:Point) {
+  const x=Math.round(p.x/sectorSpan),z=Math.round(p.z/sectorSpan);
+  return villages.get(x+","+z);
+}
 const indexedSites = makeSiteIndex<Site>(buildingCellSize);
 export const atBuilding = (p: Point, margin = 0) =>
   margin <= 0 ? indexedSites.find(p, margin) : sites.find(
@@ -81,6 +89,7 @@ function path(a: Point, b: Point) {
 export function generate(seed: string) {
   regionSeed = seed;
   visited.clear();
+  villages.clear();
   const rng = seedrandom(seed);
   noise = createNoise2D(rng);
   sites.length = roads.length = 0;
@@ -192,7 +201,7 @@ export function blocked(x: number, z: number) {
 // Districts use independent streams so arriving from the other side yields identical settlements.
 const visited = new Set<string>();
 let regionSeed = "";
-const span = 1024;
+const span = sectorSpan;
 // Reserve both incoming and outgoing arterial roads before placing buildings.
 // This test is local and never depends on which neighbours are loaded.
 function onHighway(
@@ -311,6 +320,19 @@ export function expandAround(p: Point) {
           junctions.reduce((p, q) => (dist(p, door) < dist(q, door) ? p : q)),
         );
         junctions.push(door);
+      }
+      const village=planVillage(seedKey(regionSeed),a,b,hub,(p,r)=>{
+        if(Math.hypot(p.x,p.z)<180||shore(p.x,p.z)<r+6||
+          onHighway(p.x,p.z,hub,ends,r+10)||
+          local.some(s=>dist(s,p)<s.radius+r+18))return false;
+        return [-r,r].every(dx=>[-r,r].every(dz=>shore(p.x+dx,p.z+dz)>3));
+      });
+      if(village) {
+        villages.set(id,village);
+        for(const [i,p] of village.houses.entries()){
+          const house:Site={...p,kind:14,radius:5.5,floors:1,name:village.name+" · дом "+(i+1),village:id};
+          sites.push(house);indexedSites.add(house);
+        }
       }
     }
 }

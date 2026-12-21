@@ -35,6 +35,7 @@ const zombie = body.extend({
   kz: num,
   dead: flag,
   fallenAt: num.optional(),
+  settled: flag.optional(),
 });
 export const schema = z.object({
   seen: z.array(z.int().min(0).max(6)).default([]),
@@ -99,6 +100,7 @@ export const schema = z.object({
           .min(0)
           .max(Number.MAX_SAFE_INTEGER),
         bunker: flag.optional(),
+        camp: flag.optional(),
         hostile: flag,
         follow: flag,
         cooldown: num,

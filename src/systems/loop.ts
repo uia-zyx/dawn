@@ -1,6 +1,7 @@
 import { filmFrame } from "../engine/cinema";
 import { updatePeople } from "./survivors";
 import { approachBunker } from "./bunkers";
+import { approachVillageCamp } from "./villageCamp";
 import { lighting } from "../engine/lighting";
 import { updateZone } from "./anomalies";
 import { gamepad } from "./gamepad";
@@ -50,6 +51,7 @@ export function loop(now: number) {
     updatePlayer(dt);
     updateWorld();
     approachBunker();
+    approachVillageCamp();
 
     updatePeople(dt);
     if (world.state !== "playing") return;

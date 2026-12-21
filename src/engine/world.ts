@@ -1,4 +1,4 @@
-import { atBuilding } from "./region";
+import { atBuilding, villageAround } from "./region";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
 import { landscape } from "./landscape";
@@ -56,6 +56,7 @@ export function createChunk(cx: number, cz: number) {
   );
   const ground = (...g: number[]) => chunk.ground.push(g);
   const sceneSeed = seedKey(world.seed);
+  const village = villageAround({x:x0+16,z:z0+16});
   const chunkField=fieldInCell(sceneSeed,Math.floor(x0/fieldCell),Math.floor(z0/fieldCell));
   function add(
     type: string,
@@ -281,6 +282,14 @@ export function createChunk(cx: number, cz: number) {
         }
       }
     }
+  if(village) {
+    const {x,z}=village.camp;
+    for(const a of [-1,1]) {
+      add("bench",x+a*3.4,z+1,1.5,.57,50,0x806044,.55);
+      add("bundle",x+a*3.6,z-1.6,.89,.65,40,0x756048,.58);
+    }
+    add("canopy",x,z-4.9,3.8,1.48,80,0x7d8170,2.4);
+  }
   add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
   for (const site of nearby) {
     const { x, z, kind, radius: r } = site;
@@ -343,6 +352,10 @@ export function createChunk(cx: number, cz: number) {
         1,
         floor,
       );
+      if(site.village) {
+        add("hearth",x+r-1.12,z+r-1.17,1.24,1.09,85,0x69625b,1.6,floor);
+        add("table",x-r+1.23,z+r-1.13,1.43,.88,57,0x775642,1.03,floor);
+      }
       if (r >= 5) {
         add("cabinet", x + r - 1.15, z - r + 1.28, 1.3, .56, 48, kind===2?0xb7b7a2:0x786252, 1.65, floor);
         add("cabinet", x - r + 1.15, z - r + 1.28, 1.3, .56, 48, kind===3?0x6a6d64:0x8d6a50, 1.65, floor);
@@ -506,6 +519,31 @@ export function rebuildChunk(chunk: Chunk) {
       for(let shelf=0;shelf<3;shelf++) {
         batch.box(x,.33+shelf*.45,z+d*.52,w*.91,.035,.04,0x3e3a32);
         batch.box(x,.46+shelf*.45,z+d*.54,w*.4,.043,.063,0xb2a58a);
+      }
+    } else if (o.type === "bench") {
+      batch.box(x,.48,z,w,.16,d,color);
+      for(const a of [-1,1])batch.box(x+a*.54,.21,z,.15,.41,.42,0x5a4a39);
+    } else if (o.type === "bundle") {
+      for(let i=0;i<4;i++)batch.box(x+(i%2?.16:-.16),.15+Math.floor(i/2)*.24,z,.24,.22,.62,i%2?0xa58055:color);
+      batch.box(x,.54,z,.74,.065,.63,0x655149);
+    } else if (o.type === "canopy") {
+      for(const a of [-1,1]) for(const b of [-1,1])
+        batch.box(x+a*1.72,1.12,z+b*.57,.14,2.23,.14,0x635444);
+      batch.box(x,2.29,z,w,.12,d,color);
+      batch.box(x,2.41,z+.36,w*.93,.10,d*.49,0x939181);
+    } else if (o.type === "hearth") {
+      batch.box(x,.69,z,1.19,1.38,1.08,color);
+      batch.box(x,.87,z+.55,.56,.52,.06,0x332a28);
+      batch.box(x,1.52,z,1.23,.15,1.14,0x93867a);
+      batch.box(x+.33,1.93,z-.36,.26,.81,.28,0x756a5a);
+    } else if (o.type === "table") {
+      batch.box(x,1.01,z,w,.14,d,color);
+      for(const a of [-1,1]) for(const b of [-1,1])
+        batch.box(x+a*.57,.47,z+b*.31,.11,.97,.11,0x5a4434);
+      if(!lowPower) {
+        batch.box(x-.28,1.12,z+.14,.26,.10,.26,0xc0ad76);
+        batch.box(x+.3,1.14,z-.17,.13,.15,.13,0x587270);
+        batch.box(x+.25,1.11,z+.19,.34,.06,.24,0xb4966d);
       }
     } else if (o.type === "desk") {
       batch.box(x, 1, z, 2, 0.2, 1, color);

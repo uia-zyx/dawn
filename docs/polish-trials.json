@@ -5,13 +5,13 @@
     {
       "domain": "world-index",
       "variant": {
-        "size": 84
+        "size": 80
       },
-      "score": 2.4298859,
+      "score": 2.5171781,
       "detail": {
-        "checks": 2970,
-        "cells": 3891,
-        "queries": 2103,
+        "checks": 3017,
+        "cells": 4359,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -75,11 +75,11 @@
       "variant": {
         "size": 12
       },
-      "score": 10.080932,
+      "score": 10.1909577,
       "detail": {
-        "checks": 936,
-        "cells": 36844,
-        "queries": 2103,
+        "checks": 1007,
+        "cells": 38025,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -88,11 +88,11 @@
       "variant": {
         "size": 16
       },
-      "score": 7.4302187,
+      "score": 7.5198745,
       "detail": {
-        "checks": 949,
-        "cells": 26685,
-        "queries": 2103,
+        "checks": 1042,
+        "cells": 27515,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -101,11 +101,11 @@
       "variant": {
         "size": 20
       },
-      "score": 6.0329291,
+      "score": 6.1025105,
       "detail": {
-        "checks": 975,
-        "cells": 21295,
-        "queries": 2103,
+        "checks": 1076,
+        "cells": 21910,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -114,11 +114,11 @@
       "variant": {
         "size": 24
       },
-      "score": 5.1288398,
+      "score": 5.1959786,
       "detail": {
-        "checks": 991,
-        "cells": 17809,
-        "queries": 2103,
+        "checks": 1111,
+        "cells": 18301,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -127,11 +127,11 @@
       "variant": {
         "size": 28
       },
-      "score": 4.5098669,
+      "score": 4.5791957,
       "detail": {
-        "checks": 1050,
-        "cells": 15335,
-        "queries": 2103,
+        "checks": 1178,
+        "cells": 15767,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -140,11 +140,11 @@
       "variant": {
         "size": 32
       },
-      "score": 4.0423918,
+      "score": 4.129126,
       "detail": {
-        "checks": 1091,
-        "cells": 13473,
-        "queries": 2103,
+        "checks": 1267,
+        "cells": 13845,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -153,11 +153,11 @@
       "variant": {
         "size": 36
       },
-      "score": 3.6695673,
+      "score": 3.7334031,
       "detail": {
-        "checks": 1182,
-        "cells": 11882,
-        "queries": 2103,
+        "checks": 1320,
+        "cells": 12201,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -166,11 +166,11 @@
       "variant": {
         "size": 40
       },
-      "score": 3.3562767,
+      "score": 3.4275918,
       "detail": {
-        "checks": 1253,
-        "cells": 10555,
-        "queries": 2103,
+        "checks": 1408,
+        "cells": 10845,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -179,11 +179,11 @@
       "variant": {
         "size": 44
       },
-      "score": 3.122563,
+      "score": 3.2108554,
       "detail": {
-        "checks": 1383,
-        "cells": 9425,
-        "queries": 2103,
+        "checks": 1571,
+        "cells": 9701,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -192,11 +192,11 @@
       "variant": {
         "size": 48
       },
-      "score": 2.9337137,
+      "score": 3.006834,
       "detail": {
-        "checks": 1488,
-        "cells": 8512,
-        "queries": 2103,
+        "checks": 1653,
+        "cells": 8754,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -205,11 +205,11 @@
       "variant": {
         "size": 52
       },
-      "score": 2.8015692,
+      "score": 2.8835425,
       "detail": {
-        "checks": 1649,
-        "cells": 7714,
-        "queries": 2103,
+        "checks": 1841,
+        "cells": 7930,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -218,11 +218,11 @@
       "variant": {
         "size": 56
       },
-      "score": 2.7103424,
+      "score": 2.7805672,
       "detail": {
-        "checks": 1857,
-        "cells": 6987,
-        "queries": 2103,
+        "checks": 2021,
+        "cells": 7200,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -231,11 +231,11 @@
       "variant": {
         "size": 60
       },
-      "score": 2.5867808,
+      "score": 2.6855184,
       "detail": {
-        "checks": 1931,
-        "cells": 6380,
-        "queries": 2103,
+        "checks": 2157,
+        "cells": 6581,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -244,11 +244,11 @@
       "variant": {
         "size": 64
       },
-      "score": 2.5043747,
+      "score": 2.6346815,
       "detail": {
-        "checks": 2047,
-        "cells": 5854,
-        "queries": 2103,
+        "checks": 2343,
+        "cells": 6044,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -257,11 +257,11 @@
       "variant": {
         "size": 68
       },
-      "score": 2.4813837,
+      "score": 2.5923756,
       "detail": {
-        "checks": 2261,
-        "cells": 5377,
-        "queries": 2103,
+        "checks": 2527,
+        "cells": 5544,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -270,11 +270,11 @@
       "variant": {
         "size": 72
       },
-      "score": 2.4630766,
+      "score": 2.537006,
       "detail": {
-        "checks": 2470,
-        "cells": 4927,
-        "queries": 2103,
+        "checks": 2662,
+        "cells": 5082,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -283,11 +283,11 @@
       "variant": {
         "size": 76
       },
-      "score": 2.4324774,
+      "score": 2.5588563,
       "detail": {
-        "checks": 2635,
-        "cells": 4510,
-        "queries": 2103,
+        "checks": 2940,
+        "cells": 4662,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -296,11 +296,11 @@
       "variant": {
         "size": 80
       },
-      "score": 2.432525,
+      "score": 2.5171781,
       "detail": {
-        "checks": 2799,
-        "cells": 4212,
-        "queries": 2103,
+        "checks": 3017,
+        "cells": 4359,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -309,11 +309,11 @@
       "variant": {
         "size": 84
       },
-      "score": 2.4298859,
+      "score": 2.5593677,
       "detail": {
-        "checks": 2970,
-        "cells": 3891,
-        "queries": 2103,
+        "checks": 3281,
+        "cells": 4044,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -322,11 +322,11 @@
       "variant": {
         "size": 88
       },
-      "score": 2.4855682,
+      "score": 2.5814272,
       "detail": {
-        "checks": 3207,
-        "cells": 3673,
-        "queries": 2103,
+        "checks": 3450,
+        "cells": 3823,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -335,11 +335,11 @@
       "variant": {
         "size": 92
       },
-      "score": 2.5154066,
+      "score": 2.6154114,
       "detail": {
-        "checks": 3410,
-        "cells": 3418,
-        "queries": 2103,
+        "checks": 3665,
+        "cells": 3565,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -348,11 +348,11 @@
       "variant": {
         "size": 96
       },
-      "score": 2.5826676,
+      "score": 2.6771037,
       "detail": {
-        "checks": 3673,
-        "cells": 3197,
-        "queries": 2103,
+        "checks": 3933,
+        "cells": 3319,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -361,11 +361,11 @@
       "variant": {
         "size": 100
       },
-      "score": 2.627009,
+      "score": 2.7090191,
       "detail": {
-        "checks": 3879,
-        "cells": 2992,
-        "queries": 2103,
+        "checks": 4110,
+        "cells": 3122,
+        "queries": 2151,
         "mismatches": 0
       }
     },
@@ -374,11 +374,11 @@
       "variant": {
         "size": 104
       },
-      "score": 2.6751308,
+      "score": 2.7874942,
       "detail": {
-        "checks": 4088,
-        "cells": 2796,
-        "queries": 2103,
+        "checks": 4380,
+        "cells": 2938,
+        "queries": 2151,
         "mismatches": 0
       }
     },

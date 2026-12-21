@@ -32,6 +32,7 @@ export interface Person extends Point {
 export interface Survivor extends Person {
   id: number;
   bunker?: boolean;
+  camp?: boolean;
   hostile: boolean;
   follow: boolean;
   cooldown: number;
@@ -54,6 +55,7 @@ export interface Zombie extends Person {
   kz: number;
   dead: boolean;
   fallenAt?: number;
+  settled?: boolean;
   memory?: number;
   last?: Point;
   path?: number[][];

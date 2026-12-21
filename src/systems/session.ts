@@ -7,13 +7,12 @@ import { generate } from "../engine/region";
 import { useUI, show } from "../ui/store";
 import { updateWorld } from "../engine/world";
 import { createCar } from "../systems/vehicles";
-import { spawnZombie } from "../systems/infected";
 import { updateCamera } from "../engine/camera";
 import { goal, journal } from "../systems/radio";
 import { notify } from "../systems/hud";
 import { slot, saved, save, restore } from "../systems/save";
 import { world } from "../engine/state";
-export function startGame(resuming: boolean) {
+export function startGame(_resuming: boolean) {
   if (!world.audio) {
     try {
       const Audio = window.AudioContext;
@@ -27,10 +26,6 @@ export function startGame(resuming: boolean) {
   world.state = "playing";
 
   useUI.setState({ menu: false });
-
-  if (!resuming && world.zombies.length === 0) {
-    for (let i = 0; i < 2; i++) spawnZombie();
-  }
 
   notify(goal()?.title || world.ending || "ВЫЖИВИ КАК МОЖНО ДОЛЬШЕ");
 }
@@ -54,9 +49,7 @@ export function gameOver() {
   } catch (e) {}
   show(
     "Вы погибли",
-    "Волна " +
-      world.wave +
-      "   ·   Сбито " +
+    "Заражённых сбито: " +
       world.kills +
       "\nРекорд за одну жизнь — " +
       world.record,

@@ -10,6 +10,7 @@ import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey 
 import { world } from "./state";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
+import { grassHeight, habitat, ridgeTone } from "./biomes";
 import { plantBudget, plantTile, type Card } from "./plantDesign";
 import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
@@ -41,6 +42,7 @@ export function landscape(c: Chunk) {
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
   const cardLimit=lowPower?plantBudget.grassCardsLow:plantBudget.grassCards;
   const grass:Card[]=[];
+  const ridges:Array<{kind:"rock"|"snow";noise:number;patch:number;vertex:number}>=[];
   const plots = sites.filter(
     (s) => Math.abs(s.x - c.x0 - 16) < 48 && Math.abs(s.z - c.z0 - 16) < 48,
   );
@@ -85,6 +87,9 @@ export function landscape(c: Chunk) {
       y -= excavated.get(cell(x, z)) ?? 0;
       const field = !pad&&!road&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
       const cultivated = field && furrow(field,x,z);
+      const kind=habitat({...t,h:y});
+      if(!pad&&!road&&(kind==="rock"||kind==="snow"))
+        ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
       const color = field
         ? field.crop === "wheat" ? (cultivated?0xa5834d:0x634737)
           : field.crop === "green" ? (cultivated?0x687845:0x4a482f)
@@ -97,10 +102,10 @@ export function landscape(c: Chunk) {
             ? (t.edge<.55 ? 0x685544 : 0xad946b)
             : y > 10
               ? 0xd9e4ed
-              : y > 5
+              : kind==="rock"
                 ? 0x726963
-                : t.wet
-                  ? (t.edge<9&&t.patch<.16 ? 0x554838 : 0x3c5240)
+                : kind==="marsh"
+                  ? (t.edge<7&&t.patch<.16 ? 0x44493c : 0x405a47)
                   : t.forest > 0.12
                     ? 0x4c6347
                     : 0x8e794f;
@@ -120,6 +125,41 @@ export function landscape(c: Chunk) {
         indices.push(n, n + 33, n + 1, n + 1, n + 33, n + 34);
       }
     }
+  // Angular details share the terrain mesh. One seed-controlled cluster per
+  // patch, not a row of cubes or a new draw call per rock.
+  let rocks=0;
+  const rockBudget=lowPower?18:32;
+  for(let i=1;i<31&&rocks<rockBudget;i+=2) for(let j=1;j<31&&rocks<rockBudget;j+=2){
+    const x=c.x0+i,z=c.z0+j,k=i*33+j;
+    const t=terrain(x+.5,z+.5), y=positions[k*3+1];
+    const kind=habitat({...t,h:y});
+    if((kind!=="rock"&&kind!=="snow")||excavated.has(cell(x,z)))continue;
+    const roll=sample(seed,x,z,782);
+    if(roll< .88-Math.max(0,t.patch)*.10)continue;
+    rocks++;
+    const cx=x+.2+sample(seed,x,z,785)*.75, cz=z+.2+sample(seed,x,z,786)*.75;
+    const size=.32+sample(seed,x,z,791)*.94;
+    const peak=size*(.35+sample(seed,x,z,783)*.51);
+    const turn=sample(seed,x,z,784)*Math.PI*2;
+    const at=positions.length/3, base=kind==="snow"?0x697b87:0x55575c;
+    for(let n=0;n<5;n++){
+      const a=turn+n*Math.PI*2/5;
+      const r=size*(.69+.38*sample(seed,x,z,792+n));
+      vertex(cx+Math.cos(a)*r,y-.07,cz+Math.sin(a)*r,base,.9);
+    }
+    for(let n=0;n<5;n++){
+      const a=turn+n*Math.PI*2/5+.14;
+      const r=size*(.48+.31*sample(seed,x,z,814+n));
+      vertex(cx+Math.cos(a)*r,y+peak*(.51+sample(seed,x,z,822+n)*.20),
+        cz+Math.sin(a)*r,kind==="snow"&&n%3!==0?0xc1ced3:base,1);
+    }
+    vertex(cx+size*.22,y+peak,cz-size*.13,kind==="snow"?0xe7eded:0x85858a,1);
+    for(let n=0;n<5;n++){
+      const next=(n+1)%5;
+      indices.push(at+n,at+5+n,at+next,at+next,at+5+n,at+5+next,
+        at+5+n,at+10,at+5+next);
+    }
+  }
   VertexData.ComputeNormals(positions, indices, normals);
   for (let i = 0; i < normals.length; i += 3)
     if (normals[i + 1] < 0) {
@@ -127,6 +167,13 @@ export function landscape(c: Chunk) {
       normals[i + 1] *= -1;
       normals[i + 2] *= -1;
     }
+  for(const entry of ridges){
+    const c=ridgeTone(entry.kind,normals[entry.vertex*3+1],entry.noise,entry.patch);
+    const i=entry.vertex*4;
+    colors[i]=((c>>16)&255)/255;
+    colors[i+1]=((c>>8)&255)/255;
+    colors[i+2]=(c&255)/255;
+  }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 32; j++) {
       const k = i * 33 + j,
@@ -150,23 +197,25 @@ export function landscape(c: Chunk) {
         continue;
       const field=arable(t)&&containsField(chunkField,x+.5,z+.5);
       const inRow=field&&furrow(field,x+.5,z+.5);
+      const kind=habitat(t);
+      if(kind==="snow"||kind==="rock") continue;
       const amount=field?(inRow?(field.crop==="stubble"?.54:lowPower?.78:1.55):0)
-        : grassCount(t.patch,rng(),t.wet,lowPower)*(lowPower?.35:.23);
+        : grassCount(t.patch,rng(),t.wet,lowPower)*(kind==="marsh" ? (lowPower?.39:.35) : lowPower?.35:.23);
       const full=Math.floor(amount);
       const count=full+Number(rng()<amount-full);
       for(let n=0;n<count&&grass.length<cardLimit;n++){
         const a=rng(),b=rng(), r=rng();
         const h=field ? (.26+r*.37)*(field.crop==="stubble"?.52:1)
-          : (.22+r*.41)*(t.wet?1.44:t.forest>.12?1.13:.83);
+          : grassHeight(kind,r);
         const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
           +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
         const tint=field ? (field.crop==="wheat"?0xd4ae63:field.crop==="green"?0x9dab62:0xb38852)
-          : t.wet ? 0x7d985c : t.forest>.12 ? (r>.5?0x839658:0x70834a)
+          : kind==="marsh" ? (r>.66?0x9ca86b:0x597950) : t.forest>.12 ? (r>.5?0x839658:0x70834a)
           : (r>.63?0xc1aa63:r>.31?0x9aa15d:0x829457);
         const angle=field ? (field.vertical?Math.PI/2:0)+r*.45 : r*Math.PI;
         const card:Card={
           x:x+a,y:y+h*.42,z:z+b,width:.44+r*.44,height:h,
-          tint,tile:field&&field.crop!=="green"?plantTile.wheat:plantTile.grass,
+          tint,tile:(field&&field.crop!=="green")||(kind==="marsh"&&r>.66)?plantTile.wheat:plantTile.grass,
           rotation:angle,tilt:1.12+r*.30,
         };
         grass.push(card);

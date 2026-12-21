@@ -14,7 +14,9 @@ import { save } from "./save";
 import { resumeGame } from "./session";
 
 const voiceFor = (s:Survivor):readonly [string,string] =>
-  voices[s.id] ?? ["Дежурный бункера", "У нас есть укрытие, но за людьми никто не пришёл. На северной линии радио ещё ловит ответы."];
+  voices[s.id] ?? (s.camp
+    ? ["Сторож у костра", "Садись к огню. Через низину пойдёшь — держись кочек: в камыше плохо видно, кто там шуршит."]
+    : ["Дежурный бункера", "У нас есть укрытие, но за людьми никто не пришёл. На северной линии радио ещё ловит ответы."]);
 export const nameOf = (s: Survivor) => voiceFor(s)[0].split(",")[0];
 export function meet() {
   for (

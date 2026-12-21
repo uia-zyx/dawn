@@ -15,6 +15,10 @@ import { useEffect, useRef } from "react";
 import { vehicleSpec } from "../config/offroad";
 import { fuelHint, nearbyFuel } from "../systems/fuel";
 import { keyLabel } from "../config/controls";
+import { dangerAt } from "../systems/pressureZones";
+import { pressureLabel } from "../config/pressure";
+import { habitat, habitatLabel } from "../engine/biomes";
+import { terrain } from "../engine/region";
 import { sheltered } from "../systems/survival";
 
 export function publishHUD() {
@@ -110,7 +114,7 @@ export function Hud() {
           {g ? g.place + " · " + range + " м" : w.ending || "ВЫЖИВАНИЕ"}
         </div>
         <div id="kills">
-          {g && "ГЛАВА " + (w.choices.length + 1) + " / "}ВОЛНА {w.wave} / СБИТО{" "}
+          {g && "ГЛАВА " + (w.choices.length + 1) + " / "}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО{" "}
           {w.kills}
         </div>
       </div>
@@ -124,7 +128,7 @@ export function Hud() {
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           {sheltered() && " · ПОД КРЫШЕЙ"}
           {w.mud > .38 && !sheltered() && <><br/>{c && (c.bog?.sink ?? 0) > .79 ? "КОЛЁСА В ГРЯЗИ" : !c && w.footSink>.78 ? "НОГИ ВЯЗНУТ" : "ГРЯЗЬ"}</>}
-          <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
+          <br />{habitatLabel[habitat(terrain(p.x,p.z))]} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
       <div id="ammoPanel" className="panel">
