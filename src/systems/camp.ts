@@ -16,7 +16,7 @@ export function campActions(
       w.fish++;
     });
   }
-  const warm = w.fires.some((f) => dist(f, p) < 3);
+  const warm = w.fires.some((f) => !f.brush && f.until>w.elapsed && dist(f, p) < 3);
   add(
     "Развести костёр · 3 дерева",
     !swimming(p) && !warm && s.wood >= 3,
@@ -41,10 +41,10 @@ export function drawFires() {
   for (const f of w.fires) {
     if (dist(f, w.player) > 30) continue;
     const base=elevation(f.x,f.z);
-    for (const a of [-0.7, 0.7])
+    if(!f.brush) for (const a of [-0.7, 0.7])
       dynamic.box(f.x, base+0.18, f.z, 0.22, 0.21, 1.15, 0x553627, a);
     for (let i = 0; i < 6; i++) {
-      const h = 0.5 + 0.3 * Math.sin(w.elapsed * 9 + i);
+      const h = (0.5 + 0.3 * Math.sin(w.elapsed * 9 + i))*(f.brush?.73:1);
       dynamic.box(
         f.x + 0.21 * Math.cos(i),
         base+0.33+h/2,

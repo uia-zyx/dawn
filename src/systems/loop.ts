@@ -2,6 +2,7 @@ import { filmFrame } from "../engine/cinema";
 import { updatePeople } from "./survivors";
 import { approachBunker } from "./bunkers";
 import { approachVillageCamp } from "./villageCamp";
+import { trampleGrass, flushTrampledGrass } from "./grassAction";
 import { lighting } from "../engine/lighting";
 import { updateZone } from "./anomalies";
 import { gamepad } from "./gamepad";
@@ -48,8 +49,11 @@ export function loop(now: number) {
     updateZone();
     updateVitals(dt);
     if (world.state !== "playing") return;
+    const previousX=world.player.x, previousZ=world.player.z;
     updatePlayer(dt);
     updateWorld();
+    trampleGrass(world.player.x-previousX,world.player.z-previousZ);
+    flushTrampledGrass();
     approachBunker();
     approachVillageCamp();
 

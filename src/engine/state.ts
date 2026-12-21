@@ -17,7 +17,7 @@ export const world = {
   cache: false,
   rawWater: 0,
   fish: 0,
-  fires: [] as { x: number; z: number; until: number }[],
+  fires: [] as { x: number; z: number; until: number; brush?:boolean }[],
   supplies: initialSupplies(),
   vitals: initialVitals(),
   openDoors: new Set<string>(),

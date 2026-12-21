@@ -84,7 +84,7 @@ export function contact() {
   const actor = world.people.find((p) => p.id === n);
   const recording =
     !!actor &&
-    (actor.hp <= 0 || actor.hostile || dist(actor, world.player) > 5);
+    (actor.hp <= 0 || actor.hostile || (actor.floor??1)!==world.floor || actor.stair || dist(actor, world.player) > 5);
   const story =
     (recording ? "Архивная запись · " + speaker + "\n" : "") +
     memory(n, world.choices) +

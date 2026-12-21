@@ -1,4 +1,5 @@
 import { atBuilding, villageAround } from "./region";
+import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
 import { landscape } from "./landscape";
@@ -447,7 +448,7 @@ export function rebuildChunk(chunk: Chunk) {
   batch.offset = 0;
   for (const [x, y, z, w, h, d, c] of chunk.ground) {
     const cut = excavated.get(cell(x, z)) ?? 0;
-    if (h === 3.2 || cut) continue;
+    if (h === 3.2 || cut || (w<=.17&&d<=.17&&grassMark(collected,cell(x,z))==="ash")) continue;
     batch.box(x, y - cut, z, w, h, d, c);
   }
   const active = world.floor > 1 ? atBuilding(world.player) : undefined;

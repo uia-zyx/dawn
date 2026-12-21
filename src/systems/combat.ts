@@ -1,4 +1,4 @@
-import { wound } from "./survivors";
+import { onPlayerFloor, wound } from "./survivors";
 import { elevation } from "../engine/region";
 import { weapons } from "../config/weapons";
 import { rand } from "../engine/math";
@@ -74,8 +74,9 @@ export function shoot() {
       }
     }
 
-    if (world.floor === 1 && !world.lift)
+    if (!world.lift)
       for (const person of world.people) {
+        if(!onPlayerFloor(person))continue;
         const x = person.x - world.player.x,
           z = person.z - world.player.z,
           along = x * vx + z * vz;

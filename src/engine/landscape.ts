@@ -8,6 +8,8 @@ import { scene, lowPower } from "./render";
 import { terrain, cell, excavated, sites } from "./region";
 import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey } from "./scenery";
 import { world } from "./state";
+import { collected } from "./world";
+import { grassMark } from "./grassMarks";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
 import { grassHeight, habitat, ridgeTone } from "./biomes";
@@ -89,7 +91,7 @@ export function landscape(c: Chunk) {
       const kind=habitat({...t,h:y});
       if(!pad&&!road&&(kind==="rock"||kind==="snow"))
         ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
-      const color = field
+      const color = grassMark(collected,cell(x,z))==="ash" ? 0x363533 : field
         ? field.crop === "wheat" ? (cultivated?0xa5834d:0x634737)
           : field.crop === "green" ? (cultivated?0x687845:0x4a482f)
           : (cultivated?0x94744e:0x685044)
@@ -181,7 +183,7 @@ export function landscape(c: Chunk) {
       if (
         (colors[k * 4 + 1] >= colors[k * 4] &&
           colors[k * 4 + 2] > colors[k * 4 + 1]) ||
-        excavated.has(cell(x, z))
+        (excavated.has(cell(x, z))||grassMark(collected,cell(x,z))==="ash")
       )
         continue;
       const t = terrain(x + 0.5, z + 0.5);

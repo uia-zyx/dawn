@@ -1,3 +1,7 @@
+import { grassAtlasSlot, grassBlades } from "./grassTexture";
+import { collected } from "./world";
+import { grassMark } from "./grassMarks";
+import { scaleColor } from "../config/polish";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Material } from "@babylonjs/core/Materials/material";
@@ -6,7 +10,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { lowPower, scene } from "./render";
-import { elevation, terrain } from "./region";
+import { cell, elevation, terrain } from "./region";
 import { crownDesign, type Card } from "./plantDesign";
 import { sample, seedKey } from "./scenery";
 import type { Chunk } from "./types";
@@ -65,7 +69,7 @@ function makeAtlas() {
   }
   ctx.restore();
   // Rich grass and seed heads/crop share the same packed texture.
-  for(let tile=2;tile<=3;tile++) {
+  for(const tile of [3]) {
     ctx.save();ctx.translate(tile*tileSize,0);
     for(let i=0;i<(tile===2?49:29);i++) {
       const x=29+r(i,tile+30)*70, y=113+r(i,92)*7, xt=13+r(i+21,tile)*102;
@@ -87,28 +91,28 @@ function makeAtlas() {
     }
     ctx.restore();
   }
-  // Ground-cover tiles use intertwined grass blades in patch shapes. They
-  // are seen from above; the other two grass tiles are upright silhouettes.
-  for(let tile=4;tile<=5;tile++){
+  // Slot 2 is standing grass. Slots 4/6 and 5/7 are two variants
+  // of meadow and marsh ground cover; the blades are generated locally.
+  for(const tile of [2,4,5,6,7]) {
+    const upright=tile===2;
     ctx.save();ctx.translate(tile*tileSize,0);
     ctx.beginPath();ctx.rect(2,2,124,124);ctx.clip();
-    for(let n=0;n<265;n++){
-      const a=n*2.39996, roll=r(n,tile+30);
-      const rr=(11+47*Math.sqrt(roll))*(1+.14*Math.sin(a*5));
-      const x=64+Math.cos(a)*rr,y=64+Math.sin(a)*rr;
-      const len=(tile===4?8:11)+r(n,91)*(tile===4?8:12);
-      const w=2+r(n,80)*3.3, shade=Math.round(145+r(n,tile+70)*105);
-      ctx.save();ctx.translate(x,y);
-      ctx.rotate(a*.55+r(n,37)*3.78);
-      const lit=ctx.createLinearGradient(0,4,0,-len);
-      lit.addColorStop(0,gray(Math.max(100,shade-38)));
-      lit.addColorStop(.58,gray(shade));
-      lit.addColorStop(1,gray(Math.min(255,shade+18)));
-      ctx.fillStyle=lit;ctx.beginPath();
-      ctx.moveTo(-w,3);ctx.quadraticCurveTo(-w,-len*.52,2,-len);
-      ctx.quadraticCurveTo(1,-len*.53,w,3);ctx.closePath();ctx.fill();
-      if(n%7===0)line(0,1,1,-len*.69,.55,Math.min(255,shade+20));
-      ctx.restore();
+    for(const blade of grassBlades(0x71a44a+tile*151,upright,tile===5||tile===7)){
+      const {x,y,length,width,bend,angle,light}=blade;
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      const gradient=ctx.createLinearGradient(0,3,bend,-length);
+      gradient.addColorStop(0,gray(light-42));
+      gradient.addColorStop(.57,gray(light));
+      gradient.addColorStop(1,gray(Math.min(255,light+23)));
+      ctx.fillStyle=gradient;
+      ctx.beginPath();ctx.moveTo(-width,3);
+      ctx.bezierCurveTo(-width*.94,-length*.42,bend*.20-width*.48,-length*.74,bend,-length);
+      ctx.bezierCurveTo(bend*.51+width*.22,-length*.76,width*.94,-length*.40,width,3);
+      ctx.closePath();ctx.fill();
+      ctx.strokeStyle=gray(Math.min(255,light+17));ctx.lineWidth=.50;
+      ctx.beginPath();ctx.moveTo(-width*.12,-length*.2);
+      ctx.quadraticCurveTo(bend*.12-width*.17,-length*.58,bend*.70,-length*.83);
+      ctx.stroke();ctx.restore();
     }
     ctx.restore();
   }
@@ -137,6 +141,7 @@ export function supplyGrass(c:Chunk,cards:Card[]) {
   const l=getLayer(c);
   l.grass=cards;l.edit++;
 }
+export function refreshGrass(c:Chunk){getLayer(c).edit++;rebuildPlants(c);}
 export function rebuildPlants(c:Chunk) {
   const l=getLayer(c);
   const crowns=c.objects.filter(p => p.hp>0 && (p.type==="pine"||p.type==="tree"));
@@ -144,22 +149,29 @@ export function rebuildPlants(c:Chunk) {
   l.built=l.edit;
   l.crownCount=crowns.length;
   const pos:number[]=[], uv:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[];
+  const seed=seedKey(world.seed);
   const card=(p:Card)=>{
     const a=Math.sin(p.rotation), b=Math.cos(p.rotation);
     const u=p.width*.5,v=p.height*.5;
     const up=Math.sin(p.tilt)*v, along=Math.cos(p.tilt)*v;
     const i=pos.length/3, edge=2/tileSize, sheet=1/atlasSlots;
+    const texture=grassAtlasSlot(p.tile,seed,p.x,p.z);
     for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
       pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up,p.z+sx*u*a+sy*along*b);
-      uv.push((p.tile+(sx<0?edge:1-edge))*sheet,sy>0?edge:1-edge);
+      uv.push((texture+(sx<0?edge:1-edge))*sheet,sy>0?edge:1-edge);
       colors.push(((p.tint>>16)&255)/255,((p.tint>>8)&255)/255,(p.tint&255)/255,1);
       const ny=Math.max(.35,Math.cos(p.tilt)),side=Math.sin(p.tilt)*.30;
       normals.push(-a*side,ny,b*side);
     }
     indices.push(i,i+1,i+2,i,i+2,i+3);
   };
-  for(const p of l.grass) card(p);
-  const seed=seedKey(world.seed);
+  for(const p of l.grass) {
+    const current=grassMark(collected,cell(p.x,p.z));
+    if(current==="ash")continue;
+    if(current==="flat"&&p.tile===2) {
+      card({...p,y:p.y-p.height*.31,tilt:.19,width:p.width*1.08,tint:scaleColor(p.tint,.80)});
+    } else card(current==="flat" ? {...p,tint:scaleColor(p.tint,.89)} : p);
+  }
   for(const o of crowns) {
     const t=terrain(o.x,o.z);
     const tree=crownDesign(seed,o.x,o.z,elevation(o.x,o.z),o.type==="pine",t.wet,lowPower);

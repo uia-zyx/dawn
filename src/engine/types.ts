@@ -33,6 +33,8 @@ export interface Survivor extends Person {
   id: number;
   bunker?: boolean;
   camp?: boolean;
+  floor?: number;
+  stair?: { lower:number; direction:number; progress:number };
   hostile: boolean;
   follow: boolean;
   cooldown: number;
@@ -71,6 +73,7 @@ export interface Particle extends Point {
   size: number;
 }
 export interface Tracer extends Point {
+  height?: number;
   angle: number;
   length: number;
   life: number;

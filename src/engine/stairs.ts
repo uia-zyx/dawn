@@ -4,10 +4,11 @@ import { destroyed, chunks } from "./world";
 import { notify } from "../systems/hud";
 import { sound } from "../systems/audio";
 import { keyLabel } from "../config/controls";
+import { stairLane } from "./stairPlan";
 
 import { storey, playerHeight } from "./state";
 export { storey, playerHeight };
-export const lane = (lower: number) => (lower % 2 ? -2.8 : -1.25);
+export const lane = stairLane;
 export const progress = (lower: number, z: number) =>
   lower % 2 ? 1 - z / 4 : z / 4;
 

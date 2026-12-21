@@ -94,6 +94,35 @@ with sync_playwright() as api:
             page.wait_for_timeout(550)
             page.screenshot(path=os.environ[shot])
         print("PASS biome",name,flush=True)
+    grass=deepcopy(save)
+    grass["player"].update(x=-35,z=-28)
+    grass["dayTime"]=13.45
+    grass["supplies"]["wood"]=3
+    load(grass)
+    page.keyboard.down("d")
+    page.wait_for_timeout(1050)
+    page.keyboard.up("d")
+    key("Escape")
+    assert any(k.startswith("grass-flat:") for k in read()["collected"])
+    key("Escape")
+    page.mouse.move(300,360)
+    page.wait_for_timeout(350)
+    key("l")
+    page.wait_for_function("document.querySelector('#message').textContent.includes('Трава горит')")
+    burned=read()
+    assert burned["supplies"]["wood"]==2
+    assert any(f.get("brush") for f in burned["fires"])
+    assert any(k.startswith("grass-ash:") for k in burned["collected"])
+    if os.environ.get("DAWN_GRASS_ACTION_SHOT"):
+        page.wait_for_timeout(800)
+        page.screenshot(path=os.environ["DAWN_GRASS_ACTION_SHOT"])
+    burned["elapsed"]+=10
+    load(burned)
+    page.wait_for_timeout(500)
+    key("Escape")
+    assert set(k for k in burned["collected"] if k.startswith("grass")) <= set(read()["collected"])
+    assert not any(f.get("brush") for f in read()["fires"])
+    print("PASS footsteps flatten grass, local burn, expiry and reload persistence",flush=True)
     camp=deepcopy(save)
     camp["player"].update(x=-909.5,z=720.5)
     camp["dayTime"]=16.2

@@ -1,5 +1,6 @@
 import { collect } from "../systems/search";
 import { atBuilding, ruinKey } from "./region";
+import { inFloorOpening } from "./stairPlan";
 import { damage } from "./world";
 import { sites } from "./region";
 let collapsing = false;
@@ -57,6 +58,10 @@ export function moveEntity(
       !atBuilding({ x, z }, -0.65)
     )
       return false;
+    if (floor>1 && "id" in entity) {
+      const room=atBuilding(entity), next={x,z};
+      if(!room || atBuilding(next,-.20)!==room || inFloorOpening(room,floor,next))return false;
+    }
     const rise = Math.abs(elevation(x, z) - elevation(entity.x, entity.z));
     if ("radius" in entity) return !blocked(x, z) && rise < 0.71;
     if ("fuel" in entity) return rise < 0.81;

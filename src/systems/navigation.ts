@@ -1,4 +1,5 @@
-import { blocked } from "../engine/region";
+import { atBuilding, blocked } from "../engine/region";
+import { inFloorOpening } from "../engine/stairPlan";
 import PF from "pathfinding";
 import type { Zombie, Point } from "../engine/types";
 import { world as w } from "../engine/state";
@@ -9,9 +10,12 @@ import { audibleLure } from "../config/lure";
 
 export function clearLine(a: Point, b: Point, r = 0.06, floor = w.floor) {
   const steps = Math.ceil(dist(a, b) / 0.4);
+  const room = r>.1&&floor>1 ? atBuilding(a) : undefined;
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
-    if (blocked(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) && r > 0.1)
+    const p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+    if (room && (atBuilding(p,-.2)!==room||inFloorOpening(room,floor,p))) return false;
+    if (blocked(p.x,p.z) && r > 0.1)
       return false;
     if (obstacleAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r, floor))
       return false;
@@ -25,9 +29,11 @@ export function detour(z: Point & { radius: number }, target: Point, floor = w.f
   const x = Math.floor(z.x) - 12,
     y = Math.floor(z.z) - 12;
   const grid = new PF.Grid(25, 25);
+  const room=floor>1?atBuilding(z):undefined;
   for (let a = 0; a < 25; a++)
     for (let b = 0; b < 25; b++) {
       if (
+        (room&&(atBuilding({x:x+a+.5,z:y+b+.5},-.2)!==room||inFloorOpening(room,floor,{x:x+a+.5,z:y+b+.5}))) ||
         blocked(x + a + 0.5, y + b + 0.5) ||
         obstacleAt(x + a + 0.5, y + b + 0.5, z.radius, floor)
       )

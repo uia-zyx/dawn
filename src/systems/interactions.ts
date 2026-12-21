@@ -20,9 +20,9 @@ export function nearDoor() {
 export function interact() {
   const action = nearbyAction();
   if (action) return action.run();
-  if (w.floor > 1) return notify("Спуститесь на первый этаж по лестнице");
   const door = nearDoor();
   const person = nearbyPerson();
+  if (w.floor > 1) return person ? speak(person) : notify("Спуститесь на первый этаж по лестнице");
   if (!door && person) return speak(person);
   if (!door) return toggleCar();
   if (w.openDoors.has(door.id)) {

@@ -1,4 +1,5 @@
 import { atBuilding } from "./region";
+import { survivorFloor, survivorHeight } from "../systems/survivors";
 import { civilianLook } from "../config/polish";
 import { renderLure } from "../systems/lure";
 import { playerHeight } from "./stairs";
@@ -33,7 +34,8 @@ export function localBox(
 
   let base=elevations.get(entity);
   if(base===undefined) {
-    base = world.state === "film" ? 0 : (entity === world.player ? playerHeight() : 0)
+    const raised="heightOffset" in entity&&typeof entity.heightOffset==="number"?entity.heightOffset:0;
+    base = world.state === "film" ? 0 : (entity === world.player ? playerHeight() : raised)
       + elevation(entity.x, entity.z) + (swimming(entity) ? -.64 : 0);
     elevations.set(entity,base);
   }
@@ -321,12 +323,18 @@ export function renderModels() {
   drawZones();
   drawFires();
   renderLure();
-  if (world.floor === 1) {
-    beacon();
+  if (world.floor === 1) beacon();
+  const activeHouse = atBuilding(world.player);
+  {
     for (const s of world.people) {
       if (dist(s, world.player) > 35) continue;
+      const house=atBuilding(s), floor=survivorFloor(s);
+      if(house&&house===activeHouse){
+        if(!s.stair&&floor!==world.floor)continue;
+        if(s.stair&&Math.abs(s.stair.lower-world.floor)>1)continue;
+      } else if(floor!==1||s.stair)continue;
       const i = s.id,
-        npc = { ...s, type: "civilian", outfit: i };
+        npc = { ...s, type: "civilian", outfit: i, heightOffset:survivorHeight(s) };
       if (s.hp <= 0) {
         localBox(npc, 0, 0.24, 0, 0.72, 0.44, 1.52, 0x35454d);
         localBox(npc, 0, 0.27, 0.87, 0.5, 0.5, 0.5, 0xd3986b);
@@ -436,7 +444,7 @@ export function renderModels() {
   for (const t of world.tracers) {
     dynamic.box(
       t.x,
-      1.15 + playerHeight() + elevation(world.player.x, world.player.z),
+      t.height??(1.15 + playerHeight() + elevation(world.player.x, world.player.z)),
       t.z,
       0.073,
       0.073,
