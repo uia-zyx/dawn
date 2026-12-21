@@ -14,11 +14,8 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 
-export const engine = new Engine(
-  document.querySelector<HTMLCanvasElement>("#game")!,
-  false,
-  { stencil: true },
-);
+const canvas = document.querySelector<HTMLCanvasElement>("#game")!;
+export const engine = new Engine(canvas, true, { stencil: true });
 export const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
 scene.fogDensity = 0.006;
@@ -39,12 +36,34 @@ sun.shadowFrustumSize = 58;
 export const lowPower = /swiftshader|llvmpipe|software/i.test(
   engine.getGlInfo().renderer,
 );
-const shadows = new ShadowGenerator(lowPower ? 512 : 1024, sun);
-if (lowPower) shadows.getShadowMap()!.refreshRate = 5;
-shadows.usePercentageCloserFiltering = !lowPower;
-shadows.filteringQuality = ShadowGenerator.QUALITY_LOW;
-shadows.bias = 0.0006;
-shadows.normalBias = 0.027;
+const shadowSize = lowPower ? 768 : 1536;
+const shadows = new ShadowGenerator(shadowSize, sun);
+shadows.usePercentageCloserFiltering = true;
+shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
+shadows.bias = .00032;
+shadows.normalBias = .018;
+shadows.setDarkness(.13);
+const shadowSide = new Vector3(), shadowUp = new Vector3();
+const vertical = Vector3.Up();
+export function setSunAnchor(x:number,y:number,z:number){
+  // Snap the moving orthographic shadow camera in its own plane, not world X/Z.
+  // This prevents roof and lamp edges from crawling as the player walks.
+  Vector3.CrossToRef(vertical,sun.direction,shadowSide);
+  shadowSide.normalize();
+  Vector3.CrossToRef(sun.direction,shadowSide,shadowUp);
+  const texel = sun.shadowFrustumSize / shadowSize;
+  const anchor = sun.position.set(x,y,z);
+  for(const axis of [shadowSide,shadowUp]){
+    const coord = Vector3.Dot(anchor,axis);
+    const delta = Math.round(coord/texel)*texel-coord;
+    anchor.x += axis.x*delta;
+    anchor.y += axis.y*delta;
+    anchor.z += axis.z*delta;
+  }
+  anchor.x -= sun.direction.x*37;
+  anchor.y -= sun.direction.y*37;
+  anchor.z -= sun.direction.z*37;
+}
 const material = new StandardMaterial("blocks", scene);
 material.specularColor = Color3.Black();
 material.maxSimultaneousLights = 6;

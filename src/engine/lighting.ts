@@ -1,4 +1,4 @@
-import { valleyLight } from "../config/valleyLight";
+import { valleyLight, sunlightDirection } from "../config/valleyLight";
 import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
 import { sky } from "../systems/weather";
@@ -6,7 +6,7 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { scene, sun, ambient } from "./render";
+import { scene, sun, ambient, setSunAnchor } from "./render";
 import { world as w } from "./state";
 import { elevation } from "./region";
 import { chunks } from "./world";
@@ -31,33 +31,27 @@ export function lighting() {
     t = w.elapsed;
   const palette=valleyLight(w.dayTime,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
   const {sun:sunAbove,sunset,warmth:warm,dark:night}=palette;
-  ambient.diffuse.set(
-    0.88 - night*.26 - warm*.07,
-    0.92 - night*.17 - warm*.12,
-    1,
-  );
-  ambient.groundColor.set(.27+sunset*.10,.33-sunset*.08,.45+sunset*.04);
-  sun.diffuse.set(
-    1 - night*.50,
-    .95 - night*.27 - warm*.36,
-    .86 + night*.14 - warm*.48,
-  );
-  sun.position.y=elevation(p.x,p.z)+25-warm*16;
-  sun.direction.set(p.x-sun.position.x,elevation(p.x,p.z)-sun.position.y,18).normalize();
-  const day=Math.max(.08+sunset*.39,Math.min(1,sunAbove*1.4));
-  ambient.intensity=Math.max(ambient.intensity,.26+sunset*.38);
-  sun.intensity=night*.24+(1-night)*(day*sky.light*.83+warm*.43)+w.lightning*3;
+  ambient.diffuse.set(.84-night*.26+warm*.04, .91-night*.19, 1);
+  ambient.groundColor.set(.36+warm*.09,.39+warm*.014,.47-warm*.035);
+  sun.diffuse.set(1-night*.43,.97-night*.12-warm*.27,.90+night*.10-warm*.49);
+  const direction=sunlightDirection(w.dayTime);
+  sun.direction.set(direction.x,direction.y,direction.z);
+  setSunAnchor(p.x,elevation(p.x,p.z)+Math.min(9,playerHeight()*.6),p.z);
+  const day=Math.max(.08+sunset*.44,Math.min(1,sunAbove*1.48));
+  ambient.intensity=(1-night)*(.39+day*sky.light*.36+sunset*.28)
+    +night*.36+w.lightning*1.4;
+  sun.intensity=night*.24+(1-night)*(day*sky.light*.90+warm*.38)+w.lightning*3;
   // Real distant geometry and weather receive a warm valley haze.
   // No image plane or background photograph is used in the playable world.
-  const blend=sunset*.42;
+  const blend=sunset*.39+warm*.08;
   scene.fogColor.set(
     scene.fogColor.r*(1-blend)+.62*blend,
     scene.fogColor.g*(1-blend)+.31*blend,
     scene.fogColor.b*(1-blend)+.29*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
-  scene.imageProcessingConfiguration.contrast=1.13+warm*.077;
-  scene.imageProcessingConfiguration.exposure=1.045+night*.12+sunset*.17;
+  scene.imageProcessingConfiguration.contrast=1.055+warm*.045;
+  scene.imageProcessingConfiguration.exposure=1.03+night*.10+sunset*.14;
   const sources = w.fires
     .filter((f) => dist(f, p) < 18)
     .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));
@@ -69,11 +63,11 @@ export function lighting() {
   if (night)
     for (const chunk of chunks.values())
       for (const o of chunk.objects)
-        if ((o.type === "lamp" || o.type === "lighthouse") && dist(o, p) < 19)
+        if ((o.type === "lamp" || o.type === "parkLamp" || o.type === "lighthouse") && dist(o, p) < 19)
           sources.push({
-            x: o.x - 1.6,
+            x: o.x - (o.type === "parkLamp" ? .48 : 1.6),
             z: o.z,
-            y: 4.3,
+            y: o.type === "parkLamp" ? o.height-.16 : 4.3,
             power: 4 * night,
             until: 0,
           });

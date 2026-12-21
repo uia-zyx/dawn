@@ -1,6 +1,6 @@
 import { terrain, elevation } from "../engine/region";
 import { isMountain, localPrecipitation } from "../engine/biomes";
-import { sun, ambient, scene } from "../engine/render";
+import { scene } from "../engine/render";
 import type { Point } from "../engine/types";
 import { weatherTypes } from "../config/weather";
 import { blendFog } from "../config/polish";
@@ -116,17 +116,6 @@ export function updateWeather(dt: number) {
     sound(65, 0.65, 0.1, "sawtooth");
   }
 
-  ambient.intensity = 0.28 + daylight * sky.light * 0.54 + world.lightning * 2;
-
-  sun.intensity = daylight * sky.light * 0.82 + world.lightning * 3;
-
-  sun.position.set(
-    world.player.x + Math.cos((world.dayTime / 24) * Math.PI * 2) * 35,
-    height+24,
-    world.player.z - 18,
-  );
-
-  sun.direction.set(world.player.x - sun.position.x, -24, 18).normalize();
   scene.fogColor.set(rgb[0], rgb[1], rgb[2]);
   scene.fogColor.scaleInPlace(0.12 + daylight * 0.88 + world.lightning * 0.6);
   scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);

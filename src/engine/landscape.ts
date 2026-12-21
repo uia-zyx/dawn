@@ -7,7 +7,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { scene, lowPower } from "./render";
-import { terrain, cell, excavated, sites } from "./region";
+import { terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
 import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { collected } from "./world";
@@ -18,6 +18,7 @@ import { grassHeight, habitat, ridgeTone } from "./biomes";
 import { budgetGrass, plantTile, type Card, type RankedPlant } from "./plantDesign";
 import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
+import { streetPatches } from "./streetSurfaces";
 const earth = new StandardMaterial("earth", scene);
 earth.maxSimultaneousLights = 6;
 earth.backFaceCulling = false;
@@ -31,8 +32,8 @@ for(let z=0;z<128;z++) for(let x=0;x<128;x++) {
   const tau=Math.PI*2/128;
   const seams=Math.sin(x*tau*5+Math.sin(z*tau*3)*1.3)*Math.cos(z*tau*4);
   const noise=sample(0xacc012,x,z,39);
-  const grit=noise>.93?19:noise<.065?-29:0;
-  const grey=Math.max(121,Math.min(255,230+grit+Math.round(seams*13)+(noise-.5)*12));
+  const grit=noise>.96?13:noise<.04?-18:0;
+  const grey=Math.max(121,Math.min(255,235+grit+Math.round(seams*6)+(noise-.5)*14));
   const index=(z*128+x)*4;
   pixels.data[index]=pixels.data[index+1]=pixels.data[index+2]=grey;
   pixels.data[index+3]=255;
@@ -89,6 +90,7 @@ export function landscape(c: Chunk) {
       const camp=world.episode&&world.episode.step>=2?introCampGround(x,z):0;
       y*=1-camp;
       if (strip) y = 0;
+      if (t.edge < 0 && road && t.street<=3.65) y = -.17;
       if (t.edge < 0 && !road) y = Math.max(-1.5, t.edge * 0.45);
       const rut=rutAt(x,z);
       y -= (excavated.get(cell(x, z)) ?? 0) + rut;
@@ -100,8 +102,7 @@ export function landscape(c: Chunk) {
       const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
       const color = camp>.65&&!road&&t.edge>=0 ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 :
         strip ? 0x484c52 :
-        t.edge>=0 && t.surface==="crossing" ? 0x969990 :
-        t.edge>=0 && t.surface==="asphalt" ? (t.road>2.9?0x5d6164:0x41464a) :
+        t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d5e5e:0x49494a) :
         t.edge>=0 && t.surface==="sidewalk" ? 0x868986 :
         t.edge>=0 && t.surface==="parkPath" ? 0x9e937a :
         t.edge>=0 && t.surface==="park" ? 0x617447 :
@@ -139,6 +140,24 @@ export function landscape(c: Chunk) {
         indices.push(n, n + 33, n + 1, n + 1, n + 33, n + 34);
       }
     }
+  const bounds={x0:c.x0,z0:c.z0,x1:c.x0+32,z1:c.z0+32};
+  const district=townDistrictAt(c.x0+16,c.z0+16);
+  if(district) {
+    // All pavers and paint are part of the existing terrain draw call. Bridge
+    // decks are uninterrupted dry surfaces over the independent water plane.
+    const patches=streetPatches(district.streets,bounds,shore);
+    for(const {x0,x1,z0,z1,kind} of patches){
+      const floor=kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
+      const tint=kind==="pavement"?0x89857a:kind==="asphalt"?0x4d4d4c:kind==="seam"?0x696963:
+        kind==="curb"?0xaaa18e:kind==="line"?0xc5ad7f:kind==="zebra"?0xd4cbb2:0xbcb19c;
+      const start=positions.length/3;
+      for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]]){
+        const depth=excavated.get(cell(x,z))??0;
+        vertex(x,floor-depth,z,tint,.965+.07*sample(seed,x,z,417));
+      }
+      indices.push(start,start+1,start+2,start+2,start+1,start+3);
+    }
+  }
   // Angular details share the terrain mesh. One seed-controlled cluster per
   // patch, not a row of cubes or a new draw call per rock.
   let rocks=0;

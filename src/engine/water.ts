@@ -1,4 +1,4 @@
-import { valleyLight } from "../config/valleyLight";
+import { valleyLight, sunlightDirection } from "../config/valleyLight";
 import { sky } from "../systems/weather";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -89,7 +89,8 @@ export function surface(c: Chunk, tiles: number[]) {
     const direction=new Vector2(), viewPosition=new Vector2();
     scene.onBeforeRenderObservable.add(() => {
       const hour=world.dayTime, glow=valleyLight(hour,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
-      direction.set(Math.cos(hour*Math.PI/12),-.48).normalize();
+      const ray=sunlightDirection(hour);
+      direction.set(-ray.x,-ray.z).normalize();
       viewPosition.set(world.player.x,world.player.z);
       water!
         .setFloat("time", world.elapsed)

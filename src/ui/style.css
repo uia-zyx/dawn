@@ -16,6 +16,7 @@ canvas {
 }
 
 #game {
+  image-rendering: auto;
   position: fixed;
   inset: 0;
   width: 100%;

@@ -268,6 +268,7 @@ export function terrain(x: number, z: number) {
   return {
     edge,
     road,
+    street,
     wet,
     surface,
     h: surface ? h*(surface==="park"?.23:0) : h,

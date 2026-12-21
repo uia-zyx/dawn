@@ -65,6 +65,7 @@ export function createChunk(cx: number, cz: number) {
   const sceneSeed = seedKey(world.seed);
   const power = powerAt(cx,cz);
   const village = villageAround({x:x0+16,z:z0+16});
+  const district = townDistrictAt(x0+16,z0+16);
   const chunkField=fieldInCell(sceneSeed,Math.floor(x0/fieldCell),Math.floor(z0/fieldCell));
   function add(
     type: string,
@@ -191,6 +192,7 @@ export function createChunk(cx: number, cz: number) {
       ground(x, base - 1.6, z, 1, 3.2, 1, color + tint);
       if (t.edge < 3) chunk.tiles.push(x - 0.5, z - 0.5);
       if (river) {
+        if (district && t.surface) continue; // city decking is in the continuous terrain mesh
         if (road) {
           const style = Math.floor(
             Math.abs(
@@ -231,16 +233,8 @@ export function createChunk(cx: number, cz: number) {
         }
         continue;
       }
-      if (t.surface === "crossing") {
-        ground(x,h+.014,z,.96,.027,.88,0xc0c0b5);
-        continue;
-      }
-      if (sidewalk) {
-        const joint=(Math.floor(x)%3===0&&Math.floor(z)%2===0);
-        if(t.surface==="sidewalk"&&t.road<4.2)
-          ground(x,h+.048,z,.79,.092,.79,0x737a77);
-        else if(joint)
-          ground(x,h+.007,z,.92,.015,.055,0x74746b);
+      if (street || sidewalk) {
+        if (t.surface==="asphalt" && (road || runway)) random(); // keep prop seeds stable
         continue;
       }
       if (road || runway) {
@@ -294,7 +288,6 @@ export function createChunk(cx: number, cz: number) {
           );
       }
     }
-  const district = townDistrictAt(x0+16,z0+16);
   if(district) {
     for(const park of district.parks) {
       if(Math.abs(x0+16-park.x)>35||Math.abs(z0+16-park.z)>35)continue;

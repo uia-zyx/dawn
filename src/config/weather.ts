@@ -1,7 +1,7 @@
 export const weatherTypes = [
   {
     name: "ЯСНО",
-    fog: 0.008,
+    fog: 0.0042,
     light: 1,
     color: 0x92bfd4,
   },
