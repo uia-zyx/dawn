@@ -29,7 +29,13 @@ test("wet crossing keeps an uninterrupted carriageway but has no floating pavers
   const bounds={x0:17,z0:-15,x1:47,z1:15};
   const patches=streetPatches(avenue,bounds,()=>-5);
   expect(patches.some(p=>p.kind==="asphalt"&&p.x1-p.x0>=15)).toBe(true);
-  expect(patches.every(p=>p.kind==="asphalt"||p.kind==="line")).toBe(true);
+  expect(patches.every(p=>["asphalt","line","bridgeEdge","deck"].includes(p.kind))).toBe(true);
+  expect(patches.some(p=>p.kind==="bridgeEdge")).toBe(true);
+  const approach={x0:31.3,x1:32.7,z0:3.3,z1:4.15};
+  expect(patches.some(p=>p.kind==="bridgeEdge"&&intersect(p,approach))).toBe(false);
+  const floor=patches.filter(p=>p.kind==="deck");
+  expect(floor.length).toBeGreaterThan(0);
+  expect(floor.every((p,i)=>floor.slice(i+1).every(q=>!intersect(p,q)))).toBe(true);
 });
 test("sun changes azimuth between morning and dusk and shadows shorten near noon",()=>{
   const a=sunlightDirection(8.9),b=sunlightDirection(12),c=sunlightDirection(18.3);
@@ -38,4 +44,13 @@ test("sun changes azimuth between morning and dusk and shadows shorten near noon
   expect(b.y).toBeLessThan(a.y);
   expect(b.y).toBeLessThan(c.y);
   expect([a,b,c].every(p=>Math.abs(Math.hypot(p.x,p.y,p.z)-1)<1e-8)).toBe(true);
+});
+
+test("a local street has no highway stripe, and a dry sidewalk narrows before a wet bank",()=>{
+  const local=[{a:{x:0,z:0},b:{x:50,z:0},main:false}];
+  const patches=streetPatches(local,{x0:8,z0:-8,x1:41,z1:8},(x,z)=>x>24&&z>5 ? -1 : 4);
+  expect(patches.some(p=>p.kind==="line")).toBe(false);
+  const submergedOuterEdge={x0:25,x1:41,z0:5.1,z1:6};
+  expect(patches.some(p=>p.kind==="pavement"&&intersect(p,submergedOuterEdge))).toBe(false);
+  expect(patches.some(p=>p.kind==="pavement"&&p.z1<0&&p.x1>29)).toBe(true);
 });

@@ -24,6 +24,15 @@ with sync_playwright() as api:
         page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
             sessionStorage.removeItem("fixture")}""")
         trigger_crash(page)
+        if not mobile:
+            page.wait_for_function(
+                "document.querySelector('#film[data-blackout] p')?.textContent.includes('Глухой удар')",
+                timeout=30000)
+            page.wait_for_function(
+                "document.querySelector('#film:not([data-blackout]) p')?.textContent.includes('Шум дождя')",
+                timeout=15000)
+            if os.environ.get("DAWN_FILM_PROOFS"):
+                page.screenshot(path=f"{os.environ['DAWN_FILM_PROOFS']}/aftermath-0.png")
         pause = page.get_by_role("button", name="Пауза", exact=True)
         pause.click()
         for i, (heading, name) in enumerate(shots):

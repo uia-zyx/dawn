@@ -94,7 +94,7 @@ export const schema = z.object({
     walked: num.nonnegative().max(1e9),
     driven: num.nonnegative().max(1e9),
   }).default(initialJourney),
-  episode:z.object({step:z.int().min(0).max(episodeComplete),office:z.int().min(0).max(officeStops.length).optional(),sheet:z.int().min(0).max(12).optional(),campCheck:flag.optional()}).nullable().default(null),
+  episode:z.object({step:z.int().min(0).max(episodeComplete),office:z.int().min(0).max(officeStops.length).optional(),sheet:z.int().min(0).max(12).optional(),campCheck:flag.optional(),morning:flag.optional()}).nullable().default(null),
   ending: z.string(),
   weapons: z.array(z.tuple([num, num.nullable()])).length(weapons.length),
   currentWeapon: z

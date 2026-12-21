@@ -122,7 +122,7 @@ export function resumeGame() {
 }
 export function launch(load: boolean, free = false) {
   world.survival = free;
-  if(!load)world.episode=free?null:{step:0};
+  if(!load)world.episode=free?null:{step:0,morning:false};
   if (!free) {
     world.difficulty = 1;
 

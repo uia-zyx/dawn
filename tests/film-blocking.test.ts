@@ -1,20 +1,48 @@
 import { expect, test } from "vitest";
-import { openingCrash, subtitleSpeaker } from "../src/config/filmBlocking";
+import {
+  crashBeats,
+  openingCrash,
+  subtitleSpeaker,
+} from "../src/config/filmBlocking";
 import { sequence } from "../src/config/film";
 
-test("the approach shows the van and pedestrian moving toward one crossing, then cuts", () => {
+test("the crossing establishes the danger, brakes, hides contact and reveals a stopped van", () => {
   const opening = openingCrash(0, false);
-  const approach = openingCrash(.75, false);
-  const end = openingCrash(.9, false);
+  const horn = openingCrash(crashBeats.horn, false);
+  const brake = openingCrash(crashBeats.braking, false);
+  const contact = openingCrash(crashBeats.contact, false);
+  const aftermath = openingCrash(crashBeats.reveal, false);
+  const end = openingCrash(1, false);
   expect(opening.pedestrianZ).toBeGreaterThan(4);
   expect(opening.vanX).toBeLessThan(-10);
-  expect(approach.pedestrianZ).toBeLessThan(2);
-  expect(approach.vanX).toBeGreaterThan(-5);
-  expect(approach.horn).toBe(true);
-  expect(approach.blackout).toBe(false);
-  expect(end.blackout).toBe(true);
+  expect(horn).toMatchObject({ horn: true, braking: false, blackout: false });
+  expect(brake).toMatchObject({
+    braking: true,
+    brakeLights: true,
+    blackout: false,
+  });
+  expect(contact).toMatchObject({
+    contact: true,
+    blackout: true,
+    aftermath: false,
+  });
+  expect(aftermath).toMatchObject({
+    blackout: false,
+    aftermath: true,
+    hazardOn: true,
+  });
+  expect(end.vanX).toBeCloseTo(openingCrash(crashBeats.stopped, false).vanX);
+  expect(end.vanYaw).toBeLessThan(-0.5);
+  // Nose reaches the marked crossing as the cut lands, without visible impact.
+  expect(
+    Math.abs(contact.vanX + 2.53 * Math.cos(contact.vanYaw) - 0.15),
+  ).toBeLessThan(0.35);
   expect(openingCrash(0, true)).toEqual(openingCrash(1, true));
-  expect(openingCrash(1, true).blackout).toBe(false);
+  expect(openingCrash(1, true)).toMatchObject({
+    blackout: false,
+    horn: false,
+    contact: false,
+  });
 });
 
 test("shot chronology and identifiable dialogue make the two-month jump explicit", () => {

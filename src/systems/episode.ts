@@ -25,9 +25,9 @@ import {
 import { updateCamera } from "../engine/camera";
 import { show, type Action } from "../ui/store";
 import { playFilm } from "../engine/cinema";
-import { moveEntity } from "../engine/collision";
+import { moveEntity, obstacleAt, vehicleObstacleAt } from "../engine/collision";
 import { route } from "../config/route";
-import { atBuilding } from "../engine/region";
+import { atBuilding, shore } from "../engine/region";
 import { dist } from "../engine/math";
 import { save } from "./save";
 import { createCar } from "./vehicles";
@@ -42,15 +42,30 @@ export const disarmed = () =>
   episodeActive(w.episode) && (w.episode?.step ?? 6) < 5;
 export const officeIndex = () =>
   Math.min(w.episode?.office ?? 0, officeStops.length - 1);
+export const morningTask = () =>
+  w.episode?.step === 0 && w.episode.morning === false && officeIndex() === 0;
 export const activeOfficePoint = () =>
-  w.episode?.step === 0 ? episodeMap?.office.stops[officeIndex()] : undefined;
+  w.episode?.step === 0 && !morningTask()
+    ? episodeMap?.office.stops[officeIndex()]
+    : undefined;
+const doorstep = () => {
+  const door = episodeMap!.goals[1];
+  return {
+    ...door,
+    z: episodeMap!.home.z + 5.5,
+    place: "У подъезда",
+    title: "Утренняя сводка",
+    hint: "Откройте дверь [E], выйдите из дома и проверьте лист дежурного [Q].",
+    line: "В кармане папки первая сводка дня. Дежурный пишет: «Светофор у дома вышел из строя. Заявка 12. Рабочий телефон PH-17». Сверьте номер заявки перед отправкой.",
+  };
+};
 export const introGoal = () => {
   if (!introControlled() || !episodeMap) return;
-  return activeOfficePoint() ?? episodeMap.goals[w.episode!.step];
+  return morningTask() ? doorstep() : activeOfficePoint() ?? episodeMap.goals[w.episode!.step];
 };
 export function openingRoadPath() {
   const e = w.episode;
-  return e?.step === 0
+  return morningTask() ? undefined : e?.step === 0
     ? activeOfficePoint()?.path
     : e?.step === 1
       ? episodeMap?.office.returnPath
@@ -185,20 +200,73 @@ function arriveInCamp() {
   save();
   notify("ДВА МЕСЯЦА СПУСТЯ · ЛАГЕРЬ «СОСНЫ»");
 }
+// Short local walks stay playable; rides compress only the long city links.
+const MIN_COMMUTE = 55;
+export const canTakeCommute = () => {
+  if (!w.episode || w.episode.step > 1 || morningTask() ||
+      w.floor !== 1 || w.lift || w.player.car) return false;
+  const g = introGoal();
+  return !!g && dist(w.player, g) > MIN_COMMUTE;
+};
+const rideLabel = "Доехать на служебном автобусе";
+function takeCommute() {
+  const g = introGoal();
+  if (!canTakeCommute() || !g) return;
+  const original = {x:w.player.x,z:w.player.z};
+  const building = activeOfficePoint()?.interior && atBuilding(g);
+  const from = openingRoadPath()?.slice(0, -1).reverse().find(p => dist(p,g) > 4);
+  const angle = building ? 0 : from ? Math.atan2(from.x - g.x, from.z - g.z) : 0;
+  let arrived = false;
+  // Stop just outside the frontage, not inside the office, at the objective
+  // itself, in a prop or in a car. Probe alternate curb locations on overlap.
+  for (const range of [8.5, 11, 14, 17]) {
+    for (const turn of building ? [0, -.2, .2, -.4, .4] : [0, -.55, .55, -1.1, 1.1, Math.PI]) {
+      const x=g.x + Math.sin(angle + turn)*range, z=g.z + Math.cos(angle + turn)*range;
+      if (atBuilding({x,z}, .6) || shore(x,z) < 1.1) continue;
+      Object.assign(w.player,{x,z});
+      updateWorld();
+      if (obstacleAt(x,z,.65) || vehicleObstacleAt(x,z,.75)) continue;
+      arrived = true;
+      break;
+    }
+    if (arrived) break;
+  }
+  if (!arrived) {
+    Object.assign(w.player, original);
+    updateWorld();
+    resumeGame();
+    return notify("У остановки нет свободного места · пройдите пешком");
+  }
+  w.player.moving = false;
+  w.footSink = 0;
+  w.dayTime = Math.min(23.95, w.dayTime + Math.max(.03, dist(original,g) / 14000));
+  updateCamera(0, true);
+  resumeGame();
+  save();
+  notify("АВТОБУС · от остановки пройдите пешком до метки [Q]");
+}
+function commuteActions(): Action[] {
+  return canTakeCommute() ? [[rideLabel,takeCommute]] : [];
+}
 export function enterEpisodeJournal() {
   const g = introGoal();
   if (!g) return false;
   w.state = "reading";
   const office = w.episode?.step === 0;
-  const progress = office
+  const progress = office && !morningTask()
     ? "Смена: поручение " +
       (officeIndex() + 1) +
       " из " +
       officeStops.length +
       "\nНа мини-карте голубая метка ведёт по дороге, жёлтая показывает место задачи.\n\n"
     : "";
-  const actions:Action[]=[["Вернуться", resumeGame]];
-  if(office)actions.push(["Пропустить задание",()=>confirmOfficeSkip(officeIndex(),enterEpisodeJournal)]);
+  const actions:Action[]=[["Вернуться", resumeGame], ...commuteActions()];
+  if (office) actions.push(["Пропустить задание", () => {
+    if (!morningTask()) return confirmOfficeSkip(officeIndex(), enterEpisodeJournal);
+    show("Пропустить утреннюю сводку?",
+      "Пропуск сохранится. Первое рабочее поручение останется доступно.",
+      [["Вернуться к поручению", enterEpisodeJournal], ["Подтвердить пропуск", () => finishMorning(true)]]);
+  }]);
   show(
     episodeTitle,
     progress + g.title + "\n\n" + g.hint + "\n\nЦель: " + g.place +
@@ -206,6 +274,15 @@ export function enterEpisodeJournal() {
     actions,
   );
   return true;
+}
+function finishMorning(skip: boolean) {
+  if (!w.episode || !morningTask()) return;
+  if (skip) collected.add(skippedKey("opening:morning-report"));
+  w.episode.morning = true;
+  save();
+  show(skip ? "Сводка пропущена" : "Заявка принята",
+    "Можно доехать до управы на служебном автобусе, а от остановки пройти до рабочего терминала. Или весь путь пешком.",
+    [["Продолжить пешком", resumeGame], ...commuteActions()]);
 }
 function confirmOfficeSkip(index:number,back:()=>void) {
   show("Пропустить поручение?",
@@ -225,7 +302,7 @@ function finishOffice(index:number,skip:boolean) {
   save();
   const station=officeStops[index];
   show(station.name,skip ? "Поручение пропущено. Следующая цель отмечена в журнале." : station.debrief,
-    [["Продолжить", resumeGame]]);
+    [["Продолжить", resumeGame], ...commuteActions()]);
 }
 function openOfficeDesk() {
   const e = w.episode;
@@ -274,11 +351,27 @@ export function episodeContact() {
     w.lift ||
     w.player.car ||
     dist(w.player, g) > 2.8 ||
-    (stage === 0 &&
+    (stage === 0 && !morningTask() &&
       activeOfficePoint()?.interior &&
       atBuilding(w.player) !== atBuilding(g))
   ) {
     notify("Подойдите пешком к цели · " + Math.ceil(dist(w.player, g)) + " м");
+    return true;
+  }
+  if (stage === 0 && morningTask()) {
+    if (atBuilding(w.player)) {
+      notify("Выйдите через дверь [E] и проверьте сводку у подъезда [Q]");
+      return true;
+    }
+    w.state = "reading";
+    show(g.title, g.line, [
+      ["Передать заявку №12", () => finishMorning(false)],
+      ["Передать заявку №17", () => {
+        notify("PH-17 — рабочий телефон, а не номер заявки");
+        episodeContact();
+      }],
+      ["Вернуться", resumeGame],
+    ]);
     return true;
   }
   if (stage === 0) {

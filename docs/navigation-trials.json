@@ -1,0 +1,107 @@
+{
+  "runs": 1000,
+  "note": "Heuristic evaluation of distinct navigation settings; not played sessions or shipped features.",
+  "generatedPaths": 60,
+  "sampledPositions": 144,
+  "winner": {
+    "profile": {
+      "look": 13,
+      "reconnect": 10,
+      "ribbon": 29
+    },
+    "score": 6.5663013,
+    "checks": 432
+  },
+  "best": [
+    {
+      "profile": {
+        "look": 13,
+        "reconnect": 10,
+        "ribbon": 29
+      },
+      "score": 6.5663013,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 13,
+        "reconnect": 10,
+        "ribbon": 26
+      },
+      "score": 6.6126194,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 11.5,
+        "reconnect": 10,
+        "ribbon": 29
+      },
+      "score": 6.9098771,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 11.5,
+        "reconnect": 10,
+        "ribbon": 26
+      },
+      "score": 6.9561952,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 13,
+        "reconnect": 12,
+        "ribbon": 29
+      },
+      "score": 7.1148272,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 13,
+        "reconnect": 12,
+        "ribbon": 26
+      },
+      "score": 7.1611453,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 11.5,
+        "reconnect": 12,
+        "ribbon": 29
+      },
+      "score": 7.226843,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 11.5,
+        "reconnect": 12,
+        "ribbon": 26
+      },
+      "score": 7.2731611,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 14.5,
+        "reconnect": 10,
+        "ribbon": 29
+      },
+      "score": 7.3078933,
+      "checks": 432
+    },
+    {
+      "profile": {
+        "look": 14.5,
+        "reconnect": 10,
+        "ribbon": 26
+      },
+      "score": 7.3542114,
+      "checks": 432
+    }
+  ]
+}

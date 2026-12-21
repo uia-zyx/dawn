@@ -18,7 +18,7 @@ answers=[
     [("Экипаж 7",),("Склад","Мост","Набережная","Аварийная стоянка"),("Подписанный отчёт",)],
     [("Отдать дежурному",)],
 ]
-html=Path(__file__).resolve().parents[1]/"dist/index.html"
+html=Path(os.environ.get("DAWN_TEST_HTML", Path(__file__).resolve().parents[1]/"dist/index.html"))
 with sync_playwright() as api:
     browser=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
     page=browser.new_page(offline=True,viewport={"width":1080,"height":770})
@@ -50,7 +50,7 @@ with sync_playwright() as api:
     page.goto("http://localhost/")
     page.fill(".seed input","dawn")
     page.click("#start")
-    goal("Западная районная управа")
+    goal("У подъезда")
     start=raw_save(page)
     assert start["episode"]["step"]==0 and not start["zombies"] and not start["choices"]
     assert page.locator("#ammoPanel").is_hidden()
@@ -70,6 +70,43 @@ with sync_playwright() as api:
     assert any("door:" in o for o in save["openDoors"])
     key("Escape")
     screenshot("Утро в Североречье")
+    key("q")
+    click("Передать заявку №17")
+    assert raw_save(page)["episode"]["morning"] is False
+    click("Передать заявку №12")
+    click("Доехать на служебном автобусе")
+    goal("Западная районная управа")
+    save=raw_save(page)
+    first=start["officeWaypoints"][0]
+    distance=math.hypot(save["player"]["x"]-first["x"],save["player"]["z"]-first["z"])
+    assert 8 <= distance <= 17.1 and save["episode"]["morning"] is True
+    commute_start=math.hypot(start["player"]["x"]-first["x"],start["player"]["z"]-first["z"])
+    print(f"PASS doorstep 5.5 m from spawn; first commute {commute_start:.1f} -> {distance:.1f} m remaining",flush=True)
+    key("q")
+    page.wait_for_function("document.querySelector('#message')?.innerText.includes('Подойдите пешком')")
+    key("j")
+    click("Пропустить задание")
+    click("Вернуться к поручению")
+    click("Вернуться")
+    assert save["episode"].get("office",0)==0
+    # Block every original bus drop-off candidate with parked vehicles. The
+    # failed ride must leave the player at the original position, not in a car.
+    jam=deepcopy(save)
+    jam["player"].update(x=start["player"]["x"], z=start["player"]["z"], car=-1)
+    jam["cars"]=[]
+    for radius in (8.5, 11, 14, 17):
+        for turn in (0,-.2,.2,-.4,.4):
+            car=deepcopy(start["cars"][0])
+            car.update(x=first["x"]+math.sin(turn)*radius, z=first["z"]+math.cos(turn)*radius)
+            jam["cars"].append(car)
+    load(jam)
+    key("j")
+    click("Доехать на служебном автобусе")
+    page.wait_for_function("document.querySelector('#message')?.innerText.includes('нет свободного места')")
+    key("Escape")
+    caught=raw_save(page)
+    assert math.hypot(caught["player"]["x"]-jam["player"]["x"],caught["player"]["z"]-jam["player"]["z"])<.1
+    print("PASS blocked stop keeps the original location",flush=True)
     for station,tasks in enumerate(answers):
         load(save,start["officeWaypoints"][station])
         key("q")

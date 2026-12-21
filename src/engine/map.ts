@@ -1,4 +1,5 @@
-import { activeOfficePoint, openingRoadArrow } from "../systems/episode";
+import { localGuide } from "../config/cityGuide";
+import { activeOfficePoint, openingRoadPath } from "../systems/episode";
 import { mission, routeArrow } from "../systems/expedition";
 import { elevation, sites } from "./region";
 import { dynamic } from "../engine/render";
@@ -130,7 +131,30 @@ export function drawMap() {
 export function marker() {
   const g = goal();
   if (!g || world.zone === 1) return;
-  const way = openingRoadArrow() ?? routeArrow();
+  const opening=openingRoadPath();
+  const guidance=opening?.length?localGuide(opening,world.player):undefined;
+  if(guidance && guidance.offset<38 && guidance.line.length>1){
+    const mapX=(x:number)=>80+(x-world.player.x)*2.1*(world.zone===4?-1:1);
+    const mapZ=(z:number)=>80+(z-world.player.z)*2.1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(2,2,156,156);
+    ctx.clip();
+    ctx.beginPath();
+    const [start,...rest]=guidance.line;
+    ctx.moveTo(mapX(start.x),mapZ(start.z));
+    for(const p of rest)ctx.lineTo(mapX(p.x),mapZ(p.z));
+    ctx.lineJoin="round";
+    ctx.strokeStyle="#10252e";
+    ctx.lineWidth=5.1;
+    ctx.stroke();
+    ctx.lineWidth=2.6;
+    ctx.strokeStyle="#86e4f6";
+    ctx.setLineDash([6,3]);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const way = guidance?.cue ?? routeArrow();
   if (way && dist(way, g) > 12) {
     const dx = way.x - world.player.x,
       dz = way.z - world.player.z;

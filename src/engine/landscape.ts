@@ -152,8 +152,8 @@ export function landscape(c: Chunk) {
     // decks are uninterrupted dry surfaces over the independent water plane.
     const patches=streetPatches(district.streets,bounds,shore);
     for(const {x0,x1,z0,z1,kind} of patches){
-      const floor=kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
-      const tint=kind==="pavement"?0x89857a:kind==="asphalt"?0x4d4d4c:kind==="seam"?0x696963:
+      const floor=kind==="bridgeEdge"?.17:kind==="deck"?.006:kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
+      const tint=kind==="bridgeEdge"?0x909a98:kind==="deck"?0x65696a:kind==="pavement"?0x89857a:kind==="asphalt"?0x4d4d4c:kind==="seam"?0x696963:
         kind==="curb"?0xaaa18e:kind==="line"?0xc5ad7f:kind==="zebra"?0xd4cbb2:0xbcb19c;
       const start=positions.length/3;
       for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]]){
@@ -161,6 +161,12 @@ export function landscape(c: Chunk) {
         vertex(x,floor-depth,z,tint,.965+.07*sample(seed,x,z,417));
       }
       indices.push(start,start+1,start+2,start+2,start+1,start+3);
+      if(kind==="bridgeEdge"){
+        for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]])
+          vertex(x,.004-(excavated.get(cell(x,z))??0),z,0x646e6d,.95);
+        for(const [a,b] of [[0,1],[1,3],[3,2],[2,0]])
+          indices.push(start+a,start+b,start+a+4,start+b,start+b+4,start+a+4);
+      }
     }
   }
   // Angular details share the terrain mesh. One seed-controlled cluster per

@@ -44,7 +44,16 @@ with sync_playwright() as api:
     key("q")
     page.wait_for_function("document.querySelector('#message')?.innerText.includes('Подойдите пешком')")
     assert page.get_by_role("button", name="Пропустить задание").count() == 0
-    load(start, start["officeWaypoints"][0])
+    key("j")
+    click("Пропустить задание")
+    click("Подтвердить пропуск")
+    click("Продолжить пешком")
+    morning = raw_save(page)
+    assert morning["episode"]["morning"] is True and morning["episode"].get("office", 0) == 0
+    assert skipped(morning, "opening:morning-report") and not skipped(morning, "office:0")
+    legacy = deepcopy(start)
+    legacy["episode"].pop("morning")
+    load(legacy, start["officeWaypoints"][0])
     key("q")
     click("Пропустить задание")
     click("Вернуться к поручению")

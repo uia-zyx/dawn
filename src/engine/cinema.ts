@@ -70,7 +70,8 @@ export function nextShot(skip = false) {
   index++;
   if (!skip && shots[index]) {
     const [, heading, subtitle] = shots[index];
-    shotDuration = subtitleDuration(subtitle);
+    shotDuration =
+      shots[index][0] === "crash" ? 10 : subtitleDuration(subtitle);
     useUI.setState({
       film: { heading, subtitle, index, total: shots.length, paused },
     });
@@ -202,30 +203,51 @@ export function filmFrame(dt: number) {
   }
   if (set === "crash") {
     const shot = openingCrash(time / shotDuration, reducedMotion);
-    const { near, vanX: x, pedestrianZ } = shot;
     if (!paused) {
+      if (!(cues & 16)) {
+        cues |= 16;
+        noise(1.7, 0.042);
+      }
       if (shot.horn && !(cues & 1)) {
         cues |= 1;
         sound(262, 0.36, 0.075, "triangle");
         sound(349, 0.39, 0.05, "triangle");
       }
-      if (shot.blackout && !(cues & 2)) {
+      if (shot.braking && !(cues & 8)) {
+        cues |= 8;
+        noise(1.46, 0.1);
+        sound(1080, 1.24, 0.034, "triangle");
+      }
+      if (shot.contact && !(cues & 2)) {
         cues |= 2;
-        noise(0.5, 0.13);
-        sound(81, 0.54, 0.12, "sine");
+        noise(0.52, 0.13);
+        sound(81, 0.82, 0.12, "sine");
+      }
+      if (shot.aftermath && !(cues & 32)) {
+        cues |= 32;
+        noise(1.7, 0.043);
+        sound(134, 0.61, 0.043, "triangle");
       }
     }
     const card = document.getElementById("film");
     if (card && card.hasAttribute("data-blackout") !== shot.blackout)
       card.toggleAttribute("data-blackout", shot.blackout);
-    pan(
-      -7 + near * 3.2,
-      5.9 - near * 3.18,
-      12.9 - near * 6.4,
-      -4.7 + near * 4.15,
-      0.64 + near * 0.28,
-      1.1 + near * 0.17,
-    );
+    const film = useUI.getState().film;
+    const caption = reducedMotion
+      ? subtitle
+      : shot.aftermath
+        ? "[Глохнет двигатель. Шум дождя.]"
+        : shot.contact
+          ? "[Глухой удар.]"
+          : shot.braking
+            ? "[Визг тормозов.]"
+            : shot.horn
+              ? "[Гудок.]"
+              : "Вечер того же дня. Ты идёшь из офиса домой.";
+    if (film && film.subtitle !== caption)
+      useUI.setState({ film: { ...film, subtitle: caption } });
+    const [cameraX, cameraY, cameraZ, targetX, targetY, targetZ] = shot.camera;
+    pan(cameraX, cameraY, cameraZ, targetX, targetY, targetZ);
     box(0, 0.01, 0, 45, 0.04, 6.1, 0x353942);
     for (let i = -4; i <= 4; i++) {
       box(0, 0.047, i * 0.6, 1.52, 0.012, 0.29, 0xe6ddbd);
@@ -288,36 +310,99 @@ export function filmFrame(dt: number) {
         box(a, 3.41, side * 3.47, 0.31, 0.095, 0.37, 0xf6dbaa);
       }
     }
-    const z = 0.03 + near * 0.28,
-      yaw = shot.braking ? -0.16 * near : 0;
-    box(x, 0.31, z, 4.93, 0.19, 2.13, 0x272f32, yaw);
-    box(x, 0.82, z, 4.95, 1.07, 2.09, 0xc3d0c8, yaw);
-    box(x - 0.49, 1.53, z, 3.67, 0.88, 2.02, 0xc2d0c8, yaw);
-    box(x - 0.48, 1.98, z, 3.57, 0.14, 2.06, 0xa6b8b2, yaw);
-    box(x + 1.14, 1.55, z + 0.035, 0.89, 0.53, 1.98, 0x3f5152, yaw);
-    box(x + 2.42, 0.74, z, 0.13, 0.59, 1.98, 0x646e6a, yaw);
+    // Position each van part in its local frame, so all four wheels and the lights
+    // pivot with the body through the slide rather than drifting out of it.
+    const van = { x: shot.vanX, z: shot.vanZ, angle: shot.vanYaw };
+    const part = (
+      x: number,
+      y: number,
+      z: number,
+      width: number,
+      h: number,
+      d: number,
+      color: number,
+    ) => localBox(van, x, y, z, width, h, d, color);
+    part(0, 0.31, 0, 4.93, 0.19, 2.13, 0x272f32);
+    part(0, 0.82, 0, 4.95, 1.07, 2.09, 0xc3d0c8);
+    part(-0.49, 1.53, 0, 3.67, 0.88, 2.02, 0xc2d0c8);
+    part(-0.48, 1.98, 0, 3.57, 0.14, 2.06, 0xa6b8b2);
+    part(1.14, 1.55, 0.035, 0.89, 0.53, 1.98, 0x3f5152);
+    part(2.42, 0.74, 0, 0.13, 0.59, 1.98, shot.aftermath ? 0x394040 : 0x646e6a);
     for (const side of [-1, 1]) {
-      box(x + 2.53, 0.81, z + side * 0.66, 0.08, 0.23, 0.42, 0xffdb9c);
-      box(
-        x - 2.5,
+      part(2.53, 0.81, side * 0.66, 0.08, 0.23, 0.42, 0xffdb9c);
+      part(
+        -2.5,
         0.84,
-        z + side * 0.74,
+        side * 0.74,
         0.08,
         0.28,
         0.23,
-        shot.braking ? 0xff532e : 0xba442e,
+        shot.hazardOn ? 0xffac37 : shot.brakeLights ? 0xff532e : 0xba442e,
       );
-      box(x + 1.13, 0.91, z + side * 1.055, 0.9, 0.7, 0.031, 0x284243, yaw);
+      part(1.13, 1.52, side * 1.025, 0.93, 0.49, 0.045, 0x284243);
+      part(1.09, 1.07, side * 1.055, 0.26, 0.058, 0.05, 0x626e64);
+      part(1.93, 1.28, side * 1.13, 0.16, 0.13, 0.18, 0x42474a);
       for (const wheel of [-1.57, 1.38]) {
-        box(x + wheel, 0.39, z + side * 0.97, 0.82, 0.77, 0.24, 0x1d2425, yaw);
-        box(x + wheel, 0.39, z + side * 1.12, 0.39, 0.39, 0.042, 0x646e6a, yaw);
+        part(wheel, 0.39, side * 0.97, 0.82, 0.77, 0.24, 0x1d2425);
+        part(wheel, 0.39, side * 1.12, 0.39, 0.39, 0.042, 0x646e6a);
       }
     }
-    actor(0.15, pedestrianZ, Math.PI, "civilian", !reducedMotion, 7);
-    box(-1.6, 1.76, 3.92, 0.13, 3.5, 0.13, 0x4f5656);
-    box(-1.6, 3.23, 3.79, 0.42, 0.71, 0.35, 0x252f32);
-    box(-1.6, 3.42, 3.98, 0.17, 0.16, 0.07, 0x7d4639);
-    box(-1.6, 3.13, 3.98, 0.17, 0.16, 0.07, 0x8cdd93);
+    if (shot.braking) {
+      for (let i = 0; i < 16; i++) {
+        const s = i / 16,
+          x = -6.3 + s * 5.3;
+        if (x > shot.vanX - 0.55) break;
+        for (const side of [-1, 1])
+          box(
+            x,
+            0.036,
+            side * 0.86 + s * s * 0.43,
+            0.36,
+            0.008,
+            0.095,
+            0x22262b,
+            -s * 0.18,
+          );
+      }
+    }
+    if (shot.aftermath) {
+      // The bag and lane, not the injured body, carry the aftermath.
+      box(0.37, 0.13, 2.05, 0.58, 0.22, 0.35, 0x834f37, 0.42);
+      box(0.37, 0.248, 2.05, 0.58, 0.038, 0.31, 0xa06c41, 0.42);
+      box(0.78, 0.053, 2.44, 0.31, 0.016, 0.24, 0xc7c4a8, -0.36);
+      box(0.46, 0.054, 2.56, 0.26, 0.014, 0.19, 0x9ea8a1, 0.5);
+    } else {
+      actor(
+        0.15,
+        shot.pedestrianZ,
+        shot.pedestrianYaw,
+        "civilian",
+        shot.walking,
+        7,
+      );
+      const bag = { x: 0.15, z: shot.pedestrianZ, angle: shot.pedestrianYaw };
+      localBox(bag, -0.42, 0.7, -0.04, 0.34, 0.4, 0.21, 0x875437);
+      localBox(bag, -0.42, 0.914, -0.04, 0.3, 0.04, 0.23, 0xa86c43);
+    }
+    for (let i = 0; i < 25; i++) {
+      const px = 9.2 * Math.sin(i * 35.17),
+        pz = 2.72 * Math.cos(i * 15.07);
+      if (Math.abs(px) < 1.0) continue;
+      box(
+        px,
+        0.034,
+        pz,
+        0.13 + (i % 7) * 0.13,
+        0.007,
+        0.06 + (i % 3) * 0.05,
+        i % 4 ? 0x495661 : 0x77756a,
+        0.06,
+      );
+    }
+    box(1.6, 1.76, -3.92, 0.13, 3.5, 0.13, 0x4f5656);
+    box(1.6, 3.23, -3.79, 0.42, 0.71, 0.35, 0x252f32);
+    box(1.6, 3.42, -3.60, 0.17, 0.16, 0.07, 0x7d4639);
+    box(1.6, 3.13, -3.60, 0.17, 0.16, 0.07, 0x8cdd93);
     if (!reducedMotion) {
       for (let i = 0; i < 38; i++) {
         const rx = Math.sin(i * 37.17) * 11,

@@ -1,5 +1,5 @@
 import { officeStops } from "../config/office";
-import { disarmed, introControlled, officeIndex } from "../systems/episode";
+import { canTakeCommute, disarmed, introControlled, morningTask, officeIndex } from "../systems/episode";
 import { peaceful } from "../config/episode";
 import { waterDepth } from "../engine/river";
 import { formatDistance, expeditionLength } from "../config/expedition";
@@ -129,9 +129,10 @@ export function Hud() {
           {g ? g.place + " · " + formatDistance(range) : w.ending || "ВЫЖИВАНИЕ"}
         </div>
         <div id="kills">
-          {pE ? (quiet ? w.episode?.step===0?"СМЕНА · "+(officeIndex()+1)+"/"+officeStops.length:"ЭПИЗОД 1 · ДОРОГА ДОМОЙ" : "ЭПИЗОД 1 · ЛАГЕРЬ СОСНЫ")
+          {pE ? (quiet ? morningTask() ? "УТРО · [E] ДВЕРЬ / [Q] СВОДКА" : w.episode?.step===0?"СМЕНА · "+(officeIndex()+1)+"/"+officeStops.length:"ЭПИЗОД 1 · ДОРОГА ДОМОЙ" : "ЭПИЗОД 1 · ЛАГЕРЬ СОСНЫ")
           : <>{m ? "ГЛАВА "+(m.chapter+1)+"/3 · ПОСТЫ "+w.journey.choices.length+"/"+expeditionLength+" · " : g ? "РАССЛЕДОВАНИЕ · " : ""}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО {w.kills}</>}
         </div>
+        {canTakeCommute() && <div>[J] СЛУЖЕБНЫЙ АВТОБУС</div>}
       </div>
       <div id="mapPanel" className="panel">
         <div ref={mount} />

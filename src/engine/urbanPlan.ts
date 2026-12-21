@@ -156,8 +156,9 @@ export function cityPark(plan:CityPlan,x:number,z:number){
 export function civicPaver(x:number,z:number,surface:"courtyard"|"plaza"|"promenade") {
   const xi=Math.floor(x),zi=Math.floor(z);
   if(surface==="plaza") {
-    if(xi%8===0||zi%8===0)return 0x7d7770;
-    return (Math.floor(xi/8)+Math.floor(zi/8))%2===0 ? 0xafa79b : 0x9b9186;
+    const row=Math.floor(zi/3);
+    if(zi%3===0||(xi+row*2)%4===0)return 0x918a7f;
+    return (Math.floor(xi/4)+row)%2===0 ? 0xa39b8d : 0x9f9689;
   }
   if(surface==="promenade")return xi%5===0||zi%5===0 ? 0x837d70 : 0xa59c88;
   const row=Math.floor(zi/4);

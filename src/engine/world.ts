@@ -325,6 +325,11 @@ export function createChunk(cx: number, cz: number) {
           add("urbanPlanter",x,z-2.6,2.4,1.5,65,0x85817c,.58);
         }
       }
+      // Landmark offset from both desire lines; the square stays traversable
+      // and the clock is visible from its street-facing entry.
+      const clock={x:plaza.x+3.8,z:plaza.z+4.4};
+      if(shore(clock.x,clock.z)>3&&!atBuilding(clock,2.1))
+        add("urbanClock",clock.x,clock.z,1.05,1.03,95,0x3c5450,4.35);
       const x=plaza.x+3.5,z=plaza.z-5.7;
       if(shore(x,z)>2&&!atBuilding({x,z},1.7))
         add("streetSign",x,z,1.3,.24,75,0x3e6c6d,2.5);
@@ -837,6 +842,18 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x,height-.07,z+.13,.13,.14,.035,0x8c4336);
       batch.box(x,height-.29,z+.13,.13,.14,.035,0x8c7240);
       batch.box(x,height-.50,z+.13,.14,.13,.036,0x72a676);
+    } else if(o.type==="urbanClock"){
+      batch.box(x,.13,z,1.18,.25,1.15,0x817e73);
+      batch.box(x,.33,z,.82,.22,.82,0x9a9587);
+      batch.box(x,1.68,z,.26,2.75,.26,color);
+      batch.box(x,3.54,z,1.10,1.04,.47,color);
+      batch.box(x,4.11,z,1.33,.16,.68,0x536663);
+      for(const dir of [-1,1]){
+        const face=z+dir*.25;
+        batch.box(x,3.54,face,.82,.78,.024,0xcac1a3);
+        batch.box(x,3.69,face+dir*.019,.046,.30,.02,0x39402f);
+        batch.box(x+.103,3.54,face+dir*.019,.23,.043,.02,0x39402f);
+      }
     } else if(o.type==="streetSign"){
       batch.box(x,height*.50,z,.11,height,.10,0x666967);
       batch.box(x,height-.2,z,1.27,.39,.12,color);
