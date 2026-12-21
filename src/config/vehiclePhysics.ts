@@ -37,3 +37,38 @@ export function rutGain(depth:number,load:number,speed:number,slip:number,dt:num
   if(depth<.28||load<=0)return 0;
   return Math.max(0,(depth-.27)*load*(.12+Math.min(1,Math.abs(speed)/7)*.34+unit(slip)*.41)*dt);
 }
+
+export const wheelPositions = [
+  [-1, -1.3], [-1, 1.3], [1, -1.3], [1, 1.3],
+] as const;
+export type LooseWheel = {
+  x:number; z:number; height:number; vx:number; vz:number; vy:number;
+  angle:number; spin:number; life:number; slot:number;
+};
+
+export function lostWheelCount(mask:number) {
+  return [0,1,2,3].reduce((n,i)=>n+Number(Boolean(mask&(1<<i))),0);
+}
+export function wheelForImpact(angle:number,dx:number,dz:number,mask=0) {
+  const x=dx*Math.cos(angle)-dz*Math.sin(angle);
+  const z=dx*Math.sin(angle)+dz*Math.cos(angle);
+  const slot=(x>=0?2:0)+(z>=0?1:0);
+  return mask&(1<<slot)?undefined:slot;
+}
+export function detachesWheel(impact:number,panelDamage:number,hitSide:boolean) {
+  return hitSide ? impact>=13 && panelDamage>=.52 : impact>=17 && panelDamage>=.65;
+}
+export function wheelHandling(mask:number) {
+  const count=lostWheelCount(mask);
+  const left=Number(!!(mask&1))+Number(!!(mask&2));
+  const right=Number(!!(mask&4))+Number(!!(mask&8));
+  return {power:Math.max(.1,1-count*.27),grip:Math.max(.16,1-count*.25),
+    speed:Math.max(.11,1-count*.26),drag:count*.58,pull:(right-left)*.13};
+}
+export function fireCanStart(water:number,fuel:number,impact:number,frontDamage:number) {
+  return water<=.10 && fuel>.2 && impact>=13 && frontDamage>=.68;
+}
+export function advanceVehicleFire(remaining:number,water:number,rain:number,dt:number) {
+  if(water>.10)return 0;
+  return Math.max(0,remaining-dt*(1+Math.max(0,rain)*.8));
+}

@@ -1,24 +1,40 @@
 import { useUI } from "./store";
 import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
+import { subtitleSpeaker } from "../config/filmBlocking";
+import "./film.css";
+
 export function Film() {
   const f = useUI((s) => s.film);
   if (!f) return null;
+  const { speaker, text } = subtitleSpeaker(f.subtitle);
   return (
-    <section id="film" aria-label="Сюжетная сцена">
+    <section id="film" className="film-player" aria-label="Сюжетная сцена">
       <div className="slate">
-        87.6 МГц　 /　 {f.index + 1} — {f.total}
+        <span>Сюжетная сцена</span>
+        <span>
+          {f.index + 1} / {f.total}
+        </span>
       </div>
-      <div aria-live="polite" aria-atomic="true">
-        <h2 key={f.index}>{f.heading}</h2>
-        <p>{f.subtitle}</p>
+      <div className="film-transcript" aria-live="polite" aria-atomic="true">
+        <h2>{f.heading}</h2>
+        <p>
+          {speaker && <strong>{speaker}: </strong>}
+          {text}
+        </p>
       </div>
       <footer>
-        <button disabled={f.index === 0} onClick={previousShot}>Назад</button>
+        <button disabled={f.index === 0} onClick={previousShot}>
+          Назад
+        </button>
         <button aria-pressed={f.paused} onClick={toggleFilmPause}>
           {f.paused ? "Продолжить" : "Пауза"}
         </button>
-        <button onClick={() => nextShot()}>Далее　 ↵</button>
-        <button onClick={() => nextShot(true)}>Пропустить　 Esc</button>
+        <button onClick={() => nextShot()}>
+          Далее<kbd aria-hidden="true">↵</kbd>
+        </button>
+        <button onClick={() => nextShot(true)}>
+          Пропустить<kbd aria-hidden="true">Esc</kbd>
+        </button>
       </footer>
     </section>
   );

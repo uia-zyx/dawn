@@ -1,4 +1,5 @@
-import { disarmed, introControlled } from "../systems/episode";
+import { officeStops } from "../config/office";
+import { disarmed, introControlled, officeIndex } from "../systems/episode";
 import { peaceful } from "../config/episode";
 import { waterDepth } from "../engine/river";
 import { formatDistance, expeditionLength } from "../config/expedition";
@@ -23,7 +24,7 @@ import { keyLabel } from "../config/controls";
 import { dangerAt } from "../systems/pressureZones";
 import { pressureLabel } from "../config/pressure";
 import { habitat, habitatLabel } from "../engine/biomes";
-import { terrain } from "../engine/region";
+import { terrain, townDistrictAt } from "../engine/region";
 import { sheltered } from "../systems/survival";
 
 export function publishHUD() {
@@ -120,11 +121,11 @@ export function Hud() {
         </div>
       </div>
       <div id="score">
-        <div id="wave">
+        <div id="wave" data-world-x={g?.x} data-world-z={g?.z}>
           {g ? g.place + " · " + formatDistance(range) : w.ending || "ВЫЖИВАНИЕ"}
         </div>
         <div id="kills">
-          {pE ? (quiet ? "ЭПИЗОД 1 · МИРНЫЙ ГОРОД" : "ЭПИЗОД 1 · ЛАГЕРЬ СОСНЫ")
+          {pE ? (quiet ? w.episode?.step===0?"СМЕНА · "+(officeIndex()+1)+"/"+officeStops.length:"ЭПИЗОД 1 · ДОРОГА ДОМОЙ" : "ЭПИЗОД 1 · ЛАГЕРЬ СОСНЫ")
           : <>{m ? "ГЛАВА "+(m.chapter+1)+"/3 · ПОСТЫ "+w.journey.choices.length+"/"+expeditionLength+" · " : g ? "РАССЛЕДОВАНИЕ · " : ""}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО {w.kills}</>}
         </div>
       </div>
@@ -138,7 +139,7 @@ export function Hud() {
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           {sheltered() && " · ПОД КРЫШЕЙ"}
           {w.mud > .38 && !sheltered() && <><br/>{c && (c.bog?.sink ?? 0) > .79 ? "КОЛЁСА В ГРЯЗИ" : !c && w.footSink>.78 ? "НОГИ ВЯЗНУТ" : "ГРЯЗЬ"}</>}
-          <br />{habitatLabel[habitat(terrain(p.x,p.z))]} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
+          <br />{townDistrictAt(p.x,p.z)?.name ?? habitatLabel[habitat(terrain(p.x,p.z))]} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
       <div id="ammoPanel" className="panel" style={{display:disarmed()?"none":undefined}}>

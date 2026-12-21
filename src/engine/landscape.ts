@@ -81,7 +81,7 @@ export function landscape(c: Chunk) {
       );
       const strip = plots.some(
         (p) =>
-          p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 24,
+          p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 35 && t.edge > 0.6,
       );
       const pad = near < 6.6,
         road = t.road < 3.65 || strip;
@@ -92,12 +92,19 @@ export function landscape(c: Chunk) {
       if (t.edge < 0 && !road) y = Math.max(-1.5, t.edge * 0.45);
       const rut=rutAt(x,z);
       y -= (excavated.get(cell(x, z)) ?? 0) + rut;
-      const field = !pad&&!road&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
+      const field = !pad&&!road&&!t.surface&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
       const cultivated = field && furrow(field,x,z);
       const kind=habitat({...t,h:y});
       if(!pad&&!road&&(kind==="rock"||kind==="snow"))
         ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
-      const color = camp>.65&&!road&&t.edge>=0 ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 : field
+      const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
+      const color = camp>.65&&!road&&t.edge>=0 ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 :
+        strip ? 0x484c52 :
+        t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d6164:0x41464a) :
+        t.edge>=0 && t.surface==="sidewalk" ? 0x868986 :
+        t.edge>=0 && t.surface==="parkPath" ? 0x9e937a :
+        t.edge>=0 && t.surface==="park" ? 0x617447 :
+        urbanYard ? (pad?0x8e8d85:0x929084) : field
         ? field.crop === "wheat" ? (cultivated?0xa5834d:0x634737)
           : field.crop === "green" ? (cultivated?0x687845:0x4a482f)
           : (cultivated?0x94744e:0x685044)
@@ -118,7 +125,7 @@ export function landscape(c: Chunk) {
                     ? 0x526848
                     : t.edge>2 && t.road>4.5 && y<5.6 ? 0x79834d : 0x8e794f;
 
-      const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road ? .065 : .18;
+      const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road || t.surface && t.surface!=="park" ? .045 : .18;
       vertex(
         x,
         y - 0.025,
@@ -196,7 +203,7 @@ export function landscape(c: Chunk) {
       if(world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
       const t = terrain(x + 0.5, z + 0.5);
       if (
-        t.edge < 0 ||
+        t.edge < 0 || (t.surface && t.surface!=="park") ||
         t.road < 4 ||
         t.h > 6 ||
         plots.some(
@@ -223,7 +230,7 @@ export function landscape(c: Chunk) {
           tile:kind==="marsh"?plantTile.marsh:plantTile.meadow,
         }});
       }
-      const amount=field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
+      const amount=t.surface==="park" ? .42 : field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
         : grassCount(t.patch,rng(),t.wet,lowPower)*(kind==="marsh" ? (lowPower?.62:.52) : lowPower?.50:.37);
       const full=Math.floor(amount);
       const count=full+Number(rng()<amount-full);

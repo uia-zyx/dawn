@@ -44,7 +44,7 @@ export const episodeBeats = [
     line: "Один из листков выпал из планшета. На нём Анна отметила автобус и частоту 87,6. В рации кто-то повторяет слова диспетчера со смены, но не может ответить на простой вопрос. Нужно найти того, кто ещё говорит своим голосом.",
   },
 ] as const;
-export type Episode = { step: number };
+export type Episode = { step: number; office?:number; sheet?:number; campCheck?:boolean };
 export const peaceful = (e: Episode | null) => e !== null && e.step < 2;
 export const episodeActive = (e: Episode | null) =>
   e !== null && e.step < episodeComplete;

@@ -3,13 +3,15 @@ import { sky } from "./weather";
 import { bogStep, mudDepth, vehicleSpec, type VehicleStyle } from "../config/offroad";
 import { elevation, roadDistance, terrain } from "../engine/region";
 import { waterDepth } from "../engine/river";
-import { crush, emptyPanels, impactPanel, repairPanels, waterPhysics } from "../config/vehiclePhysics";
+import {
+  advanceVehicleFire, crush, detachesWheel, emptyPanels, fireCanStart, impactPanel,
+  repairPanels, waterPhysics, wheelForImpact, wheelHandling, wheelPositions,
+} from "../config/vehiclePhysics";
 import { rutAt } from "../engine/ruts";
 import { workMud } from "./mudRuts";
 import { balance } from "../config/balance";
 import type { Car } from "../engine/types";
 import { clamp, dist } from "../engine/math";
-import { chunks } from "../engine/world";
 import { obstacleAt, moveEntity, damageObject, vehicleObstacleAt } from "../engine/collision";
 import { burst } from "../systems/particles";
 import { hurtPlayer } from "../systems/player";
@@ -55,32 +57,26 @@ export function nearestCar() {
   return best;
 }
 
+function leaveCar(car:Car) {
+  for(const clear of [2.1,2.7,3.3])for(let i=0;i<12;i++){
+    const a=car.angle+Math.PI/2+i*Math.PI/6;
+    const x=car.x+Math.sin(a)*clear,z=car.z+Math.cos(a)*clear;
+    if(obstacleAt(x,z,.4,1)||vehicleObstacleAt(x,z,.4,1))continue;
+    world.player.x=x;
+    world.player.z=z;
+    world.player.car=null;
+    car.speed=car.vx=car.vz=0;
+    world.player.invincible=.7;
+    sound(180,.12);
+    return true;
+  }
+  return false;
+}
 export function toggleCar() {
-  if (world.player.car) {
-    let car = world.player.car;
-
-    for (let i = 0; i < 12; i++) {
-      let a = car.angle + Math.PI / 2 + (i * Math.PI) / 6;
-      let x = car.x + Math.sin(a) * 2.1;
-      let z = car.z + Math.cos(a) * 2.1;
-
-      if (!obstacleAt(x, z, 0.4, 1) && !vehicleObstacleAt(x,z,.4,1)) {
-        world.player.x = x;
-        world.player.z = z;
-
-        world.player.car = null;
-        car.speed = car.vx = car.vz = 0;
-        world.player.invincible = 0.7;
-
-        sound(180, 0.12);
-        return;
-      }
-    }
-
-    notify("НЕТ МЕСТА ДЛЯ ВЫХОДА");
+  if(world.player.car){
+    if(!leaveCar(world.player.car))notify("НЕТ МЕСТА ДЛЯ ВЫХОДА");
     return;
   }
-
   if(world.floor!==1 || world.lift)return;
   let car = nearestCar();
 
@@ -93,7 +89,7 @@ export function toggleCar() {
 
     sound(95, 0.45, 0.12, "sawtooth");
 
-    notify((car.waterlog??0)>=.87 ? "Двигатель залит · E — выйти из машины" :
+    notify((car.fire??0)>0 ? "АВТОМОБИЛЬ ГОРИТ · E — выйти из машины" : (car.waterlog??0)>=.87 ? "Двигатель залит · E — выйти из машины" :
       "WASD — ЕХАТЬ · ПРОБЕЛ — ТОРМОЗ");
   }
 }
@@ -101,7 +97,7 @@ export function toggleCar() {
 export function updateDriving(dt: number) {
   let car = world.player.car;
 
-  if (!car) return;
+  if (!car || car.hp<=0) return;
 
   let throttle = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
 
@@ -116,9 +112,10 @@ export function updateDriving(dt: number) {
   else if(water>.16&&!car.flooded)notify("МАШИНА В ВОДЕ · на мелководье сдавайте назад");
   car.flooded=water>.16;
   const panels=car.panels??emptyPanels();
+  const wheelState=wheelHandling(car.wheelsLost??0);
   const leftRut=rutAt(car.x-c*.88,car.z+s*.88),rightRut=rutAt(car.x+c*.88,car.z-s*.88);
   const wheelTrack=(leftRut+rightRut)*.5;
-  steer+= (panels.right-panels.left)*.22 + (rightRut-leftRut)*.36;
+  steer+= (panels.right-panels.left)*.22 + (rightRut-leftRut)*.36 + wheelState.pull;
 
   if (car.fuel <= 0) throttle = 0;
   car.fuel = Math.max(
@@ -137,7 +134,7 @@ export function updateDriving(dt: number) {
   car.bog=bogStep(car.bog??{sink:0,last:0,release:0},effectiveMud,wet.stalled?0:throttle,car.speed,spec.grip,dt);
   const stuck=car.bog.sink>.79;
   if(stuck&&!wasStuck) notify("МАШИНА В ГРЯЗИ · чередуйте вперёд и назад");
-  const power=Math.max(.08,1-car.bog.sink*.88)*(car.bog.release>0?1.38:1)*wet.power*(1-panels.front*.49);
+  const power=Math.max(.08,1-car.bog.sink*.88)*(car.bog.release>0?1.38:1)*wet.power*(1-panels.front*.49)*wheelState.power;
   if(throttle&&Math.random()<dt*8){
     if(water>.03)burst(car.x-s*.85,.09,car.z-c*.85,0x91b6bd,3,.75);
     else if(depth>.56)burst(car.x,.18,car.z,0x514031,2,.8);
@@ -145,18 +142,18 @@ export function updateDriving(dt: number) {
   car.speed +=
     (throttle * (throttle * car.speed < 0 ? 22 : spec.power) * power -
       grade * 6 -
-      car.speed * ((rough ? 0.83 : 0.16)+depth*1.1+wet.drag)) *
+      car.speed * ((rough ? 0.83 : 0.16)+depth*1.1+wet.drag+wheelState.drag)) *
     dt;
   car.braking = keys.Space || throttle * car.speed < 0;
   car.wheel = ((car.wheel ?? 0) + ((car.speed+(throttle&&!wet.stalled?throttle*car.bog.sink*4:0))*dt)/.38) % (Math.PI * 2);
   car.steer =
-    (car.steer ?? 0) + (steer * 0.52 - (car.steer ?? 0)) * Math.min(1, dt * 7);
+    (car.steer ?? 0) + (clamp(steer,-1,1) * 0.52 - (car.steer ?? 0)) * Math.min(1, dt * 7);
 
   if (!throttle) car.speed *= Math.exp(-1.25 * dt);
 
   if (keys.Space) car.speed *= Math.exp(-4.5 * dt);
 
-  const limit=spec.top*(1-depth*.48)*(stuck?.23:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23);
+  const limit=spec.top*(1-depth*.48)*(stuck?.23:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23)*wheelState.speed;
   car.speed = clamp(car.speed, -Math.min(10,limit), limit);
 
   let turn = Math.min(1, Math.abs(car.speed) / 4);
@@ -168,10 +165,10 @@ export function updateDriving(dt: number) {
     (4.4 - Math.abs(car.speed) * 0.084) *
     Math.sign(car.speed || 1);
 
-  const grip = keys.Space
+  const grip = (keys.Space
     ? 2.1
     : (8 - 3 * sky.rain - 4.2 * sky.snow - 0.5 * sky.storm) *
-      (rough ? 0.69 : 1) * (1-depth*.5)*wet.traction*(1-wheelTrack*.75-Math.max(panels.left,panels.right)*.18);
+      (rough ? 0.69 : 1) * (1-depth*.5)*wet.traction*(1-wheelTrack*.75-Math.max(panels.left,panels.right)*.18))*wheelState.grip;
 
   const targetVX = Math.sin(car.angle) * car.speed;
   const targetVZ = Math.cos(car.angle) * car.speed;
@@ -193,6 +190,7 @@ export function updateDriving(dt: number) {
     const dx=other.x-car.x,dz=other.z-car.z;
     damageCar(car,impactSpeed,dx,dz);
     if(other.hp>0)damageCar(other,impactSpeed*.66,-dx,-dz);
+    if(world.player.car!==car||car.hp<=0)return;
     car.speed*=-.23;
     car.vx*=-.30;car.vz*=-.30;
     car.hitCD=.28;
@@ -205,6 +203,7 @@ export function updateDriving(dt: number) {
     damageObject(hit, impactSpeed * 9);
 
     damageCar(car,impactSpeed,hit.x-car.x,hit.z-car.z);
+    if(world.player.car!==car||car.hp<=0)return;
     car.speed *= hit.hp <= 0 ? 0.72 : -0.15;
 
     car.vx *= 0.25;
@@ -260,56 +259,110 @@ function bodyHit(a:Car,b:Car,dx:number,dz:number){
   return Math.abs(x)<.92+.91*parallel+1.82*cross&&
     Math.abs(z)<1.82+1.82*parallel+.91*cross;
 }
+function detachWheel(car:Car,slot:number,impact:number) {
+  if((car.wheelsLost??0)&(1<<slot))return;
+  car.wheelsLost=(car.wheelsLost??0)|(1<<slot);
+  const [side,forward]=wheelPositions[slot];
+  const s=Math.sin(car.angle),c=Math.cos(car.angle);
+  const kick=Math.min(5.5,impact*.25)*side;
+  (car.looseWheels??=[]).push({
+    slot,x:car.x+side*c+forward*s,z:car.z-side*s+forward*c,
+    height:.43,vx:car.vx*.48+kick*c,vz:car.vz*.48-kick*s,vy:1.75,
+    angle:car.angle,spin:car.wheel??0,life:8,
+  });
+  if(world.player.car===car)notify("КОЛЕСО ОТОРВАЛОСЬ · сцепление снижено");
+}
 export function damageCar(car:Car,speed:number,dx:number,dz:number) {
-  const panel=impactPanel(car.angle,dx,dz);
+  const panel=impactPanel(car.angle,dx,dz), depth=waterDepth(car);
   car.panels=crush(car.panels??emptyPanels(),panel,speed);
   car.hp=Math.max(0,car.hp-Math.max(1,(speed-1)*.52+speed*speed*.022));
-  if(speed>4)burst(car.x+dx*.22,waterDepth(car)>.3?.14:.78,car.z+dz*.22,0xc0ad89,6,2.4);
+  if(detachesWheel(speed,car.panels[panel],panel==="left"||panel==="right")){
+    const corner=wheelForImpact(car.angle,dx,dz,car.wheelsLost??0);
+    if(corner!==undefined)detachWheel(car,corner,speed);
+  }
+  if(speed>4)burst(car.x+dx*.22,depth>.10?.14:.78,car.z+dz*.22,depth>.10?0xa4c6cf:0xc0ad89,6,2.4);
+  if(!car.fire&&fireCanStart(depth,car.fuel,speed,car.panels.front)){
+    car.fire=23;
+    car.wreckKind="burned";
+    if(world.player.car===car)notify("АВТОМОБИЛЬ ГОРИТ · E — ВЫЙТИ");
+  }
   if(car.hp<=0)explodeCar(car);
 }
 export function repairCar(car:Car,hp:number,fraction:number) {
   car.hp=Math.min(car.maxHp,car.hp+hp);
   if(car.panels)car.panels=repairPanels(car.panels,fraction);
   if(waterDepth(car)<.25)car.waterlog=Math.max(0,(car.waterlog??0)-fraction*2);
+  if(fraction>=.53&&car.wheelsLost){
+    const slot=wheelPositions.findIndex((_,i)=>Boolean((car.wheelsLost??0)&(1<<i)));
+    if(slot>=0){
+      car.wheelsLost &= ~(1<<slot);
+      car.looseWheels=car.looseWheels?.filter(w=>w.slot!==slot);
+    }
+  }
 }
 
+// Keeps the old call-site name for damage from infected; wrecking a vehicle
+// no longer means detonating it. Submerged vehicles make only a small splash.
 export function explodeCar(car: Car) {
   if (car.exploded) return;
-
-  car.exploded = true;
-  car.hp = 0;
-  car.speed = 0;
-
-  burst(car.x, 0.8, car.z, 0xff7722, 55, 8);
-  burst(car.x, 1, car.z, 0x343434, 35, 6);
-
-  noise(0.7, 0.5);
-  sound(80, 0.5, 0.17, "sawtooth");
-
-  world.shake = 0.6;
-
-  if (world.player.car === car) {
-    world.player.car = null;
-    world.player.invincible = 0;
-    hurtPlayer(25);
-    world.player.invincible = 1;
+  const wet=waterDepth(car)>.10;
+  car.exploded=true;
+  car.hp=car.speed=car.vx=car.vz=0;
+  if(wet){
+    car.fire=0;
+    car.wreckKind="flooded";
+    burst(car.x,.13,car.z,0xa4c6cf,11,.85);
+    sound(120,.18,.07,"sine");
+  } else {
+    car.wreckKind=car.wreckKind??"crushed";
+    burst(car.x,.76,car.z,0x535550,12,1.3);
+    noise(.24,.16);
   }
-
-  for (const z of world.zombies) {
-    if (z.hp > 0 && dist(z, car) < 5) {
-      z.hp = 0;
-      killZombie(z);
+  if(world.player.car===car){
+    const escaped=leaveCar(car);
+    if(escaped&&!wet){
+      world.player.invincible=0;
+      hurtPlayer(12);
+      world.player.invincible=1;
     }
   }
-
-  for (const chunk of chunks.values()) {
-    for (const o of [...chunk.objects]) {
-      if (o.floor && o.floor !== 1) continue;
-      if (dist(o, car) < 4) damageObject(o, 120);
-    }
-  }
-
-  notify("МАШИНА УНИЧТОЖЕНА");
+  if(dist(world.player,car)<22)notify(wet?"МАШИНА ЗАТОПЛЕНА":car.fire?"МАШИНА ГОРИТ":"МАШИНА НЕ НА ХОДУ");
 }
 
-// Зомби
+export function updateVehicleDebris(dt:number) {
+  for(const car of world.cars){
+    if(dist(car,world.player)>62)continue;
+    const fire=car.fire??0;
+    if(fire>0){
+      const water=waterDepth(car);
+      car.fire=advanceVehicleFire(fire,water,sky.rain,dt);
+      if(car.fire>0){
+        car.fuel=Math.max(0,car.fuel-dt*.64);
+        car.hp=Math.max(0,car.hp-dt*4.9);
+        if(car.hp<=0)explodeCar(car);
+        if(Math.random()<dt*11&&world.particles.length<449){
+          const x=car.x+Math.sin(car.angle)*1.13,z=car.z+Math.cos(car.angle)*1.13;
+          world.particles.push({x,z,y:elevation(x,z)+1.08,vx:.32,vz:-.18,vy:4.7,
+            color:0x414440,size:.23+Math.random()*.15,life:.45});
+        }
+      } else if(water>.10&&car.hp<=0)car.wreckKind="flooded";
+    }
+    for(const t of car.looseWheels??[]){
+      if(t.life<=0)continue;
+      t.life=Math.max(0,t.life-dt);
+      const wet=waterDepth(t);
+      const drag=Math.exp(-dt*(wet>.10?4.4:1.45));
+      t.vx*=drag;t.vz*=drag;
+      const x=t.x+t.vx*dt,z=t.z+t.vz*dt;
+      if(obstacleAt(x,t.z,.28,1))t.vx*=-.27;else t.x=x;
+      if(obstacleAt(t.x,z,.28,1))t.vz*=-.27;else t.z=z;
+      t.vy-=dt*(wet>.1?7:13);
+      t.height+=dt*t.vy;
+      if(t.height<.35){t.height=.35;t.vy=Math.abs(t.vy)>.58?-t.vy*.24:0;}
+      const speed=Math.hypot(t.vx,t.vz);
+      if(speed>.14)t.angle=Math.atan2(t.vx,t.vz);
+      t.spin=(t.spin+speed*dt/.32)%(Math.PI*2);
+      if(t.life===0)t.height=.35;
+    }
+  }
+}

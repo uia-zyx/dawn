@@ -1,3 +1,4 @@
+import { waterDepth } from "../engine/river";
 import type { Car } from "../engine/types";
 import { transferFuel } from "../config/fuelTransfer";
 import { world as w } from "../engine/state";
@@ -8,10 +9,11 @@ import { vehicleSpec } from "../config/offroad";
 import { keyLabel } from "../config/controls";
 import { notify } from "./hud";
 import { save } from "./save";
+const canAccessFuel=(c:Car)=>!(c.fire && c.fire>0) && waterDepth(c)<.40;
 export const fuelHint = () => "["+keyLabel("KeyT")+"] СЛИТЬ ТОПЛИВО";
 export function nearbyFuel() {
   if(w.player.car||w.floor!==1||w.lift) return undefined;
-  const car=w.cars.find(c=>Math.abs(c.speed)<.25&&c.fuel>0.5&&dist(c,w.player)<3.15);
+  const car=w.cars.find(c=>Math.abs(c.speed)<.25&&c.fuel>0.5&&dist(c,w.player)<3.15&&canAccessFuel(c));
   if(car) return {car,amount:Math.min(10,car.fuel*vehicleSpec(car.style).liters/100)};
   const origin=seedKey(w.seed);
   for(const chunk of chunks.values()) for(const wreck of chunk.objects) {
@@ -37,11 +39,11 @@ export function drainFuel() {
 
 export function refuelTarget() {
   if(w.floor!==1||w.lift)return undefined;
-  if(w.player.car)return w.player.car.hp>0?w.player.car:undefined;
+  if(w.player.car)return w.player.car.hp>0&&canAccessFuel(w.player.car)?w.player.car:undefined;
   let target:Car|undefined=undefined, nearest=4.2;
   for(const candidate of w.cars) {
     const d=dist(candidate,w.player);
-    if(candidate.hp>0&&d<=nearest){target=candidate;nearest=d;}
+    if(candidate.hp>0&&d<=nearest&&canAccessFuel(candidate)){target=candidate;nearest=d;}
   }
   return target;
 }
@@ -53,6 +55,7 @@ export function canRefuel() {
 export const refuelHint = () => "["+keyLabel("KeyY")+"] ЗАПРАВИТЬ";
 export function refuel() {
   const car=refuelTarget();
+  if(w.player.car&&!canAccessFuel(w.player.car))return notify("ЗАПРАВКА НЕДОСТУПНА · машина в огне или глубокой воде");
   if(!car)return notify("Подойдите к целой машине");
   if(Math.abs(car.speed)>=.65)return notify("Остановите машину для заправки");
   const capacity=vehicleSpec(car.style).liters;

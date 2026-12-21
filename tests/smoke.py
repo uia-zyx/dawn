@@ -1,3 +1,4 @@
+from field_fixture import solve_final, solve_radio
 from episode_fixture import start_at_bus
 """Offline production bundle test. Run after npm run build."""
 from pathlib import Path
@@ -103,13 +104,22 @@ with sync_playwright() as api:
     if os.environ.get("DAWN_PLAY_SHOT"):
         page.screenshot(path=os.environ["DAWN_PLAY_SHOT"])
     print("PASS weather restoration and single-use distraction")
-    s['player'].update(x=s['waypoints'][0]['x'],z=s['waypoints'][0]['z']+11)
+    # The field marker exposes its world coordinates as part of the HUD.
+    # Position the fixture by that marker and press the real Q action.
     s['zombies']=[]
     load(s)
-    page.keyboard.down("w")
-    page.wait_for_function("document.querySelector('#tip').innerText.includes('[Q]')")
-    page.keyboard.up("w")
+    marker=page.locator("#wave")
+    s["player"].update(x=float(marker.get_attribute("data-world-x")),z=float(marker.get_attribute("data-world-z")))
+    load(s)
     key("q")
+    page.get_by_role("button",name="Отметить находку",exact=True).click()
+    s=read()
+    assert "field:trace:legacy:0" in s["collected"]
+    s["player"].update(s["waypoints"][0])
+    load(s)
+    key("q")
+    solve_radio(page,try_bad=True)
+    assert "field:solved:legacy:0" in read()["collected"]
     page.get_by_text("Поговорить",exact=False).click()
     page.get_by_text("Вернуться к выбору").click()
     select()
@@ -136,13 +146,16 @@ with sync_playwright() as api:
     page.get_by_text("Предложить мир",exact=False).click()
     assert not read()["people"][0]["hostile"]
     ally=read()
-    ally["people"][0]["cooldown"]=0
+    guard=ally["people"][0]
+    guard.update(id=5,cooldown=0,hp=100)
+    ally["people"].append({**guard,"id":0,"x":guard["x"]+50})
     ally["zombies"]=[dict(x=p["x"],z=p["z"]-4,angle=0,hp=15,step=0,type="normal",flash=0,speed=0,radius=.4,attack=5,kx=0,kz=0,dead=False)]
     load(ally)
     page.wait_for_timeout(600)
     key("Escape")
     assert read()["zombies"][0]["hp"]==0 and read()["kills"]==ally["kills"]
-    print("PASS recruitment, hostility, return fire, truce and zombie defence")
+    assert read()["people"][0]["cooldown"]>0
+    print("PASS opt-in guide, hostility, return fire, truce and independent guard defence")
     s['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1)
     load(s)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
@@ -235,7 +248,7 @@ with sync_playwright() as api:
     load(fixture)
     page.get_by_text("Вы погибли",exact=True).wait_for()
     select()
-    page.wait_for_function("document.querySelector('#wave')?.innerText.includes('Городская мастерская')")
+    page.wait_for_function("document.querySelector('#wave')?.innerText.includes('Западная районная управа')")
     reset=read()
     assert reset["seed"]==original and reset["choices"]==[] and reset["player"]["hp"]==100
     assert reset["episode"]["step"]==0 and not reset["zombies"]
@@ -247,6 +260,7 @@ with sync_playwright() as api:
         s['player'].update(s['expeditionWaypoints'][-1][-1])
         load(s)
         key("q")
+        solve_final(page)
         for name in ['Тишина']+names:
             page.get_by_text(name,exact=True).wait_for()
         page.get_by_text(names[0],exact=True).click()
@@ -258,6 +272,7 @@ with sync_playwright() as api:
     s['collected']+=["tape:1:0","tape:2:0","tape:3:0"]
     load(s)
     key("q")
+    solve_final(page)
     page.get_by_text("Бумажные звёзды",exact=True).click()
     assert read()["ending"]=="Бумажные звёзды"
     page.reload()

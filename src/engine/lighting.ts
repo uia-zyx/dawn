@@ -1,3 +1,4 @@
+import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
 import { sky } from "../systems/weather";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -53,6 +54,11 @@ export function lighting() {
   const sources = w.fires
     .filter((f) => dist(f, p) < 18)
     .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));
+  for(const car of w.cars)
+    if((car.fire??0)>0 && dist(car,p)<16 && waterDepth(car)<=.10)
+      sources.push({x:car.x+Math.sin(car.angle)*1.13,z:car.z+Math.cos(car.angle)*1.13,
+        y:1.04,power:4.7+.9*Math.sin(t*23+car.x),until:0});
+
   if (night)
     for (const chunk of chunks.values())
       for (const o of chunk.objects)
@@ -81,7 +87,7 @@ export function lighting() {
     lamp.range = f.y > 3 ? 10 : 6;
     lamp.diffuse.set(1, 0.52, 0.19);
   });
-  headlight.intensity = p.car && (p.car.waterlog??0)<.87 ?
+  headlight.intensity = p.car && p.car.hp>0 && (p.car.waterlog??0)<.87 ?
     7*Math.max(night,sky.storm*.38)*(1-Math.min(1,(p.car.panels?.front??0)*1.6)) : 0;
   if (p.car) {
     const s = Math.sin(p.car.angle),

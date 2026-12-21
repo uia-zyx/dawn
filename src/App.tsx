@@ -1,3 +1,4 @@
+import { FieldPanel } from "./ui/FieldPanel";
 import { Film } from "./ui/Film";
 import { useEffect } from "react";
 import { world } from "./engine/state";
@@ -28,6 +29,7 @@ export function App() {
       {useUI((s) => s.atlas) && <Atlas />}
       <Menu />
       <Modal />
+      <FieldPanel />
     </>
   );
 }

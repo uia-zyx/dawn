@@ -1,3 +1,4 @@
+import { cityClass, cityPark, cityStreetCrossing, localCityRoadDistance, planCity, roadBuckets, type CityPlan, type CityStreet, type Landmark, type UrbanClass } from "./urbanPlan";
 import { rutAt } from "./ruts";
 import { zones } from "../config/anomalies";
 import { createNoise2D } from "simplex-noise";
@@ -18,8 +19,13 @@ export type Site = Point & {
   floors: number;
   village?: string;
   access?: Point[];
+  urban?: UrbanClass;
+  landmark?: Landmark;
 };
 export const sites: Site[] = [];
+export const urbanDistricts=new Map<string,CityPlan>();
+const urbanStreetIndex=new Map<string,Map<string,CityStreet[]>>();
+export const townDistrictAt=(x:number,z:number)=>urbanDistricts.get(Math.round(x/sectorSpan)+","+Math.round(z/sectorSpan));
 export const villages = new Map<string,Village>();
 export function villageAround(p:Point) {
   const x=Math.round(p.x/sectorSpan),z=Math.round(p.z/sectorSpan);
@@ -94,24 +100,26 @@ export function generate(seed: string) {
   regionSeed = seed;
   sectors.clear();
   villages.clear();
+  urbanDistricts.clear();urbanStreetIndex.clear();
   const rng = seedrandom(seed);
   noise = createNoise2D(rng);
   sites.length = roads.length = 0;
   indexedSites.clear();
   paths.clear();
   expandAround({ x: 0, z: 0 });
-  const starts = sites.filter(
+  const legacy=sites.filter(s=>!s.urban);
+  const starts = legacy.filter(
     (s) =>
       s.kind === 4 &&
       !zones.some((q) => dist(q, s) < 42) &&
       shore(s.x - 15, s.z + 7) > 16 &&
       shore(s.x - 15.5, s.z + 16.5) > 4 &&
       shore(s.x - 12.5, s.z + 17.5) > 3 &&
-      !sites.some((q) => q !== s && dist(q, { x: s.x - 15, z: s.z + 10 }) < 22),
+      !legacy.some((q) => q !== s && dist(q, { x: s.x - 15, z: s.z + 10 }) < 22),
   );
   const start =
     starts[Math.floor(rng() * starts.length)] ??
-    sites
+    legacy
       .filter((s) => s.kind === 4)
       .sort((a, b) => shore(b.x - 15, b.z + 11) - shore(a.x - 15, a.z + 11))[0];
   route[0].x = start.x - 15.5;
@@ -123,7 +131,7 @@ export function generate(seed: string) {
   path(stop, { x: start.x, z: start.z + 9 });
   const used = new Set<Point>([start]);
   [2, 1, 6, 9, 5, 10, 3, 8, 0, 2, 11, 1].forEach((kind, i) => {
-    const available = sites.filter(
+    const available = legacy.filter(
       (s) => s.kind === kind && !used.has(s) && dist(zones[1], s) > 15,
     );
     const prior = route[i + 1];
@@ -131,7 +139,7 @@ export function generate(seed: string) {
     const site =
       available[
         Math.floor(rng() * Math.min(i < 3 ? 1 : 3, available.length))
-      ] ?? sites.find((s) => !used.has(s) && s !== sites[0])!;
+      ] ?? legacy.find((s) => !used.has(s) && s !== legacy[0])!;
     used.add(site);
     route[i + 2].x = site.x;
     route[i + 2].z = site.z;
@@ -158,11 +166,32 @@ export function shore(x: number, z: number) {
   const stream = Math.abs(fork - 255) - 5;
   return Math.min(main, tributary, stream, Math.hypot(x, z) < 55 ? 100 : lake);
 }
-export function roadDistance(x: number, z: number) {
+function originalRoadDistance(x: number, z: number, list = paths.get(key(x,z))) {
   let best = 256;
-  for (const p of paths.get(key(x, z)) ?? [])
+  for (const p of list ?? [])
     best = Math.min(best, (x - p.x) ** 2 + (z - p.z) ** 2);
   return Math.sqrt(best);
+}
+function urbanRoadDistance(x:number,z:number){
+  const grid=urbanStreetIndex.get(Math.round(x/sectorSpan)+","+Math.round(z/sectorSpan));
+  return grid?localCityRoadDistance(x,z,grid):Infinity;
+}
+export function roadDistance(x:number,z:number){
+  return Math.min(originalRoadDistance(x,z),urbanRoadDistance(x,z));
+}
+export type UrbanSurface = "asphalt"|"sidewalk"|"park"|"parkPath"|"crossing";
+export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDistance(x,z)):UrbanSurface|undefined {
+  const d=townDistrictAt(x,z);
+  if(!d||Math.max(Math.abs(x-d.hub.x),Math.abs(z-d.hub.z))>d.extent)return;
+  if(street<5.4&&cityStreetCrossing(d,x,z))return "crossing";
+  if(street<=3.65||road<3.65)return "asphalt";
+  if(street<=5.9||road<5.15)return "sidewalk";
+  const park=cityPark(d,x,z);
+  if(park)return (Math.abs(x-park.x)<1.02||Math.abs(z-park.z)<1.02)?"parkPath":"park";
+  if(d.parks.some(p=>{
+    const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z);
+    return Math.min(dx,dz)<1.02&&Math.max(dx,dz)<p.radius+8;
+  }))return "parkPath";
 }
 let snowWest=Infinity,snowEast=-Infinity;
 function winterBelt(x:number,z:number){
@@ -170,10 +199,11 @@ function winterBelt(x:number,z:number){
   return clamp(Math.min(x-snowWest+shift,snowEast-x-shift)/12000,0,1);
 }
 export function terrain(x: number, z: number) {
-  const edge = shore(x, z),
-    road = roadDistance(x, z);
+  const edge = shore(x, z), street=urbanRoadDistance(x,z),
+    road = Math.min(originalRoadDistance(x,z),street);
+  const surface=urbanSurface(x,z,road,street);
   const cold=winterBelt(x,z);
-  const wet = noise(x / 89 + 4, z / 89) > 0.27+cold*.38 && edge < 19;
+  const wet = (!surface||surface==="park")&&noise(x / 89 + 4, z / 89) > 0.27+cold*.38 && edge < 19;
   const ridge = Math.max(0, noise(x / 145, z / 145) - 0.13);
   const peak = ridge * ridge * (37+cold*20) + Math.max(0, noise(x / 52, z / 52)) * 3
     + cold*(3+Math.max(0,noise(x/360,z/360))*4);
@@ -186,7 +216,8 @@ export function terrain(x: number, z: number) {
     edge,
     road,
     wet,
-    h,
+    surface,
+    h: surface ? h*(surface==="park"?.23:0) : h,
     cold,
     patch: noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36,
     forest:
@@ -256,6 +287,7 @@ export function pruneRegion(player:Point, atlas?:Point) {
     if(close(s.a,s.b,player,2) || (atlas&&close(s.a,s.b,atlas,3))) continue;
     sectors.delete(id);
     villages.delete(id);
+    urbanDistricts.delete(id);urbanStreetIndex.delete(id);
     for(const p of s.roads)removedRoads.add(p);
     for(const p of s.sites){removedSites.add(p);indexedSites.remove(p);}
     for(const k of s.cells)cells.add(k);
@@ -350,7 +382,8 @@ export function expandAround(p: Point) {
           kind,
           radius,
           floors,
-          name: kinds[kind] + " · " + district + " " + (k + 1),
+          name: (kind===9&&((a+b)%2===0)?"Военная база":kinds[kind]) + " · " + district + " " + (k + 1),
+          landmark:kind===0?"airfield":kind===1||kind===6?"relay":kind===9&&((a+b)%2===0)?"base":undefined,
         };
         sites.push(site);
         owner.sites.push(site);
@@ -375,6 +408,32 @@ export function expandAround(p: Point) {
         for(const [i,p] of village.houses.entries()){
           const house:Site={...p,kind:14,radius:5.5,floors:1,name:village.name+" · дом "+(i+1),village:id};
           sites.push(house);owner.sites.push(house);indexedSites.add(house);
+        }
+      }
+      const urban=cityClass(seedKey(regionSeed),a,b);
+      if(urban){
+        // Plan against local owned streets, not the current streaming order.
+        const old=new Map<string,Point[]>();
+        for(const p of owner.roads)for(let dx=-16;dx<=16;dx+=16)for(let dz=-16;dz<=16;dz+=16){
+          const k=key(p.x+dx,p.z+dz),list=old.get(k);
+          if(list)list.push(p);else old.set(k,[p]);
+        }
+        const existing=local.concat(owner.sites.filter(s=>s.village));
+        const layout=planCity(seedKey(regionSeed),a,b,hub,urban,existing,shore,
+          (x,z)=>onHighway(x,z,hub,ends,5.5)?0:originalRoadDistance(x,z,old.get(key(x,z))??[]));
+        urbanDistricts.set(id,layout);
+        urbanStreetIndex.set(id,roadBuckets(layout));
+        for(const street of layout.streets) {
+          const n=Math.max(1,Math.ceil(dist(street.a,street.b)/3.4));
+          for(let i=0;i<n;i++){
+            const t=i/n,p={x:street.a.x*(1-t)+street.b.x*t,z:street.a.z*(1-t)+street.b.z*t};
+            roads.push(p);owner.roads.push(p);
+          }
+        }
+        for(const [i,p] of layout.lots.entries()){
+          const site:Site={...p,urban,kind:p.landmark==="office"?16:14,
+            name:(p.landmark==="office"?"Офисный центр":"Жилой дом")+" · "+layout.name+" "+(i+1)};
+          sites.push(site);owner.sites.push(site);indexedSites.add(site);
         }
       }
     }

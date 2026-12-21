@@ -1,0 +1,122 @@
+.field-panel {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  border-color: #789d90;
+}
+.field-panel .field-label {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #a6c4ac;
+  font-size: 0.8rem;
+}
+.field-channel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.45rem;
+  align-items: end;
+  background: #122625;
+  color: #d0f4be;
+  border: 1px solid #52785a;
+  padding: 0.7rem 1rem;
+  margin-bottom: 0.6rem;
+}
+.field-channel output {
+  font-size: clamp(2rem, 10vw, 3rem);
+  line-height: 1;
+  font-family: monospace;
+}
+.field-channel meter {
+  width: 100%;
+  height: 1.2rem;
+}
+.field-channel small {
+  text-align: right;
+}
+.field-panel input[type="range"] {
+  display: block;
+  width: 100%;
+  accent-color: #cdd598;
+  height: 34px;
+}
+.field-panel .field-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.6rem 0;
+}
+.field-panel button {
+  min-height: 36px;
+  font-size: 0.9rem;
+}
+.field-panel .field-primary {
+  background: #889957;
+  color: #101912;
+  font-weight: 700;
+}
+.field-panel .field-primary:disabled {
+  opacity: 0.42;
+}
+.field-panel .field-close {
+  margin-top: 0.7rem;
+}
+.field-panel [role="status"] {
+  min-height: 1.4rem;
+  color: #ffbe83;
+  margin: 0.2rem 0;
+}
+.field-evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.field-evidence section {
+  background: #213434;
+  border: 1px solid #4f6966;
+  padding: 0.5rem 0.65rem;
+}
+.field-evidence section[data-selected="true"] {
+  border-color: #c2d496;
+  background: #364535;
+}
+.field-evidence section p {
+  margin: 0.5rem 0;
+  font-size: 0.92rem;
+}
+.field-evidence label {
+  display: block;
+  color: #d8e6bf;
+  padding-bottom: 0.3rem;
+}
+.field-grid {
+  display: grid;
+  max-width: 380px;
+  gap: 4px;
+  margin: 0.6rem 0;
+}
+.field-grid button {
+  padding: 0;
+  min-width: 0;
+  background: #344945;
+  color: #e4eee2;
+}
+.field-grid button[data-blocked="true"] {
+  background: #4b332e;
+  color: #ea9a76;
+}
+.field-grid button[data-path="true"] {
+  background: #30636a;
+}
+.field-grid button[data-pos="true"] {
+  border-color: #b3f1e4;
+}
+.field-grid button[data-finish="true"] {
+  color: #ffe49b;
+  border-color: #b59d57;
+}
+@media (max-width: 440px) {
+  .field-evidence {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,3 +1,4 @@
+import { openingCrash } from "../config/filmBlocking";
 import { drawFrame, armFrameCheck } from "./frame";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -26,6 +27,7 @@ let lens: FreeCamera,
   paused = false,
   beat = -1;
 let done: () => void;
+let cues = 0;
 export function playFilm(chapter: number, after: () => void) {
   shots = sequence(chapter, w.choices, w.ending);
   lens ??= new FreeCamera("film", Vector3.Zero(), scene);
@@ -63,6 +65,8 @@ export function nextShot(skip = false) {
   if (w.state !== "film") return;
   time = 0;
   beat = -1;
+  cues = 0;
+  document.getElementById("film")?.removeAttribute("data-blackout");
   index++;
   if (!skip && shots[index]) {
     const [, heading, subtitle] = shots[index];
@@ -80,6 +84,7 @@ export function nextShot(skip = false) {
   done();
 }
 function score() {
+  if (shots[index]?.[0] === "crash") return;
   const pulse = Math.floor(time / 0.75);
   if (pulse === beat) return;
   beat = pulse;
@@ -147,6 +152,8 @@ export function filmFrame(dt: number) {
     angle: number,
     kind: string,
     run = false,
+    outfit = 7,
+    medic = false,
   ) => {
     const person = {
       x,
@@ -156,11 +163,35 @@ export function filmFrame(dt: number) {
       type: kind,
       step: time * 9 + x,
       moving: run,
+      outfit,
     };
     drawPerson(person, kind === "infected");
     if (kind === "civilian") {
-      localBox(person, 0, 1.85, 0, 0.61, 0.18, 0.6, 0x6d281c);
-      localBox(person, 0, 1.26, 0, 0.78, 0.18, 0.55, 0xd86032);
+      localBox(
+        person,
+        0,
+        1.85,
+        0,
+        0.61,
+        0.18,
+        0.6,
+        medic ? 0xc3b89f : 0x44332f,
+      );
+      localBox(
+        person,
+        0,
+        1.19,
+        0.03,
+        medic ? 0.78 : 0.21,
+        0.29,
+        0.57,
+        medic ? 0xc9c5ac : 0xb4784f,
+      );
+      if (medic) {
+        localBox(person, -0.48, 0.92, 0.08, 0.045, 0.18, 0.19, 0xc3c4b1);
+        localBox(person, -0.507, 0.92, 0.08, 0.015, 0.145, 0.043, 0x943e36);
+        localBox(person, -0.508, 0.92, 0.08, 0.015, 0.046, 0.146, 0x943e36);
+      }
     }
   };
   box(0, -0.17, -10, 100, 0.32, 100, lab ? 0x343f45 : 0x474947);
@@ -168,34 +199,209 @@ export function filmFrame(dt: number) {
     for (let x = -6; x <= 6; x++) box(x, 0.003, 0, 0.018, 0.012, 12, 0x232e34);
     for (let z = -4; z <= 6; z++) box(0, 0.003, z, 12, 0.012, 0.018, 0x232e34);
   }
-  if (set==="crash") {
-    const t=reducedMotion?.67:u;
-    pan(7-t*1.6,3.8,7.8-t*1.4,0,.7,0);
-    box(0,.01,0,45,.04,6.1,0x353942);
-    for(let i=-3;i<=3;i++)box(.36,.046,i*.72,.41,.026,.41,0xd7d3bb);
-    for(const side of [-1,1]){
-      box(0,.14,side*3.43,45,.28,.66,0x586365);
-      for(let j=-3;j<=3;j++){
-        box(j*3.4,2.4,side*7.6,3.15,4.8,4,0x46525b);
-        for(let l=0;l<2;l++)box(j*3.4,1.66+l*1.56,side*5.56,1.08,.72,.07,l?0xf9b978:0x70858c);
+  if (set === "crash") {
+    const shot = openingCrash(time / shotDuration, reducedMotion);
+    const { near, vanX: x, pedestrianZ } = shot;
+    if (!paused) {
+      if (shot.horn && !(cues & 1)) {
+        cues |= 1;
+        sound(262, 0.36, 0.075, "triangle");
+        sound(349, 0.39, 0.05, "triangle");
+      }
+      if (shot.blackout && !(cues & 2)) {
+        cues |= 2;
+        noise(0.5, 0.13);
+        sound(81, 0.54, 0.12, "sine");
       }
     }
-    const x=-14+t*15.3,z=t*t*.47;
-    box(x,.71,z,4.87,1.1,2.1,0x8caaa2);
-    box(x-.49,1.48,z,3.42,.88,2.04,0x8daba0);
-    box(x+1.06,1.50,z+.05,.78,.62,1.96,0x3c545c);
-    box(x+2.42,.74,z, .13,.59,1.98,0x717875);
-    for(const side of [-1,1]){
-      box(x+2.53,.81,z+side*.66,.08,.23,.42,0xffd18a);
-      for(const wheel of [-1.57,1.38])box(x+wheel,.39,z+side*.97,.82,.77,.24,0x191c20);
+    const card = document.getElementById("film");
+    if (card && card.hasAttribute("data-blackout") !== shot.blackout)
+      card.toggleAttribute("data-blackout", shot.blackout);
+    pan(
+      -7 + near * 3.2,
+      5.9 - near * 3.18,
+      12.9 - near * 6.4,
+      -4.7 + near * 4.15,
+      0.64 + near * 0.28,
+      1.1 + near * 0.17,
+    );
+    box(0, 0.01, 0, 45, 0.04, 6.1, 0x353942);
+    for (let i = -4; i <= 4; i++) {
+      box(0, 0.047, i * 0.6, 1.52, 0.012, 0.29, 0xe6ddbd);
+      if (i) box(i * 2.9, 0.05, 0, 0.96, 0.019, 0.075, 0xb6ac93);
     }
-    actor(.65,3.9-3.15*t,Math.PI,"civilian",!reducedMotion);
-    box(-1.6,1.76,3.85,.13,3.5,.13,0x4f5656);
-    box(-1.6,3.36,3.94,.37,.67,.26,0x252f32);
-    box(-1.6,3.12,4.08,.17,.16,.07,0x7dc782);
+    for (const side of [-1, 1]) {
+      box(0, 0.14, side * 3.47, 47, 0.28, 0.97, 0x777e78);
+      box(0, 0.26, side * 4.29, 47, 0.18, 1.25, 0x6a6f6b);
+      // Keep the near sidewalk open so the camera never sits behind a façade.
+      if (side < 0)
+        for (let j = -4; j <= 4; j++) {
+          const a = j * 3.65,
+            base = side * 8.4;
+          const height = 5.1 + (j % 3 === 0 ? 1.9 : 0);
+          box(
+            a,
+            height * 0.5,
+            base,
+            3.54,
+            height,
+            4.7,
+            j % 2 ? 0x667376 : 0x535e66,
+          );
+          box(a, height - 0.09, base, 3.68, 0.22, 4.82, 0x3c474a);
+          for (let l = 0; l < 3; l++)
+            for (const shift of [-0.79, 0.79]) {
+              box(
+                a + shift,
+                1.1 + l * 1.52,
+                side * 6.02,
+                1.08,
+                0.88,
+                0.07,
+                l === 0 ? 0xc2a575 : 0x769293,
+              );
+              box(
+                a + shift,
+                1.12 + l * 1.52,
+                side * 5.976,
+                0.037,
+                0.88,
+                0.029,
+                0x4a514f,
+              );
+              box(
+                a + shift,
+                0.64 + l * 1.52,
+                side * 5.91,
+                1.16,
+                0.06,
+                0.12,
+                0xa39a84,
+              );
+            }
+          if (j % 2 === 0) box(a, 0.76, side * 5.97, 0.6, 1.49, 0.08, 0x494c45);
+        }
+      for (const a of [-8, 5.6]) {
+        box(a, 1.79, side * 3.91, 0.115, 3.45, 0.115, 0x555c57);
+        box(a, 3.47, side * 3.71, 0.19, 0.09, 0.55, 0x555c57);
+        box(a, 3.41, side * 3.47, 0.31, 0.095, 0.37, 0xf6dbaa);
+      }
+    }
+    const z = 0.03 + near * 0.28,
+      yaw = shot.braking ? -0.16 * near : 0;
+    box(x, 0.31, z, 4.93, 0.19, 2.13, 0x272f32, yaw);
+    box(x, 0.82, z, 4.95, 1.07, 2.09, 0xc3d0c8, yaw);
+    box(x - 0.49, 1.53, z, 3.67, 0.88, 2.02, 0xc2d0c8, yaw);
+    box(x - 0.48, 1.98, z, 3.57, 0.14, 2.06, 0xa6b8b2, yaw);
+    box(x + 1.14, 1.55, z + 0.035, 0.89, 0.53, 1.98, 0x3f5152, yaw);
+    box(x + 2.42, 0.74, z, 0.13, 0.59, 1.98, 0x646e6a, yaw);
+    for (const side of [-1, 1]) {
+      box(x + 2.53, 0.81, z + side * 0.66, 0.08, 0.23, 0.42, 0xffdb9c);
+      box(
+        x - 2.5,
+        0.84,
+        z + side * 0.74,
+        0.08,
+        0.28,
+        0.23,
+        shot.braking ? 0xff532e : 0xba442e,
+      );
+      box(x + 1.13, 0.91, z + side * 1.055, 0.9, 0.7, 0.031, 0x284243, yaw);
+      for (const wheel of [-1.57, 1.38]) {
+        box(x + wheel, 0.39, z + side * 0.97, 0.82, 0.77, 0.24, 0x1d2425, yaw);
+        box(x + wheel, 0.39, z + side * 1.12, 0.39, 0.39, 0.042, 0x646e6a, yaw);
+      }
+    }
+    actor(0.15, pedestrianZ, Math.PI, "civilian", !reducedMotion, 7);
+    box(-1.6, 1.76, 3.92, 0.13, 3.5, 0.13, 0x4f5656);
+    box(-1.6, 3.23, 3.79, 0.42, 0.71, 0.35, 0x252f32);
+    box(-1.6, 3.42, 3.98, 0.17, 0.16, 0.07, 0x7d4639);
+    box(-1.6, 3.13, 3.98, 0.17, 0.16, 0.07, 0x8cdd93);
+    if (!reducedMotion) {
+      for (let i = 0; i < 38; i++) {
+        const rx = Math.sin(i * 37.17) * 11,
+          rz = Math.cos(i * 81) * 4;
+        box(
+          rx,
+          5 - ((time * 7.7 + i * 3.2) % 5),
+          rz,
+          0.012,
+          0.21,
+          0.012,
+          0x9ca9aa,
+          0.23,
+        );
+      }
+    }
+  } else if (set === "ferry") {
+    const near = u * 0.36;
+    pan(7.7 - near * 2.7, 4.7 - near * 1.7, 9.3 - near, 0.34, 0.6, -1.7);
+    box(0, 0.015, -0.85, 70, 0.06, 16.3, 0x3f6064);
+    box(0, 0.13, 7.2, 70, 0.25, 5.5, 0x525a4c);
+    box(0, 0.19, -12.1, 70, 0.38, 5.4, 0x4c554d);
+    for (let i = 0; i < 64; i++) {
+      const x = Math.sin(i * 37.17) * 15,
+        z = Math.cos(i * 76) * 7 - 0.79;
+      box(
+        x + (reducedMotion ? 0 : 0.24 * Math.sin(time + i)),
+        0.048,
+        z,
+        0.38 + (i % 7) * 0.29,
+        0.011,
+        0.11 + (i % 3) * 0.035,
+        i % 3 ? 0x718580 : 0x9a8d70,
+      );
+    }
+    for (let i = 0; i < 22; i++)
+      box(
+        0.29,
+        0.41,
+        5.5 - i * 0.36,
+        2.52,
+        0.118,
+        0.334,
+        i % 3 ? 0x96846a : 0xaa9371,
+      );
+    for (const side of [-1, 1]) {
+      const x = 0.29 + side * 1.22;
+      for (let j = 0; j < 7; j++)
+        box(x, 0.44, 5.35 - j * 1.16, 0.19, 1.05, 0.17, 0x756750);
+      box(x, 0.97, 1.8, 0.11, 0.08, 7.28, 0x786653);
+    }
+    const ferryZ = -4.25 + 0.22 * u;
+    box(-1.57, 0.35, ferryZ, 6.2, 0.5, 2.63, 0x655b46);
+    box(-1.52, 0.63, ferryZ, 6.1, 0.19, 2.52, 0xa38960);
+    box(-3.34, 1.25, ferryZ, 2.06, 1.14, 1.48, 0x626e64);
+    box(-3.3, 1.88, ferryZ, 2.21, 0.19, 1.64, 0x866952);
+    box(-3.3, 1.45, ferryZ + 0.768, 1.33, 0.43, 0.048, 0xc0ad67);
+    box(-3.3, 1.45, ferryZ + 0.814, 0.047, 0.43, 0.05, 0x595b50);
+    box(1.63, 0.69, ferryZ, 1.27, 0.13, 1.81, 0x56574d, -0.14);
+    for (const z of [-1.0, 1.0])
+      box(-1.14, 0.91, ferryZ + z, 0.12, 0.29, 0.12, 0x504e43);
+    box(3.88, 0.18, -4.75, 0.72, 0.44, 0.73, 0x9c5e40);
+    box(3.88, 0.52, -4.75, 0.36, 0.33, 0.31, 0xc7a158);
+    box(
+      3.88,
+      0.73,
+      -4.75,
+      0.32,
+      0.14,
+      0.29,
+      reducedMotion || time % 1.6 < 0.62 ? 0xf8cc76 : 0x775436,
+    );
+    actor(0.15, 5.11, Math.PI, "civilian");
+    for (let i = -5; i <= 5; i++) {
+      const x = i * 3.1,
+        d = -10.2 + Math.cos(i * 3.4) * 1.4;
+      box(x, 1.0, d, 0.29, 2.0, 0.3, 0x4e4b45);
+      box(x, 2.41, d, 1.88, 2.89, 1.72, i % 2 ? 0x4e6157 : 0x49594e, i * 0.22);
+    }
   } else if (ward) {
     const letter = heading.includes("СЕГОДНЯ");
-    if (letter)
+    const camp = heading.includes("ЛАГЕРЬ");
+    if (camp)
+      pan(1.0 - u * 0.38, 2.82 - u * 0.33, 6.55 - u * 1.01, 0.5, 0.91, -0.78);
+    else if (letter)
       pan(2.61 - u * 0.86, 2.3 + u * 0.11, 1.73 - u * 0.36, 1.1, 1.3, -0.56);
     else pan(3.15 - u * 1.5, 2.2 - u * 0.38, 5.08 - u * 0.86, 0, 1.13, -0.37);
     box(0, 2.1, -3.15, 13, 4.3, 0.55, 0x59665b);
@@ -204,14 +410,34 @@ export function filmFrame(dt: number) {
     box(0, 0.59, 0.03, 1.5, 0.25, 2.88, 0xb7bda0);
     box(0, 0.81, 0.39, 1.31, 0.26, 1.99, 0x889c83);
     box(0, 0.79, -0.99, 0.86, 0.14, 0.63, 0xe3dbc1);
-    if(heading.includes("ЛАГЕРЬ")){
-      for(const x of [-2.46,2.64]){
-        box(x,.54,-.96,1.46,.21,2.41,0x777e70);
-        box(x,.71,-.53,1.27,.14,1.55,0x88957c);
-        box(x,.76,-1.69,.34,.28,.37,0xc38d74);
+    if (camp) {
+      // The protagonist's bedside and the occupied neighboring beds share the frame.
+      for (const x of [-2.3, 2.45]) {
+        box(x, 0.32, -1.23, 1.32, 0.19, 2.31, 0x6a7364);
+        box(x, 0.55, -1.23, 1.3, 0.28, 2.22, 0xc1ba9c);
+        box(x, 0.75, -0.91, 1.22, 0.16, 1.57, x < 0 ? 0x788783 : 0x959c84);
+        box(x, 0.78, -1.98, 0.63, 0.14, 0.53, 0xe0d5b3);
+        box(x, 0.91, -1.97, 0.36, 0.25, 0.35, 0xd4a28a);
+        box(x, 0.999, -2.085, 0.35, 0.08, 0.2, x < 0 ? 0x514031 : 0x60564a);
+        for (const z of [-2.14, -0.3])
+          for (const side of [-1, 1])
+            box(x + side * 0.54, 0.17, z, 0.075, 0.36, 0.08, 0x666456);
       }
-      for(const x of [-3.1,-1.05,1.05,3.1])box(x,3.22,-.27,.12,.12,4.7,0x98947e);
-      box(0,3.36,-.4,6.3,.14,4.4,0xa0a28e);
+      for (const x of [-3.1, -1.05, 1.05, 3.1])
+        box(x, 3.22, -0.27, 0.12, 0.12, 4.7, 0x98947e);
+      box(0, 3.36, -0.4, 6.3, 0.14, 4.4, 0xa0a28e);
+      for (let i = -3; i <= 3; i++) {
+        box(i * 1.2, 1.37, -2.845, 0.042, 2.54, 0.038, 0x6a7265);
+        box(i * 1.2, 2.93, -2.829, 1.12, 0.055, 0.05, 0xa1a085);
+      }
+      box(2.14, 1.47, -2.81, 0.68, 0.51, 0.02, 0xe4ddba);
+      box(2.14, 1.46, -2.794, 0.23, 0.36, 0.015, 0x944c41);
+      box(2.14, 1.46, -2.791, 0.4, 0.12, 0.015, 0x944c41);
+      actor(1.49, -0.28, -0.75, "civilian", false, 2, true);
+      if (!paused && time >= 0.88 && !(cues & 4)) {
+        cues |= 4;
+        sound(470, 0.15, 0.043, "sine");
+      }
     }
     const breath = reducedMotion ? 0 : 0.028 * Math.sin(time * 2.5);
     box(0, 0.93 + breath, -0.97, 0.43, 0.33, 0.41, 0xb8886e);
@@ -276,7 +502,21 @@ export function filmFrame(dt: number) {
     for (const x of [-2.4, 1.7, 2.7, 3.8])
       box(x, 2.0, -2.85, 0.1, 0.25, 0.13, 0x7d7861);
   } else if (receiver) {
-    pan(0.87 - u * 0.37, 1.48 - u * 0.09, 2.55 - u * 0.52, 0, 1.06, 0);
+    const camp = heading.startsWith("ЛАГЕРЬ");
+    const playback = camp || heading.includes("ЗАПИСЬ");
+    pan(
+      camp ? 1.26 - u * 0.53 : 0.87 - u * 0.37,
+      1.51 - u * 0.09,
+      2.55 - u * 0.52,
+      0,
+      1.09,
+      0,
+    );
+    if (camp && !paused && time >= 0.35 && !(cues & 8)) {
+      cues |= 8;
+      noise(0.33, 0.058);
+      sound(615, 0.22, 0.042, "triangle");
+    }
     box(0, 1.75, -1.24, 8, 3.5, 0.2, 0x4d575b);
     box(0, 0.83, -0.06, 3.4, 0.15, 1.19, 0x625747);
     box(0, 1.055, -0.12, 1.57, 0.35, 0.74, 0x283237);
@@ -292,7 +532,28 @@ export function filmFrame(dt: number) {
         0.008,
         0xd1ae68,
       );
-    box(0.02, 1.118, 0.301, 0.014, 0.095, 0.013, 0xea6e42);
+    const needle =
+      playback && !reducedMotion ? 0.02 + Math.sin(time * 7) * 0.043 : 0.02;
+    box(needle, 1.118, 0.301, 0.014, 0.095, 0.013, 0xea6e42);
+    if (playback) {
+      const live = reducedMotion || Math.sin(time * 4.5) > -0.35;
+      box(-0.63, 1.165, 0.301, 0.071, 0.069, 0.035, live ? 0xff5442 : 0x803b2c);
+      for (let i = 0; i < 11; i++) {
+        const h = Math.max(
+          0.012,
+          (0.045 + 0.026 * Math.sin(i * 2.37 + time * 8)) * Number(live),
+        );
+        box(
+          -0.41 + i * 0.032,
+          1.055 + h * 0.5,
+          0.312,
+          0.017,
+          h,
+          0.012,
+          0x75b990,
+        );
+      }
+    }
     box(0.41, 1.115, 0.3, 0.15, 0.13, 0.095, 0x262727);
     box(0.62, 1.115, 0.3, 0.11, 0.095, 0.075, 0x282624);
     for (let i = 0; i < 6; i++)

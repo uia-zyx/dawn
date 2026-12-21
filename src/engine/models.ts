@@ -1,9 +1,9 @@
-import { disarmed, isScriptActor, scriptActor } from "../systems/episode";
+import { disarmed, scriptActor } from "../systems/episode";
 import { episodeMap } from "./episodeLayout";
-import { emptyPanels } from "../config/vehiclePhysics";
+import { emptyPanels, lostWheelCount } from "../config/vehiclePhysics";
 import { waterDepth } from "./river";
 import { atBuilding } from "./region";
-import { survivorFloor, survivorHeight } from "../systems/survivors";
+import { roleOf, survivorFloor, survivorHeight } from "../systems/survivors";
 import { civilianLook } from "../config/polish";
 import { renderLure } from "../systems/lure";
 import { playerHeight } from "./stairs";
@@ -40,7 +40,7 @@ export function localBox(
   if(base===undefined) {
     const raised="heightOffset" in entity&&typeof entity.heightOffset==="number"?entity.heightOffset:0;
     base = world.state === "film" ? 0 : (entity === world.player ? playerHeight() : raised)
-      + elevation(entity.x, entity.z) + (swimming(entity) ? -.64 : 0);
+      + elevation(entity.x, entity.z) + (!("vehicleVisual" in entity) && !("fuel" in entity) && swimming(entity) ? -.64 : 0);
     elevations.set(entity,base);
   }
   dynamic.box(
@@ -209,12 +209,20 @@ export function drawPerson(e: Person, zombie = false) {
 }
 
 export function drawCar(car: Car) {
-  let broken = car.hp <= 0;
+  const broken = car.hp <= 0;
   const damage=car.panels??emptyPanels(),wet=waterDepth(car);
-  car.heightOffset = -Math.min(1.9,wet*.76)-Math.min(.27,(car.bog?.sink??0)*.25);
+  const missing=car.wheelsLost??0;
+  const fire=(car.fire??0)>0&&wet<=.10;
+  const wetWreck=wet>.10||car.wreckKind==="flooded";
+  const lift=-Math.min(1.9,wet*.76)-Math.min(.27,(car.bog?.sink??0)*.25)-.035*lostWheelCount(missing);
+  car.heightOffset=lift;
+  const tiltX=(Number(!!(missing&3))-Number(!!(missing&12)))*.07;
+  const tiltZ=(Number(!!(missing&5))-Number(!!(missing&10)))*.06;
+  const tint=(paint:number)=>wet>.08?mixCarColor(paint,0x597379,Math.min(.55,wet*.24)):paint;
   const nose=1.99-damage.front*.53, tail=1.99-damage.rear*.49;
   const sideDent=(x:number)=>x<0?damage.left:damage.right;
-  let color = broken ? 0x574236 : car.color;
+  const shell=car.wreckKind==="burned"&&!wetWreck?0x49443e:broken?mixCarColor(car.color,0x505054,.55):car.color;
+  const color=tint(shell);
   const utility=car.style==="van"||car.style==="pickup";
   const detailed=!lowPower&&dist(car,world.player)<17;
   const roof=car.style==="van"?2.18:car.style==="pickup"?1.73:1.68;
@@ -227,11 +235,11 @@ export function drawCar(car: Car) {
     h: number,
     d: number,
     col: number,
-  ) => localBox(car, x, y, z, w, h, d, col);
+  ) => localBox(car, x, y+x*tiltX+z*tiltZ, z, w, h, d, col);
 
   // Тень
 
-  b(0, 0.07, 0, 2.2, 0.04, 4.3, 0x303637);
+  if(wet<.12)b(0, 0.07, 0, 2.2, 0.04, 4.3, 0x303637);
 
   // Кузов
 
@@ -248,9 +256,12 @@ export function drawCar(car: Car) {
   }
   b(0, 0.91, 0.36, 1.92, 0.2, 3.28, color);
 
-  if (!broken) {
-    b(0, 1.27, -0.22, 1.75, 0.72, 2.1, 0x344957);
-    b(0, roof, -0.22, 1.8, 0.18, 2.17, color);
+  // Flooding does not burn away the cabin: its lowered shell stays
+  // intact and is occluded by the ordinary water surface.
+  if (!broken || wetWreck || car.wreckKind==="crushed") {
+    const squash=broken&&!wetWreck?.19:0;
+    b(0, 1.27-squash*.5, -0.22, 1.75, .72-squash, 2.1, tint(wetWreck?0x42545b:0x344957));
+    b(0, roof-squash, -0.22, 1.8, 0.18, 2.17, color);
     if(utility) {
       b(0,.92,-1.34,1.94,.37,1.03,color);
       if(car.style==="van") b(0,1.56,-.92,1.94,1.12,1.98,color);
@@ -277,6 +288,12 @@ export function drawCar(car: Car) {
 
   for (let x of [-1, 1]) {
     for (let z of [-1.3, 1.3]) {
+      const slot=(x>0?2:0)+(z>0?1:0);
+      if(missing&(1<<slot)){
+        b(x*.94,.39,z,.17,.42,.42,tint(0x756b60));
+        b(x*.79,.39,z,.35,.12,.13,tint(0x5c5952));
+        continue;
+      }
       const dent=sideDent(x),
         a = car.angle,
         s = Math.sin(a),
@@ -285,7 +302,7 @@ export function drawCar(car: Car) {
         x: car.x + x * (1-dent*.24) * c + z * s,
         z: car.z - x * (1-dent*.24) * s + z * c,
         angle: a + (z > 0 ? (car.steer ?? 0) : 0) + dent*x*.34,
-        heightOffset:car.heightOffset,
+        heightOffset:lift+x*tiltX+z*tiltZ, vehicleVisual:true,
       };
       if (!detailed) localBox(wheel,0,.43,0,.39,.69,.69,0x242620);
       for (let j = 0; detailed && j < 12; j++) {
@@ -330,7 +347,7 @@ export function drawCar(car: Car) {
     }
     // Фары
 
-    b(x*.65,.76-damage.front*.23,nose-.02,.43,.2,.08,broken||damage.front>(x<0?.35:.58)?0x454947:0xffeda8);
+    b(x*.65,.76-damage.front*.23,nose-.02,.43,.2,.08,broken||(car.waterlog??0)>=.87||damage.front>(x<0?.35:.58)?0x454947:0xffeda8);
 
     b(
       x * 0.65,
@@ -339,9 +356,33 @@ export function drawCar(car: Car) {
       0.4,
       0.17,
       0.08,
-      broken||damage.rear>(x<0?.66:.43) ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
+      broken||(car.waterlog??0)>=.87||damage.rear>(x<0?.66:.43) ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
     );
   }
+
+  if(fire){
+    for(let i=0;i<5;i++){
+      const n=(Math.sin(world.elapsed*(13+i)+i*2.7)+1)*.5;
+      const x=(i-2)*.22,z=.96+(i%3)*.28;
+      b(x,1.05+n*.26,z,.24,.46+n*.42,.27,i%2?0xffae35:0xe75d20);
+      b(x+.035,.94+n*.10,z+.04,.13,.26+n*.19,.13,0xffd973);
+    }
+  }
+}
+function mixCarColor(a:number,b:number,t:number) {
+  const part=(s:number)=>Math.round((a>>s&255)*(1-t)+(b>>s&255)*t);
+  return part(16)<<16|part(8)<<8|part(0);
+}
+function drawLooseWheel(t:NonNullable<Car["looseWheels"]>[number]){
+  const wet=waterDepth(t);
+  const wheel={...t,heightOffset:t.height-.35-Math.min(1.7,wet*.70),vehicleVisual:true};
+  if(lowPower)localBox(wheel,0,.35,0,.35,.69,.69,0x232524);
+  else for(let j=0;j<10;j++){
+    const a=t.spin+j*Math.PI/5;
+    localBox(wheel,0,.35+.28*Math.cos(a),.28*Math.sin(a),.36,.21,.23,j%3?0x222522:0x373a38);
+  }
+  localBox(wheel,.17,.35,0,.07,.45,.45,wet>.12?0x4f6166:0x777e7a);
+  localBox(wheel,.22,.35,0,.045,.20,.20,0x454947);
 }
 
 export function renderModels() {
@@ -377,7 +418,8 @@ export function renderModels() {
         localBox(npc, 0, 0.53, 0, 0.14, 0.06, 0.52, 0xed4638);
         continue;
       }
-      if(scriptActor(s.id)?.patient){
+      const patient=scriptActor(s.id);
+      if(patient?.patient&&dist(s,patient)<.55&&!s.moving){
         localBox(npc,0,.99,-.67,.43,.32,.44,0xd9ae85);
         localBox(npc,0,.99,.31,.82,.26,1.48,0x949e81);
         localBox(npc,0,.94,-.63,.66,.12,.59,0xd4d7ba);
@@ -404,7 +446,8 @@ export function renderModels() {
         0.53,
         s.hostile ? 0xd13323 : s.follow ? 0x3ac889 : 0xe49836,
       );
-      if(isScriptActor(s))continue;
+      const role=roleOf(s);
+      if((role==="civilian"||role==="patient")&&!s.hostile)continue;
       localBox(npc, 0.28, 1, 0.48, 0.18, 0.18, 0.92, 0x242527);
       localBox(npc, 0.28, 1, 0.26, 0.19, 0.23, 0.47, 0x794e36);
       if (s.cooldown > 0.77 + 0.08 * (i % 4))
@@ -451,6 +494,7 @@ export function renderModels() {
 
   for (const car of world.cars) {
     if (dist(car, world.player) < 48) drawCar(car);
+    for(const t of car.looseWheels??[])if(dist(t,world.player)<38)drawLooseWheel(t);
   }
 
   for (const drop of world.drops) {

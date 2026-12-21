@@ -18,6 +18,7 @@ import { updateParticles } from "../systems/particles";
 import { updatePlayer } from "../systems/player";
 import { updateZombies } from "../systems/infected";
 import { updateDrops } from "../systems/drops";
+import { updateVehicleDebris } from "./vehicles";
 import { updateWeather } from "../systems/weather";
 import { renderModels } from "../engine/models";
 import { updateCamera } from "../engine/camera";
@@ -74,8 +75,10 @@ export function loop(now: number) {
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
     flushTrampledGrass();
     refreshRuts();
-    if(episodeActive(world.episode))updateEpisodePeople(dt);
-    else {
+    if(episodeActive(world.episode)){
+      updateEpisodePeople(dt);
+      if(!peaceful(world.episode))updatePeople(dt,true);
+    } else {
       approachBunker();
       approachVillageCamp();
       updatePeople(dt);
@@ -86,6 +89,7 @@ export function loop(now: number) {
     if (world.state !== "playing") return;
 
     updateDrops(dt);
+    updateVehicleDebris(dt);
     updateParticles(dt);
 
     updateCamera(dt);

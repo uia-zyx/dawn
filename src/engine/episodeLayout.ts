@@ -1,3 +1,4 @@
+import { planOfficeDay, type OfficeDay } from "./officeLayout";
 import { sites, shore, roadDistance, terrain, type Site } from "./region";
 import { route } from "../config/route";
 import { sample, seedKey } from "./scenery";
@@ -35,6 +36,7 @@ export let episodeMap:
       camp: EpisodeActor[];
       infected: Point[];
       cars: Point[];
+      office:OfficeDay;
     }
   | undefined;
 
@@ -46,17 +48,10 @@ export function planEpisode(seed: string) {
       .filter((s) => s.kind >= 14)
       .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0] ??
     local[0];
-  const choices = local.filter(
-    (s) => s !== house && [4, 5, 7, 10, 11, 12].includes(s.kind),
-  );
-  const shop = (
-    choices.length ? choices : local.filter((s) => s !== house)
-  ).sort(
-    (a, b) =>
-      Math.abs(distance(a, house) - 124) - Math.abs(distance(b, house) - 124),
-  )[0];
+  const office=planOfficeDay(seed,house,sites);
+  const shop=office.sites[0];
   const home = point(house.x, house.z + house.radius - 2);
-  const work = point(shop.x, shop.z + shop.radius - 2);
+  const work = office.stops[0];
   const cross = door(house);
   const rnd = seedKey(seed);
   const stop = route[0];
@@ -245,9 +240,14 @@ export function planEpisode(seed: string) {
       ...f(shop, -4.5, 2.2),
       walk: f(shop, -9.6, 4.1),
     },
-    ...local
-      .filter((s) => s !== house && s !== shop && distance(s, house) < 200)
-      .slice(0, 11)
+    ...office.sites.slice(1).map((s,i)=>({
+      name:["Дежурная Мира","Диспетчер Лев","Архивариус Олег"][i],
+      line:["Полевые отчёты оставляйте на стойке; связь сегодня шумит.","Пока нет подписи, запрос на объезд не закроется.","Утренние папки лежат в другой секции, не в вечерней." ][i],
+      x:s.x-1.6,z:s.z+s.radius-3.1,
+    })),
+    ...sites
+      .filter((s) => s !== house && s !== shop && s.urban==="metro" && (distance(s,house)<160 || office.sites.some(q=>distance(q,s)<125)))
+      .slice(0, 34)
       .map((s, i) => ({
         name: ["Прохожий", "Рабочая", "Продавец", "Жительница квартала"][i % 4],
         line: [
@@ -344,6 +344,7 @@ export function planEpisode(seed: string) {
     camp,
     infected,
     cars,
+    office,
   };
   return episodeMap;
 }

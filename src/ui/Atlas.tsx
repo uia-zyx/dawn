@@ -1,3 +1,5 @@
+import { episodeMap } from "../engine/episodeLayout";
+import { openingRoadPath } from "../systems/episode";
 import { chapters } from "../config/expeditionStory";
 import { formatDistance } from "../config/expedition";
 import { mission } from "../systems/expedition";
@@ -10,9 +12,13 @@ import {
   expandAround,
   expedition,
   pruneRegion,
+  townDistrictAt,
+  urbanDistricts,
+  villages,
 } from "../engine/region";
 import { goal } from "../systems/radio";
 import { dist } from "../engine/math";
+import { cityPark } from "../engine/urbanPlan";
 import { resumeGame } from "../systems/session";
 
 export function Atlas() {
@@ -29,6 +35,8 @@ export function Atlas() {
   const drag = useRef<{ x: number; y: number } | null>(null);
   const g = goal(),
     m = mission();
+  const cityDay =
+    world.episode && world.episode.step < 2 ? episodeMap?.office : undefined;
   useEffect(() => {
     const change = () => resize(Math.round((600 * innerWidth) / innerHeight));
     addEventListener("resize", change);
@@ -37,6 +45,71 @@ export function Atlas() {
   useEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
     const colors = ["#9ddfc2", "#a4d5fb", "#ffc481"];
+    if (overview && cityDay) {
+      const roads = cityDay.stops
+          .map((s) => s.path)
+          .concat([cityDay.returnPath]),
+        points = roads.flat();
+      const minX = Math.min(...points.map((p) => p.x)),
+        maxX = Math.max(...points.map((p) => p.x));
+      const minZ = Math.min(...points.map((p) => p.z)),
+        maxZ = Math.max(...points.map((p) => p.z));
+      const s = Math.min(
+        (width - 74) / Math.max(1, maxX - minX),
+        484 / Math.max(1, maxZ - minZ),
+      );
+      const X = (x: number) => width * 0.5 + (x - (minX + maxX) * 0.5) * s;
+      const Z = (z: number) => 300 + (z - (minZ + maxZ) * 0.5) * s;
+      ctx.fillStyle = "#101e1c";
+      ctx.fillRect(0, 0, width, 600);
+      ctx.strokeStyle = "#263b33";
+      ctx.lineWidth = 1;
+      for (let x = 28; x < width; x += 38) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 600);
+        ctx.stroke();
+      }
+      for (let z = 28; z < 600; z += 38) {
+        ctx.beginPath();
+        ctx.moveTo(0, z);
+        ctx.lineTo(width, z);
+        ctx.stroke();
+      }
+      const active =
+        world.episode?.step === 1
+          ? roads.length - 1
+          : (world.episode?.office ?? 0);
+      for (const [i, trail] of roads.entries()) {
+        ctx.strokeStyle =
+          i === active ? "#ffcd73" : i < active ? "#6ac1a4" : "#394f48";
+        ctx.lineWidth = i === active ? 3 : 2;
+        ctx.beginPath();
+        trail.forEach((p, n) =>
+          n ? ctx.lineTo(X(p.x), Z(p.z)) : ctx.moveTo(X(p.x), Z(p.z)),
+        );
+        ctx.stroke();
+        const stop = trail.at(-1)!;
+        ctx.fillStyle = i === active ? "#ffcd73" : "#a8c0b5";
+        ctx.beginPath();
+        ctx.arc(X(stop.x), Z(stop.z), i === active ? 7 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (g) {
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = "#ffe5ab";
+        ctx.fillText(
+          g.place,
+          Math.max(12, Math.min(width - 220, X(g.x) - 65)),
+          Z(g.z) - 14,
+        );
+      }
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(X(world.player.x), Z(world.player.z), 5, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
     if (overview && expedition.length) {
       const points = expedition.flatMap((s) => s.trail);
       const minX = Math.min(...points.map((p) => p.x)),
@@ -125,15 +198,21 @@ export function Atlas() {
         ctx.fillStyle =
           t.edge < 0
             ? "#3e8294"
-            : t.wet
-              ? "#596846"
-              : t.h > 10
-                ? "#dcd7c4"
-                : t.h > 5
-                  ? "#887e6b"
-                  : t.forest > 0.12
-                    ? "#2d483b"
-                    : "#48593e";
+            : t.surface === "asphalt" || t.surface === "crossing"
+              ? "#545553"
+              : t.surface === "sidewalk" || t.surface === "parkPath"
+                ? "#908b78"
+                : t.surface === "park"
+                  ? "#58794f"
+                  : t.wet
+                    ? "#596846"
+                    : t.h > 10
+                      ? "#dcd7c4"
+                      : t.h > 5
+                        ? "#887e6b"
+                        : t.forest > 0.12
+                          ? "#2d483b"
+                          : "#48593e";
         ctx.fillRect(i, j, 3, 3);
       }
     ctx.fillStyle = "#c1b590";
@@ -148,12 +227,13 @@ export function Atlas() {
           Math.max(1.6, 3 / scale),
           Math.max(1.6, 3 / scale),
         );
-    if (m) {
+    const tracked = openingRoadPath() ?? m?.trail;
+    if (tracked) {
       ctx.strokeStyle = "#79d9ee";
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
-      for (const [i, p] of m.trail.entries())
+      for (const [i, p] of tracked.entries())
         if (i) ctx.lineTo(px(p.x), pz(p.z));
         else ctx.moveTo(px(p.x), pz(p.z));
       ctx.stroke();
@@ -162,24 +242,74 @@ export function Atlas() {
     ctx.font = "bold 12px monospace";
     ctx.lineWidth = 3;
     const labels: { x: number; y: number; width: number }[] = [];
+    for (const district of urbanDistricts.values()) {
+      const x = px(district.hub.x),
+        y = pz(district.hub.z);
+      if (scale >= 1.8 && x >= 3 && x < width - 3 && y >= 20 && y < 596) {
+        ctx.strokeStyle = "#26302b";
+        ctx.fillStyle = "#ece0bd";
+        ctx.strokeText(district.name, x + 5, y - 7);
+        ctx.fillText(district.name, x + 5, y - 7);
+      }
+      for (const park of district.parks) {
+        const x = px(park.x),
+          y = pz(park.z),
+          r = park.radius / scale;
+        if (x + r < 0 || x - r > width || y + r < 0 || y - r > 600) continue;
+        ctx.strokeStyle = "#71936b";
+        ctx.strokeRect(x - r, y - r, r * 2, r * 2);
+        if (scale < 0.95) {
+          ctx.fillStyle = "#cbe0a4";
+          ctx.strokeStyle = "#24352a";
+          ctx.strokeText(park.name, x - r + 3, y + 4);
+          ctx.fillText(park.name, x - r + 3, y + 4);
+        }
+      }
+    }
+    for (const village of villages.values()) {
+      const x = px(village.camp.x),
+        y = pz(village.camp.z);
+      if (
+        scale < 1 ||
+        scale > 3 ||
+        x < 3 ||
+        x >= width - 3 ||
+        y < 20 ||
+        y >= 596
+      )
+        continue;
+      ctx.strokeStyle = "#26302b";
+      ctx.fillStyle = "#dbbb81";
+      ctx.strokeText(village.name, x + 5, y - 7);
+      ctx.fillText(village.name, x + 5, y - 7);
+    }
     for (const s of sites) {
       const x = px(s.x),
         y = pz(s.z),
         r = Math.max(2, (s.radius * 0.72) / scale);
       if (x < 0 || x > width || y < 0 || y > 600) continue;
       ctx.fillStyle =
-        s.kind >= 14
-          ? "#bbae92"
-          : s.kind === 13
-            ? "#ff7249"
-            : s.kind === 0
-              ? "#99e4ff"
-              : "#f2cd88";
+        s.landmark === "office"
+          ? "#aec6c6"
+          : s.landmark === "base"
+            ? "#b4bb8a"
+            : s.landmark === "relay"
+              ? "#d7a984"
+              : s.kind >= 14
+                ? "#bbae92"
+                : s.kind === 13
+                  ? "#ff7249"
+                  : s.kind === 0
+                    ? "#99e4ff"
+                    : "#f2cd88";
       ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
       if (
         scale <= 0.6 ||
         (scale <= 1 && s.kind < 14) ||
-        (scale <= 2 && [0, 12, 13].includes(s.kind))
+        (scale <= 2 &&
+          ([0, 12, 13].includes(s.kind) ||
+            s.landmark === "base" ||
+            s.landmark === "relay"))
       ) {
         const name =
           s.name.split(" ·")[0] + (s.floors > 1 ? " " + s.floors + " эт." : "");
@@ -209,7 +339,7 @@ export function Atlas() {
         ctx.fillStyle = p === world.player ? "white" : "#ffaf15";
         ctx.fill();
       }
-  }, [center, scale, width, g, m, overview]);
+  }, [center, scale, width, g, m, overview, cityDay]);
   return (
     <div className="atlas" data-overview={overview}>
       <canvas
@@ -250,6 +380,12 @@ export function Atlas() {
             x: center.x + (e.clientX / innerWidth - 0.5) * width * scale,
             z: center.z + (e.clientY / innerHeight - 0.5) * 600 * scale,
           };
+          const district = townDistrictAt(pos.x, pos.z);
+          const park = district && cityPark(district, pos.x, pos.z);
+          if (park) {
+            setLabel(park.name + " · " + district.name);
+            return;
+          }
           const s = sites.reduce<(typeof sites)[number] | undefined>(
             (a, b) => (!a || dist(b, pos) < dist(a, pos) ? b : a),
             undefined,
@@ -268,9 +404,13 @@ export function Atlas() {
       />
       <header>
         {overview
-          ? "ЭКСПЕДИЦИЯ · " +
-            formatDistance(expedition.at(-1)?.cumulative ?? 0) +
-            " · 3 главы"
+          ? cityDay
+            ? "ГОРОДСКАЯ СМЕНА · " +
+              formatDistance(cityDay.meters) +
+              " по улицам"
+            : "ЭКСПЕДИЦИЯ · " +
+              formatDistance(expedition.at(-1)?.cumulative ?? 0) +
+              " · 3 главы"
           : "↑ С　 СЕВЕРОРЕЧЬЕ　 /　" +
             world.seed +
             "　 ·　" +
@@ -279,7 +419,11 @@ export function Atlas() {
       </header>
       <footer>
         <span>
-          {overview ? chapters.map((c) => c.title).join(" · ") : label}
+          {overview
+            ? cityDay
+              ? "Золотая линия — текущий перегон · зелёная — пройденные"
+              : chapters.map((c) => c.title).join(" · ")
+            : label}
         </span>
         <button
           onClick={() => {

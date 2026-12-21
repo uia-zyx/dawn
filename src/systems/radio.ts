@@ -1,3 +1,12 @@
+import { finalChallenge, legacyChallenge } from "../config/fieldChallenges";
+import {
+  fieldDone,
+  lockField,
+  markField,
+  solvedKey,
+  takeTracePoint,
+  traceKey,
+} from "./fieldProgress";
 import { episodeContact, enterEpisodeJournal, introGoal } from "./episode";
 import { repairCar } from "./vehicles";
 import { formatDistance, optionsForEnding } from "../config/expedition";
@@ -27,13 +36,22 @@ import { save } from "../systems/save";
 import { world } from "../engine/state";
 export const goal = () => {
   if (world.survival || world.ending) return null;
-  const opening=introGoal();
-  if(opening)return opening;
+  const opening = introGoal();
+  if (opening) return opening;
   const remote = mission();
-  return remote ? localGoal(remote) : route[world.choices.length];
+  if (remote) return localGoal(remote);
+  const n = world.choices.length,
+    point = route[n];
+  if (!point || fieldDone(traceKey(n))) return point;
+  return {
+    ...point,
+    ...takeTracePoint(point, n, world.seed),
+    place: "Осмотр · " + point.place,
+    trace: true as const,
+  };
 };
 export function journal() {
-  if(enterEpisodeJournal())return;
+  if (enterEpisodeJournal()) return;
   world.state = "reading";
   const g = goal(),
     m = mission();
@@ -45,7 +63,7 @@ export function journal() {
           g.place +
           " · " +
           formatDistance(dist(world.player, g)) +
-          "\nПодойдите к жёлтому маяку и нажмите Q."
+          "\nПодойдите к жёлтой метке и нажмите Q. Сначала осмотритесь на месте, затем выполните действие по подсказке."
         : endings[world.ending] ||
           "Исследуйте районы с разной плотностью заражённых. В этом режиме прогресс кампании сохраняется отдельно.") +
       "\n\n" +
@@ -89,6 +107,14 @@ export function finish(name: string) {
   playFilm(14, journal);
 }
 function chooseEnding() {
+  lockField(
+    solvedKey("final"),
+    finalChallenge(world.seed),
+    endingOptions,
+    resumeGame,
+  );
+}
+function endingOptions() {
   const final = route.at(-1)!;
   const options = optionsForEnding(world.choices, world.journey, tapeCount());
   const [speaker, line] = voices.at(-1)!;
@@ -100,7 +126,7 @@ function chooseEnding() {
   );
 }
 export function contact() {
-  if(episodeContact())return;
+  if (episodeContact()) return;
   if (world.zone === 1) return notify("Радиосвязь недоступна");
   const g = goal();
   if (!g) return journal();
@@ -117,9 +143,50 @@ export function contact() {
       (chapter) => playFilm(20 + chapter, journal),
       chooseEnding,
     );
+  const n = world.choices.length;
+  if (!fieldDone(traceKey(n))) {
+    world.state = "reading";
+    return show("Осмотр · " + g.title, traceDescription(n), [
+      [
+        "Отметить находку",
+        () => {
+          markField(traceKey(n));
+          resumeGame();
+          notify("Запись в журнале · подойдите к основному посту");
+        },
+      ],
+      ["Отойти", resumeGame],
+    ]);
+  }
+  lockField(
+    solvedKey("legacy", n),
+    legacyChallenge(n, route[n].title, world.seed),
+    () => legacyOptions(n),
+    resumeGame,
+  );
+}
+const traceNotes = [
+  "В стороне от автобуса остался оторванный ремешок от рации. На внутренней стороне подписано: «Анна».",
+  "У мастерской на старом ящике табличка с порядком пуска. Не бросайте генератор сразу под нагрузку.",
+  "На носилках у подъезда листок с переводом пациентов. Теперь его можно сверить с журналом в приёмном покое.",
+  "На кожухе передатчика бирка с рабочим каналом паромщика. Мира оставила копию на станции.",
+  "У берега видны прогнившие секции. Переправа нанесена на схему: сверяйте её на посту.",
+  "Перед воротами лежат список семей и запись о припасах. Сверьте сведения с дежурным на посту.",
+  "На резервном ящике видна предупреждающая надпись: щитовая рассчитана только на одну линию.",
+  "У промёрзшей опоры заметка полевого радиста: для вызова помощи нужен местный канал.",
+  "Из ящика у входа выступает край карточки каталога: опыт с голосом и подавление хранили раздельно.",
+  "На насыпи отмечены закрытые ветки. Сравните метки с картой стрелочного пульта.",
+  "В ящике у КПП осталась крышка с номерами отводов. Они должны совпасть со свежими замерами.",
+  "У двери на упаковке накопителя инструкция Анны по проверке записей и их сохранению.",
+  "На машине конвоя бирка со ссылкой на рабочий канал. Старый общий канал утром отключили.",
+];
+const traceDescription = (index: number) =>
+  traceNotes[index] ??
+  "На месте есть записка дежурного с указаниями по проверке.";
+function legacyOptions(n: number) {
+  const g = route[n];
   world.state = "reading";
   sound(540, 0.13);
-  const n = world.choices.length;
   const [speaker, line] = voices[n];
   const actor = world.people.find((p) => p.id === n);
   const recording =
@@ -139,14 +206,12 @@ export function contact() {
       world.player.hp = Math.min(100, world.player.hp + 20);
       if (n === 1)
         world.cars.forEach((c) => {
-          if (c.hp > 0) repairCar(c,c.maxHp,1);
+          if (c.hp > 0) repairCar(c, c.maxHp, 1);
         });
     } else {
       world.player.meds++;
       weapons[1].reserve += 30;
     }
-    if (yes && actor && !recording && [2, 5, 7, 12].includes(n))
-      actor.follow = true;
     if (n === 4 && yes) world.supplies.fuel += 2;
     if (n === 6 && yes) world.vitals.temp = 37;
     if (n === 9 && yes) world.supplies.food += 3;

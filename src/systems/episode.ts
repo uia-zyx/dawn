@@ -1,3 +1,8 @@
+import { createElement } from "react";
+import { officeStops } from "../config/office";
+import { officeArrow } from "../engine/officeLayout";
+import { OfficeTerminal } from "../ui/OfficeTerminal";
+import { openFieldRadio } from "./fieldTasks";
 import {
   episodeActive,
   episodeComplete,
@@ -29,8 +34,30 @@ import type { Point, Survivor } from "../engine/types";
 export const introControlled = () => episodeActive(w.episode);
 export const disarmed = () =>
   episodeActive(w.episode) && (w.episode?.step ?? 6) < 5;
-export const introGoal = () =>
-  introControlled() ? episodeMap?.goals[w.episode!.step] : undefined;
+export const officeIndex = () =>
+  Math.min(w.episode?.office ?? 0, officeStops.length - 1);
+export const activeOfficePoint = () =>
+  w.episode?.step === 0 ? episodeMap?.office.stops[officeIndex()] : undefined;
+export const introGoal = () => {
+  if (!introControlled() || !episodeMap) return;
+  return activeOfficePoint() ?? episodeMap.goals[w.episode!.step];
+};
+export function openingRoadPath() {
+  const e = w.episode;
+  return e?.step === 0
+    ? activeOfficePoint()?.path
+    : e?.step === 1
+      ? episodeMap?.office.returnPath
+      : undefined;
+}
+export function openingRoadArrow() {
+  const target = introGoal(),
+    path = openingRoadPath();
+  return target && path?.length
+    ? officeArrow(path, w.player, target)
+    : undefined;
+}
+
 export const insideCamp = (p: Point) =>
   !!episodeMap &&
   Math.abs(p.x - episodeMap.center.x) < 26.9 &&
@@ -156,10 +183,62 @@ export function enterEpisodeJournal() {
   const g = introGoal();
   if (!g) return false;
   w.state = "reading";
-  show(episodeTitle, g.title + "\n\n" + g.hint + "\n\nЦель: " + g.place, [
-    ["Вернуться", resumeGame],
-  ]);
+  const office = w.episode?.step === 0;
+  const progress = office
+    ? "Смена: поручение " +
+      (officeIndex() + 1) +
+      " из " +
+      officeStops.length +
+      "\nНа мини-карте голубая метка ведёт по дороге, жёлтая показывает место задачи.\n\n"
+    : "";
+  show(
+    episodeTitle,
+    progress + g.title + "\n\n" + g.hint + "\n\nЦель: " + g.place,
+    [["Вернуться", resumeGame]],
+  );
   return true;
+}
+function openOfficeDesk() {
+  const e = w.episode;
+  if (!e || e.step !== 0) return;
+  const index = officeIndex(),
+    station = officeStops[index];
+  const round = Math.min(e.sheet ?? 0, station.actions.length - 1);
+  w.state = "reading";
+  show(
+    station.name,
+    station.hint,
+    [["Выйти из терминала", resumeGame]],
+    false,
+    createElement(OfficeTerminal, {
+      stop: index,
+      round,
+      advance: () => {
+        if (round + 1 < station.actions.length) {
+          e.sheet = round + 1;
+          save();
+          openOfficeDesk();
+          return;
+        }
+        e.sheet = 0;
+        e.office = index + 1;
+        if (e.office === officeStops.length) {
+          e.step = 1;
+          w.dayTime = Math.max(17.53, w.dayTime);
+        }
+        save();
+        show(station.name, station.debrief, [["Продолжить", resumeGame]]);
+      },
+    }),
+  );
+}
+function finishOpening() {
+  if (!w.episode) return;
+  w.episode.step = episodeComplete;
+  meet();
+  resumeGame();
+  save();
+  notify("ЭПИЗОД 1 ЗАВЕРШЁН · ДОРОГА К АВТОБУСУ");
 }
 export function episodeContact() {
   const g = introGoal(),
@@ -171,12 +250,75 @@ export function episodeContact() {
     w.lift ||
     w.player.car ||
     dist(w.player, g) > 2.8 ||
-    (stage === 0 && atBuilding(w.player) !== atBuilding(g))
+    (stage === 0 &&
+      activeOfficePoint()?.interior &&
+      atBuilding(w.player) !== atBuilding(g))
   ) {
     notify("Подойдите пешком к цели · " + Math.ceil(dist(w.player, g)) + " м");
     return true;
   }
+  if (stage === 0) {
+    openOfficeDesk();
+    return true;
+  }
+  if (stage === 5) {
+    w.state = "reading";
+    show(g.title, g.line, [
+      [
+        "Настроить приёмник",
+        () =>
+          openFieldRadio(
+            {
+              title: "Аварийная рация",
+              frequency: 876,
+              clue: "На карточке Анны: «Автобус. 87,6 МГц. Опознавательный знак: два коротких сигнала». Настройте канал вручную.",
+              reply: {
+                prompt: "Какой знак указала Анна?",
+                options: ["Один длинный", "Два коротких", "Три длинных"],
+                answer: 1,
+              },
+            },
+            finishOpening,
+            resumeGame,
+          ),
+      ],
+      ["Осмотреться", resumeGame],
+    ]);
+    return true;
+  }
   w.state = "reading";
+  if (stage === 3 && !e.campCheck) {
+    show(
+      "Книга выхода",
+      g.line +
+        "\n\nУ дежурного три бирки. Главный выезд опечатан, карантинная дверь заперта изнутри. Какой ключ нужен для тропы за южным забором?",
+      [
+        [
+          "Ключ А · главный выезд",
+          () => {
+            notify("Выезд опечатан");
+            episodeContact();
+          },
+        ],
+        [
+          "Ключ Б · южная калитка",
+          () => {
+            e.campCheck = true;
+            save();
+            episodeContact();
+          },
+        ],
+        [
+          "Ключ В · карантинный блок",
+          () => {
+            notify("Этот ключ не от ограды");
+            episodeContact();
+          },
+        ],
+      ],
+    );
+    return true;
+  }
   show(g.title, g.line, [
     [
       g.action,
@@ -186,9 +328,7 @@ export function episodeContact() {
           return;
         }
         e.step = Math.min(episodeComplete, stage + 1);
-        if (stage === 0) {
-          w.dayTime = 17.53;
-        } else if (stage === 3) {
+        if (stage === 3) {
           for (const chunk of chunks.values()) {
             const gate = chunk.objects.find((p) => p.type === "storyHatch");
             if (gate) {
@@ -198,9 +338,6 @@ export function episodeContact() {
           }
         } else if (stage === 4) {
           w.player.invincible = Math.max(w.player.invincible, 3);
-        } else if (stage === 5) {
-          meet();
-          notify("ЭПИЗОД 1 ЗАВЕРШЁН · ДОРОГА К АВТОБУСУ");
         }
         resumeGame();
         save();

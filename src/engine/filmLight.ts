@@ -56,6 +56,18 @@ const interiors: Record<"ward" | "lab" | "receiver", Lighting> = {
     exposure: 1.21,
   },
 };
+const cityEvening: Lighting = {
+  fog: [0.27, 0.32, 0.4],
+  density: 0.017,
+  key: [1, 0.85, 0.66],
+  source: [1.1, 5.7, 3.2],
+  target: [0, 0.5, 1.4],
+  bounce: [0.49, 0.74, 0.91],
+  bounceAt: [-5, 3.4, 2],
+  fill: 0.79,
+  sun: 0.69,
+  exposure: 1.19,
+};
 const twilight: Lighting = {
   fog: [0.17, 0.23, 0.37],
   density: 0.03,
@@ -156,11 +168,13 @@ export function enterFilmLight(useShadows: boolean) {
 
 export function filmLight(set: Shot[0], t: number, reduced: boolean) {
   const p =
-    set === "ward" || set === "lab" || set === "receiver"
-      ? interiors[set]
-      : set === "dawn" || set === "bus"
-        ? sunrise
-        : twilight;
+    set === "crash"
+      ? cityEvening
+      : set === "ward" || set === "lab" || set === "receiver"
+        ? interiors[set]
+        : set === "dawn" || set === "bus"
+          ? sunrise
+          : twilight;
   const [key, fill] = stageLights();
   const [sx, sy, sz] = p.source;
   key.position.set(sx, filmAltitude + sy, sz);
@@ -168,10 +182,10 @@ export function filmLight(set: Shot[0], t: number, reduced: boolean) {
     .set(p.target[0] - sx, p.target[1] - sy, p.target[2] - sz)
     .normalize();
   key.diffuse.set(...p.key);
-  key.range = p === sunrise || p === twilight ? 22 : 13;
+  key.range = p === sunrise || p === twilight || p === cityEvening ? 22 : 13;
   key.intensity = p === twilight ? 9 : 12;
   if (set === "ward" && !reduced)
-    key.intensity *= 1 - 0.24 * Math.max(0, Math.sin(t * 7)) ** 14;
+    key.intensity *= 1 - 0.05 * Math.max(0, Math.sin(t * 4)) ** 6;
   fill.position.set(p.bounceAt[0], filmAltitude + p.bounceAt[1], p.bounceAt[2]);
   fill.diffuse.set(...p.bounce);
   fill.range = p === twilight || p === sunrise ? 11 : 5;

@@ -1,3 +1,5 @@
+import { remoteChallenge } from "../config/fieldChallenges";
+import { lockField, solvedKey } from "./fieldProgress";
 import { expedition } from "../engine/region";
 import {
   formatDistance,
@@ -9,7 +11,7 @@ import { chapters } from "../config/expeditionStory";
 import { world as w } from "../engine/state";
 import { route } from "../config/route";
 import { dist } from "../engine/math";
-import { createCar,repairCar } from "./vehicles";
+import { createCar, repairCar } from "./vehicles";
 import { resumeGame } from "./session";
 import { save } from "./save";
 import { show } from "../ui/store";
@@ -22,19 +24,25 @@ export function mission(): Mission | undefined {
     ? expedition[Math.min(w.journey.choices.length, expedition.length - 1)]
     : undefined;
 }
+export function fieldStops(m: Mission) {
+  if (m.task !== "signal" || m.trail.length < 2) return m.stops;
+  // A separate stop on approach to the relay, on the mapped road itself.
+  return [m.trail[Math.max(0, m.trail.length - 3)], m.stops[0]];
+}
 export function localGoal(m: Mission) {
   const resolved = w.journey.choices.length === expedition.length;
-  const index = Math.min(w.journey.stage, m.stops.length - 1);
-  const local = m.stops[index];
+  const stops = fieldStops(m);
+  const index = Math.min(w.journey.stage, stops.length - 1);
+  const local = stops[index];
   return {
     ...m,
     ...(resolved ? m : local),
     place:
-      resolved || index === m.stops.length - 1
+      resolved || index === stops.length - 1
         ? m.place
         : m.task === "cross"
           ? (index ? "Дальний знак" : "Вход на переход") + " · " + m.place
-          : "Следы · " + m.place,
+          : (m.task === "signal" ? "Табличка связи · " : "Следы · ") + m.place,
   };
 }
 export function routeArrow() {
@@ -69,7 +77,7 @@ export function provision(m?: Mission, shared = true) {
   const near = [p.car, ...w.cars].find((c) => c && c.hp > 0 && dist(c, p) < 23);
   if (near) {
     near.fuel = Math.max(near.fuel, 94);
-    repairCar(near,22,.22);
+    repairCar(near, 22, 0.22);
     near.bog = undefined;
   } else if (m) {
     // At a road junction always leave a working ride if the survivor walked
@@ -117,21 +125,26 @@ export function visit(
   w.state = "reading";
   const n = w.journey.choices.length;
   if (n === expedition.length) return onFinal();
-  const i = w.journey.stage;
-  if (i < m.stops.length - 1) {
+  const i = w.journey.stage,
+    stops = fieldStops(m);
+  if (i < stops.length - 1) {
     const text =
-      m.task === "search"
-        ? "На месте осталась улика. Сначала осмотри её, потом сверишь её с тем, что ждёт у поста."
-        : i === 0
-          ? "Начало перехода отмечено. Пройди по дорожному полотну до дальнего знака."
-          : "Дальний знак найден. На посту можно открыть проход или пустить людей в обход.";
+      m.task === "signal"
+        ? "На дорожной табличке указан местный канал. Снимите показания и проверьте его у поста."
+        : m.task === "search"
+          ? "На месте осталась улика. Сначала осмотри её, потом сверишь её с тем, что ждёт у поста."
+          : i === 0
+            ? "Начало перехода отмечено. Пройди по дорожному полотну до дальнего знака."
+            : "Дальний знак найден. На посту можно открыть проход или пустить людей в обход.";
     return show(m.title, text + "\n\n" + m.scene, [
       [
-        m.task === "search"
-          ? "Взять улику"
-          : i === 0
-            ? "Отметить вход"
-            : "Проверить выход",
+        m.task === "signal"
+          ? "Прочесть табличку"
+          : m.task === "search"
+            ? "Взять улику"
+            : i === 0
+              ? "Отметить вход"
+              : "Проверить выход",
         () => {
           w.journey.stage++;
           save();
@@ -141,6 +154,19 @@ export function visit(
       ["Отойти", resumeGame],
     ]);
   }
+  lockField(
+    solvedKey("remote", n),
+    remoteChallenge(n, m.task, m.title, m.place, m.scene, w.seed),
+    () => resolvePost(m, n, onChapter, onFinal),
+    resumeGame,
+  );
+}
+function resolvePost(
+  m: Mission,
+  n: number,
+  onChapter: (chapter: number) => void,
+  onFinal: () => void,
+) {
   const last = expedition[n - 1];
   const echo = last
     ? "В эфире с прошлого поста: " +

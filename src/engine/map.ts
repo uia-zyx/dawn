@@ -1,3 +1,4 @@
+import { activeOfficePoint, openingRoadArrow } from "../systems/episode";
 import { mission, routeArrow } from "../systems/expedition";
 import { elevation, sites } from "./region";
 import { dynamic } from "../engine/render";
@@ -108,14 +109,23 @@ export function drawMap() {
 export function marker() {
   const g = goal();
   if (!g || world.zone === 1) return;
-  const way=routeArrow();
-  if(way&&dist(way,g)>12){
-    const dx=way.x-world.player.x,dz=way.z-world.player.z;
-    const k=Math.min(2.1,65/Math.max(1,Math.abs(dx),Math.abs(dz)));
-    ctx.strokeStyle="#091d25";ctx.fillStyle="#76dffc";
+  const way = openingRoadArrow() ?? routeArrow();
+  if (way && dist(way, g) > 12) {
+    const dx = way.x - world.player.x,
+      dz = way.z - world.player.z;
+    const k = Math.min(2.1, 65 / Math.max(1, Math.abs(dx), Math.abs(dz)));
+    ctx.strokeStyle = "#091d25";
+    ctx.fillStyle = "#76dffc";
     ctx.beginPath();
-    ctx.arc(80+dx*k*(world.zone===4?-1:1),80+dz*k,5,0,Math.PI*2);
-    ctx.fill();ctx.stroke();
+    ctx.arc(
+      80 + dx * k * (world.zone === 4 ? -1 : 1),
+      80 + dz * k,
+      5,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.stroke();
   }
   const dx = g.x - world.player.x,
     dz = g.z - world.player.z;
@@ -133,27 +143,58 @@ export function beacon() {
   const g = goal();
   if (!g || dist(g, world.player) > 38) return;
   const { x, z } = g;
-  const before=dynamic.offset;
-  dynamic.offset+=Math.max(0,elevation(x,z));
+  const before = dynamic.offset;
+  dynamic.offset += Math.max(0, elevation(x, z));
+  const office = activeOfficePoint();
+  if (office) {
+    const n = 1.09 + 0.13 * Math.sin(world.elapsed * 2.7);
+    for (let i = 0; i < 16; i++) {
+      const angle = (Math.PI * i) / 8;
+      dynamic.box(
+        x + Math.sin(angle) * n,
+        0.055,
+        z + Math.cos(angle) * n,
+        0.32,
+        0.045,
+        0.1,
+        0x84e7be,
+        angle,
+      );
+    }
+    if (office.interior) {
+      dynamic.box(x + 0.96, 0.58, z - 0.61, 0.78, 1.14, 0.86, 0x665643);
+      dynamic.box(x + 0.94, 1.2, z - 0.55, 0.82, 0.13, 0.86, 0x776853);
+      dynamic.box(x + 0.97, 1.58, z - 0.84, 0.66, 0.46, 0.18, 0x313d3b);
+      dynamic.box(x + 0.97, 1.61, z - 0.731, 0.54, 0.32, 0.042, 0x7db995);
+      dynamic.box(x + 0.96, 1.3, z - 0.43, 0.55, 0.055, 0.22, 0xc0ad8e);
+    } else {
+      dynamic.box(x + 0.58, 0.83, z - 0.31, 0.58, 1.61, 0.39, 0x536758);
+      dynamic.box(x + 0.58, 1.42, z - 0.107, 0.41, 0.13, 0.035, 0xd4c08a);
+    }
+    dynamic.offset = before;
+    return;
+  }
+
   const gold = 0xffbc28;
-  const m=mission();
-  if(m){
-    const y=0.1, color=[0x697956,0x617b89,0x987551][m.chapter];
+  const m = mission();
+  if (m) {
+    const y = 0.1,
+      color = [0x697956, 0x617b89, 0x987551][m.chapter];
     // Distinct props identifying an active search, crossing or relay.
-    if(m.task==="search"){
-      for(const side of [-1,1]){
-        dynamic.box(x+side*2.7,y+.29,z,.64,.56,.63,color);
-        dynamic.box(x+side*2.7,y+.59,z,.68,.07,.66,0x423629);
+    if (m.task === "search") {
+      for (const side of [-1, 1]) {
+        dynamic.box(x + side * 2.7, y + 0.29, z, 0.64, 0.56, 0.63, color);
+        dynamic.box(x + side * 2.7, y + 0.59, z, 0.68, 0.07, 0.66, 0x423629);
       }
-    } else if(m.task==="cross"){
-      for(const side of [-1,1]){
-        dynamic.box(x+side*2.6,y+.69,z,.10,1.35,.13,0x494138);
-        dynamic.box(x+side*2.6,y+1.23,z,.41,.26,.12,color);
+    } else if (m.task === "cross") {
+      for (const side of [-1, 1]) {
+        dynamic.box(x + side * 2.6, y + 0.69, z, 0.1, 1.35, 0.13, 0x494138);
+        dynamic.box(x + side * 2.6, y + 1.23, z, 0.41, 0.26, 0.12, color);
       }
     } else {
-      dynamic.box(x+2.7,y+.67,z-.75,.57,1.32,.42,color);
-      dynamic.box(x+2.7,y+1.67,z-.75,.049,.76,.049,0x888173);
-      dynamic.box(x+2.7,y+1.84,z-.75,.67,.06,.058,0x888173);
+      dynamic.box(x + 2.7, y + 0.67, z - 0.75, 0.57, 1.32, 0.42, color);
+      dynamic.box(x + 2.7, y + 1.67, z - 0.75, 0.049, 0.76, 0.049, 0x888173);
+      dynamic.box(x + 2.7, y + 1.84, z - 0.75, 0.67, 0.06, 0.058, 0x888173);
     }
   }
   for (let i = 0; i < 16; i++) {
@@ -169,9 +210,29 @@ export function beacon() {
       a,
     );
   }
-  dynamic.box(x, 0.46, z, 1.3, 0.9, 0.7, 0x443f32);
-  dynamic.box(x, 0.73, z + 0.36, 1, 0.2, 0.04, gold);
-  dynamic.box(x - 0.48, 1.52, z, 0.05, 1.3, 0.05, 0x333333);
+  if ("trace" in g && g.trace) {
+    // Separate evidence stash: clothing, paper tag and dust on a low crate.
+    dynamic.box(x, 0.12, z, 1.56, 0.1, 0.95, 0x554435, 0.15);
+    dynamic.box(x - 0.28, 0.34, z + 0.09, 0.89, 0.34, 0.57, 0x745a42, 0.15);
+    dynamic.box(x - 0.28, 0.52, z + 0.09, 0.92, 0.07, 0.63, 0x9b8054, 0.15);
+    dynamic.box(x + 0.26, 0.21, z - 0.16, 0.44, 0.17, 0.57, 0x405e4e, -0.35);
+    dynamic.box(x - 0.21, 0.568, z + 0.09, 0.36, 0.025, 0.46, 0xd7d1a2, 0.15);
+    for (let i = 0; i < 3; i++)
+      dynamic.box(
+        x - 0.21,
+        0.589,
+        z + i * 0.06,
+        0.23,
+        0.012,
+        0.02,
+        0x6a6048,
+        0.15,
+      );
+  } else {
+    dynamic.box(x, 0.46, z, 1.3, 0.9, 0.7, 0x443f32);
+    dynamic.box(x, 0.73, z + 0.36, 1, 0.2, 0.04, gold);
+    dynamic.box(x - 0.48, 1.52, z, 0.05, 1.3, 0.05, 0x333333);
+  }
   const y = 2.7 + 0.17 * Math.sin(world.elapsed * 3);
   for (let i = -3; i <= 3; i++)
     dynamic.box(
@@ -184,5 +245,5 @@ export function beacon() {
       gold,
       world.elapsed,
     );
-  dynamic.offset=before;
+  dynamic.offset = before;
 }

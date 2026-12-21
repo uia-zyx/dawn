@@ -38,6 +38,7 @@ with sync_playwright() as api:
     fixture["player"].update(x=site["x"]-2.8,z=site["z"]+4.4)
     villager=fixture["people"][0]
     villager.update(x=site["x"]-2.8,z=site["z"]+5.25,floor=1,follow=True,hostile=False)
+    villager["escort"]={"anchor":{"x":villager["x"],"z":villager["z"]},"until":fixture["elapsed"]+120}
     load(fixture)
     page.wait_for_function("/ЛЕСТНИЦА|Гриша/.test(document.querySelector('#tip').innerText)")
     page.keyboard.down("w")

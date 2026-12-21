@@ -1,4 +1,4 @@
-import { wound } from "./survivors";
+import { survivorFloor, wound } from "./survivors";
 import { discoverZone } from "./pressureZones";
 import { dist } from "../engine/math";
 import { streamHorde } from "./persistence";
@@ -100,15 +100,14 @@ export function updateZombies(dt: number) {
       }
       continue;
     }
-    if (world.floor > 1) continue;
-
     z.attack -= dt;
     z.flash -= dt;
     const human = world.people
-      .filter((p) => p.hp > 0 && dist(p, z) < 9 && clearLine(p, z, 0.31))
+      .filter((p) => p.hp > 0 && !p.stair && survivorFloor(p)===1 && dist(p,z)<9 && clearLine(p,z,.31,1))
       .sort((a, b) => dist(a, z) - dist(b, z))[0];
-    const victim =
-      human && dist(human, z) < dist(world.player, z) ? human : world.player;
+    const available=world.floor===1&&!world.lift;
+    const victim=human&&(!available||dist(human,z)<dist(world.player,z))?human:available?world.player:undefined;
+    if(!victim)continue;
     const target = victim === world.player ? pursue(z, dt, night) : victim;
     if (!target) continue;
     let dx = target.x - z.x;
@@ -147,7 +146,7 @@ export function updateZombies(dt: number) {
 
     if (
       dist(victim, z) > (victim === world.player ? attackRange : 1) ||
-      !clearLine(z, victim)
+      !clearLine(z, victim,.06,1)
     ) {
       let speed = z.speed * (night ? 1.16 : 1);
 
@@ -156,6 +155,7 @@ export function updateZombies(dt: number) {
         (mx * speed + z.kx) * dt,
         (mz * speed + z.kz) * dt,
         z.radius,
+        1,
       );
 
       if (wall && z.attack <= 0) {

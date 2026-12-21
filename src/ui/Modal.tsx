@@ -23,7 +23,7 @@ export function Modal() {
             e.stopPropagation();
             close();
           }}
-          className="dialog"
+          className={modal.desktop?"dialog office-dialog":"dialog"}
           id="modal"
           onPointerDownOutside={(e) => e.preventDefault()}
         >
@@ -75,6 +75,7 @@ export function Modal() {
               </div>
             )
           )}
+          {modal.desktop}
           <div id="actions">
             {modal.buttons.map(([label, action]) => (
               <button

@@ -80,8 +80,8 @@ export function inventory() {
   if (refuelTarget()) list.push(["Заправить машину",()=>{refuel();inventory();}]);
   if (car) {
     option(
-      "Починить кузов · 1 деталь",
-      car.hp < car.maxHp && s.parts > 0,
+      car.wheelsLost?"Починить кузов и колесо · 1 деталь":"Починить кузов · 1 деталь",
+      (car.hp < car.maxHp || !!car.wheelsLost) && s.parts > 0 && !(car.fire && car.fire>0),
       () => {
         s.parts--;
         repairCar(car,60,.53);

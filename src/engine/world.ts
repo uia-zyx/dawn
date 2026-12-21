@@ -1,6 +1,6 @@
 import { episodeMap, introCampGround } from "./episodeLayout";
 import { peaceful } from "../config/episode";
-import { atBuilding, villageAround } from "./region";
+import { atBuilding, townDistrictAt, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
@@ -118,7 +118,7 @@ export function createChunk(cx: number, cz: number) {
       );
       const runway = nearby.some(
         (p) =>
-          p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 24,
+          p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 35 && t.edge > 0.6,
       );
       const pad =
         plot &&
@@ -154,11 +154,19 @@ export function createChunk(cx: number, cz: number) {
       heights.set(k, h);
       const base = river && !road ? -0.65 : h;
       const tint = Math.floor(random() * 10) * 0x010101;
+      const street = t.surface==="asphalt"||t.surface==="crossing";
+      const sidewalk=t.surface==="sidewalk"||t.surface==="parkPath";
+      const urbanYard=!!plot?.urban&&t.edge>=0&&!street;
       const color = camp>.75&&!road&&!river ? 0x72654d : river
         ? road
           ? 0x906744
           : 0x295469
-        : pad
+        : runway ? 0x42464d
+          : street ? 0x3e4449
+          : sidewalk ? (t.surface==="parkPath"?0x9f957f:0x858986)
+          : t.surface==="park" ? 0x58683f
+          : urbanYard ? 0x99978c
+          : pad
           ? 0x986c45
           : road || runway
             ? 0x46464a
@@ -216,6 +224,14 @@ export function createChunk(cx: number, cz: number) {
         }
         continue;
       }
+      if (sidewalk) {
+        const joint=(Math.floor(x)%3===0&&Math.floor(z)%2===0);
+        if(t.surface==="sidewalk"&&t.road<4.2)
+          ground(x,h+.048,z,.79,.092,.79,0x737a77);
+        else if(joint)
+          ground(x,h+.007,z,.92,.015,.055,0x74746b);
+        continue;
+      }
       if (road || runway) {
         if (
           (runway &&
@@ -229,7 +245,7 @@ export function createChunk(cx: number, cz: number) {
           ground(x, h + 0.016, z, 0.37, 0.025, 0.12, 0x303039);
         continue;
       }
-      if (camp>.48 || plot || Math.hypot(x - 4, z - 4) < 8) continue;
+      if (camp>.48 || plot || t.surface==="park" || Math.hypot(x - 4, z - 4) < 8) continue;
       const field = arable(t) && containsField(chunkField,x,z);
       if (field) continue;
       if (t.edge < 2 || t.wet) {
@@ -264,6 +280,43 @@ export function createChunk(cx: number, cz: number) {
           );
       }
     }
+  const district = townDistrictAt(x0+16,z0+16);
+  if(district) {
+    for(const park of district.parks) {
+      if(Math.abs(x0+16-park.x)>35||Math.abs(z0+16-park.z)>35)continue;
+      for(const side of [-1,1]){
+        for(const row of [-1,1]){
+          add("bench",park.x+side*3.1,park.z+row*6,1.52,.62,60,0x745a42,.58);
+          add("parkLamp",park.x+side*2.7,park.z+row*10.4,.15,.15,90,0x46484a,3.8);
+          add("tree",park.x+side*8.6,park.z+row*7.9,.75,.75,85,0xb85d24,4.7);
+          add("tree",park.x+side*12.7,park.z+row*12.9,.7,.7,85,0xb85d24,4.1);
+          add("urbanPlanter",park.x+side*5.2,park.z+row*12,2.2,1.3,70,0x858072,.6);
+        }
+      }
+      add("streetSign",park.x+2.6,park.z+park.radius-2,.35,.3,80,0x59644b,2.0);
+    }
+    // One post per real intersection. Position it on the sidewalk, not in
+    // either carriageway or pedestrian path.
+    const corners=new Set<string>();
+    for(const street of district.streets)for(const p of [street.a,street.b]){
+      const into = (p===street.a ? street.b : street.a);
+      const eastward = p.z===into.z;
+      const travel = eastward ? Math.sign(into.x-p.x) : Math.sign(into.z-p.z);
+      for(let i=-3;i<=3;i++){
+        const wx=p.x+(eastward?5.25*travel:i*.81),
+          wz=p.z+(eastward?i*.81:5.25*travel);
+        if(Math.floor(wx/32)===cx&&Math.floor(wz/32)===cz&&shore(wx,wz)>.8)
+          ground(wx,.019,wz,eastward?1.56:.38,.025,eastward?.38:1.56,0xc8c8bc);
+      }
+      const x=p.x+5.25,z=p.z+5.25,k=cell(p.x,p.z);
+      if(corners.has(k)||Math.floor(x/32)!==cx||Math.floor(z/32)!==cz)continue;
+      corners.add(k);
+      if(shore(x,z)<1.9||atBuilding({x,z},.9))continue;
+      add("parkLamp",x,z,.17,.17,100,0x494d4d,4.4);
+      if((street.main||sample(sceneSeed,x,z,6741)<.38))
+        add("trafficLight",x-1.42,z+1,.18,.18,105,0x4a4b43,3.5);
+    }
+  }
   function machine(kind: Equipment, x:number, z:number, color:number) {
     if(peaceful(world.episode)&&!["tractor","combine"].includes(kind))return;
     if(world.episode&&world.episode.step>=2&&introCampGround(x,z)>.2)return;
@@ -314,6 +367,24 @@ export function createChunk(cx: number, cz: number) {
     if ([4, 8, 11, 12].includes(kind)) {
       const col=[0x704739,0x69716c,0x635454][Math.floor(sample(sceneSeed,x,z,72)*3)];
       machine("wreck",x+r+4,z-r*.45,col);
+    }
+    if (site.landmark==="office") {
+      add("streetSign",x-r*.61,z+r+.86,.31,.25,85,0x537485,1.95);
+      add("urbanPlanter",x+r*.62,z+r+1.15,1.95,1.12,95,0x828580,.57);
+      add("officeDesk",x-2.65,z+r-2.8,1.72,.92,95,0x8c8273,1.45);
+    }
+    if (site.landmark==="base") {
+      for(const side of [-1,1]){
+        add("streetSign",x+side*(r-1.6),z+r+1.9,.33,.32,95,0x706949,2.4);
+        const shedX=x+side*(r+4.4),shedZ=z-r*.33;
+        if(shore(shedX,shedZ)>2.6&&terrain(shedX,shedZ).road>4.5)
+          add("baseShed",shedX,shedZ,3.7,5.25,220,0x666a55,2.58);
+      }
+    }
+    if (site.landmark==="airfield") {
+      for(const side of [-1,1]) for(const o of [-31,-22,-12,12,22,31])
+        if(shore(x+14+side*4.2,z+o)>1.1)
+          add("runwayLamp",x+14+side*4.2,z+o,.18,.18,45,0x9dbcd0,.56);
     }
     if ([3,9].includes(kind)) {
       machine("military-truck",x+r+5,z+2,0x666a47);
@@ -438,7 +509,7 @@ export function createChunk(cx: number, cz: number) {
         });
       if (
         !generatedCars.has(id) &&
-        kind % 3 === 1 &&
+        (kind % 3 === 1 || !!site.urban && sample(sceneSeed,x,z,6734)>.81) &&
         shore(x + 4, z + r + 3) > 0
       ) {
         createCar(
@@ -703,6 +774,42 @@ export function rebuildChunk(chunk: Chunk) {
       )
         batch.box(x, 1.12, z, 1, 0.06, 1, 0x35281d);
       else batch.box(x, 1.12, z, 0.2, 0.08, d, 0xc38d58);
+    } else if(o.type==="officeDesk"){
+      batch.box(x,.83,z,w,.16,d,0x95816b);
+      for(const side of [-1,1])batch.box(x+side*.66,.45,z,.17,.77,d*.82,0x716c62);
+      batch.box(x-.28,.98,z-.16,.57,.17,.32,0xc0b89f);
+      batch.box(x-.28,1.22,z-.19,.52,.36,.33,0xb0a993);
+      batch.box(x-.28,1.23,z-.015,.42,.27,.055,0x42625d);
+      batch.box(x+.32,.94,z+.25,.38,.07,.17,0xc0b69d);
+      batch.box(x+.64,.925,z+.18,.20,.045,.30,0xdbd1b3);
+    } else if(o.type==="parkLamp"){
+      batch.box(x,.18,z,.39,.33,.39,0x686b67);
+      batch.box(x,height*.49,z,.13,height,.13,color);
+      batch.box(x+.26,height-.08,z,.64,.105,.115,color);
+      batch.box(x+.62,height-.12,z,.37,.11,.21,0xd5c8a4);
+    } else if(o.type==="trafficLight"){
+      batch.box(x,.19,z,.36,.35,.36,0x636662);
+      batch.box(x,height*.5,z,.12,height,.13,color);
+      batch.box(x,height-.28,z,.31,.72,.24,0x393e3d);
+      batch.box(x,height-.07,z+.13,.13,.14,.035,0x8c4336);
+      batch.box(x,height-.29,z+.13,.13,.14,.035,0x8c7240);
+      batch.box(x,height-.50,z+.13,.14,.13,.036,0x72a676);
+    } else if(o.type==="streetSign"){
+      batch.box(x,height*.50,z,.11,height,.10,0x666967);
+      batch.box(x,height-.2,z,1.27,.39,.12,color);
+      for(const a of [-.36,0,.33])batch.box(x+a,height-.22,z+.075,.21,.045,.02,0xcfd7cf);
+    } else if(o.type==="urbanPlanter"){
+      batch.box(x,.32,z,w,.59,d,color);
+      batch.box(x,.63,z,w+.14,.12,d+.12,0x9b997f);
+      batch.box(x,.72,z,w*.82,.23,d*.79,0x52654a);
+    } else if(o.type==="runwayLamp"){
+      batch.box(x,height*.50,z,.11,height,.11,0x575955);
+      batch.box(x,height-.05,z,.26,.16,.29,color);
+    } else if(o.type==="baseShed"){
+      batch.box(x,height*.49,z,w,height,d,color);
+      batch.box(x,height-.11,z,w+.16,.24,d+.24,0x595c5c);
+      batch.box(x,height*.48,z+d*.52,w-.56,height*.78,.15,0x585d59);
+      for(let j=1;j<5;j++)batch.box(x,height*j*.158,z+d*.55,w-.47,.054,.03,0x7d7e6f);
     } else if(o.type.startsWith("story")) {
       if(world.openDoors.has(o.id))continue;
       if(["storyFence","storyQuarantine","storyHatch","storyMainGate"].includes(o.type)){

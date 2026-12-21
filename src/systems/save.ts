@@ -60,6 +60,8 @@ export function save() {
       cars: world.cars,
       choices: world.choices,
       episode: world.episode,
+      officeMeters: world.episode && episodeMap?.office.meters,
+      officeWaypoints: world.episode && episodeMap?.office.stops.map(({x,z})=>({x,z})),
       episodeWaypoints: world.episode && episodeMap?.goals.map(({x,z})=>({x,z})),
       journey: world.journey,
       ending: world.ending,

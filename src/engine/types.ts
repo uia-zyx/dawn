@@ -22,6 +22,10 @@ export interface Car extends Point {
   panels?: import("../config/vehiclePhysics").Panels;
   waterlog?: number;
   heightOffset?: number;
+  wheelsLost?: number;
+  looseWheels?: import("../config/vehiclePhysics").LooseWheel[];
+  fire?: number;
+  wreckKind?: "burned" | "flooded" | "crushed";
   flooded?: boolean;
 }
 export interface Person extends Point {
@@ -41,6 +45,8 @@ export interface Survivor extends Person {
   stair?: { lower:number; direction:number; progress:number };
   hostile: boolean;
   follow: boolean;
+  station?: Point & { floor?: number };
+  escort?: import("../config/residents").Escort;
   cooldown: number;
   nextPath?: number;
   path?: number[][];

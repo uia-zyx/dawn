@@ -1,3 +1,4 @@
+import { officeStops } from "./office";
 import { episodeComplete } from "./episode";
 import { z } from "zod";
 import { initialSupplies, initialVitals } from "./balance";
@@ -25,6 +26,13 @@ const vehicle = point.extend({
   exploded: flag.optional(),
   fuel: num.min(0).max(100).default(100),
   style: z.enum(["sedan","pickup","van"]).optional(),
+  wheelsLost: z.int().min(0).max(15).optional(),
+  looseWheels: z.array(point.extend({
+    height:num, vx:num, vz:num, vy:num, angle:num, spin:num,
+    life:num.min(0).max(8), slot:z.int().min(0).max(3),
+  })).max(4).optional(),
+  fire: num.min(0).max(32).optional(),
+  wreckKind: z.enum(["burned","flooded","crushed"]).optional(),
   waterlog: num.min(0).max(1).optional(),
   panels: z.object({front:num.min(0).max(1),rear:num.min(0).max(1),left:num.min(0).max(1),right:num.min(0).max(1)}).optional(),
   bog: z.object({sink:num.min(0).max(1),last:num.min(-1).max(1),release:num.min(0).max(1.25)}).optional(),
@@ -85,7 +93,7 @@ export const schema = z.object({
     walked: num.nonnegative().max(1e9),
     driven: num.nonnegative().max(1e9),
   }).default(initialJourney),
-  episode:z.object({step:z.int().min(0).max(episodeComplete)}).nullable().default(null),
+  episode:z.object({step:z.int().min(0).max(episodeComplete),office:z.int().min(0).max(officeStops.length).optional(),sheet:z.int().min(0).max(12).optional(),campCheck:flag.optional()}).nullable().default(null),
   ending: z.string(),
   weapons: z.array(z.tuple([num, num.nullable()])).length(weapons.length),
   currentWeapon: z
@@ -119,6 +127,8 @@ export const schema = z.object({
           progress:num.min(0).max(1)}).optional(),
         hostile: flag,
         follow: flag,
+        station: point.extend({floor:z.int().min(1).max(9).optional()}).optional(),
+        escort: z.object({anchor:point,until:num.nonnegative()}).optional(),
         cooldown: num,
       }),
     )

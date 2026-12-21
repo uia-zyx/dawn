@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { create } from "zustand";
 import { world } from "../engine/state";
 import { keys } from "../systems/input";
@@ -7,6 +8,7 @@ interface Modal {
   body: string;
   buttons: Action[];
   form?: boolean | "keys";
+  desktop?:ReactNode;
 }
 interface UI {
   film?: { heading: string; subtitle: string; index: number; total: number; paused: boolean };
@@ -29,8 +31,9 @@ export function show(
   body: string,
   buttons: Action[],
   form: boolean | "keys" = false,
+  desktop?:ReactNode,
 ) {
   world.mouseDown = false;
   for (const k in keys) keys[k] = false;
-  useUI.setState({ modal: { title, body, buttons, form } });
+  useUI.setState({ modal: { title, body, buttons, form, desktop } });
 }

@@ -1,3 +1,4 @@
+from field_fixture import solve_final, solve_post
 from episode_fixture import start_at_bus
 """Offline production: save migration, checkpoint sequence, map and distant finale."""
 from copy import deepcopy
@@ -55,6 +56,7 @@ with sync_playwright() as api:
     position(first,way[0][-1])
     load(first)
     key("q")
+    solve_post(page)
     page.get_by_role("button",name="Снять копию знаков",exact=True).click()
     page.get_by_text("Копия даёт Мире материал для сверки с записью.",exact=False).wait_for()
     select()
@@ -76,9 +78,11 @@ with sync_playwright() as api:
     for index,name in [(23,"БЕЛАЯ ЛИНИЯ"),(47,"ПРАВО НА ГОЛОС")]:
         s=deepcopy(first)
         s["journey"]["choices"]=[True]*index
+        s["journey"]["stage"]=2
         position(s,way[index][-1])
         load(s)
         key("q")
+        solve_post(page)
         select()
         page.get_by_role("button",name="Дальше по маршруту",exact=True).click()
         page.get_by_role("heading",name=name,exact=False).wait_for()
@@ -88,12 +92,15 @@ with sync_playwright() as api:
     print("PASS chapter transitions and distance counter")
     s=deepcopy(first)
     s["journey"]["choices"]=[True]*71
+    s["journey"]["stage"]=2
     s["collected"]+=["tape:1:0","tape:2:0","tape:3:0"]
     position(s,way[-1][-1])
     load(s)
     page.wait_for_function("x=>document.querySelector('#worldInfo').textContent.includes('X '+x)", arg=math.floor(way[-1][-1]["x"]))
     key("q")
+    solve_post(page)
     page.get_by_role("button",name="Открыть каналы финала").click()
+    solve_final(page)
     for name in ["Тишина","Бумажные звёзды","Новый рассвет","Последний поезд"]:
         page.get_by_role("button",name=name,exact=True).wait_for()
     page.get_by_role("button",name="Новый рассвет",exact=True).click()
