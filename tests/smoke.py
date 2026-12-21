@@ -235,7 +235,7 @@ with sync_playwright() as api:
     load(fixture)
     page.get_by_text("Вы погибли",exact=True).wait_for()
     select()
-    page.wait_for_function("document.querySelector('#wave').innerText.includes('Городская мастерская')")
+    page.wait_for_function("document.querySelector('#wave')?.innerText.includes('Городская мастерская')")
     reset=read()
     assert reset["seed"]==original and reset["choices"]==[] and reset["player"]["hp"]==100
     assert reset["episode"]["step"]==0 and not reset["zombies"]

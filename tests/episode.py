@@ -52,7 +52,7 @@ with sync_playwright() as api:
     page.keyboard.up("s")
     key("e")
     page.keyboard.down("s")
-    page.wait_for_function("z=>Number(document.querySelector('#worldInfo')?.innerText.match(/Z (-?\d+)/)?.[1])>=z",
+    page.wait_for_function(r"z=>Number(document.querySelector('#worldInfo')?.innerText.match(/Z (-?\d+)/)?.[1])>=z",
        arg=math.ceil(start["player"]["z"]+3.1))
     page.keyboard.up("s")
     key("Escape")
@@ -103,7 +103,7 @@ with sync_playwright() as api:
     assert unlocked["episode"]["step"]==4
     load(unlocked,inside)
     page.keyboard.down("s")
-    page.wait_for_function("z=>Number(document.querySelector('#worldInfo')?.innerText.match(/Z (-?\d+)/)?.[1])>=z",
+    page.wait_for_function(r"z=>Number(document.querySelector('#worldInfo')?.innerText.match(/Z (-?\d+)/)?.[1])>=z",
        arg=math.ceil(outside["z"]-2.3))
     page.keyboard.up("s")
     key("Escape")
