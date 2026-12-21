@@ -1,3 +1,4 @@
+import { mission, routeArrow } from "../systems/expedition";
 import { sites } from "./region";
 import { dynamic } from "../engine/render";
 import { dist } from "../engine/math";
@@ -107,6 +108,15 @@ export function drawMap() {
 export function marker() {
   const g = goal();
   if (!g || world.zone === 1) return;
+  const way=routeArrow();
+  if(way&&dist(way,g)>12){
+    const dx=way.x-world.player.x,dz=way.z-world.player.z;
+    const k=Math.min(2.1,65/Math.max(1,Math.abs(dx),Math.abs(dz)));
+    ctx.strokeStyle="#091d25";ctx.fillStyle="#76dffc";
+    ctx.beginPath();
+    ctx.arc(80+dx*k*(world.zone===4?-1:1),80+dz*k,5,0,Math.PI*2);
+    ctx.fill();ctx.stroke();
+  }
   const dx = g.x - world.player.x,
     dz = g.z - world.player.z;
   const k = Math.min(2.1, 70 / Math.max(1, Math.abs(dx), Math.abs(dz)));
@@ -124,6 +134,26 @@ export function beacon() {
   if (!g || dist(g, world.player) > 38) return;
   const { x, z } = g;
   const gold = 0xffbc28;
+  const m=mission();
+  if(m){
+    const y=0.1, color=[0x697956,0x617b89,0x987551][m.chapter];
+    // Distinct props identifying an active search, crossing or relay.
+    if(m.task==="search"){
+      for(const side of [-1,1]){
+        dynamic.box(x+side*2.7,y+.29,z,.64,.56,.63,color);
+        dynamic.box(x+side*2.7,y+.59,z,.68,.07,.66,0x423629);
+      }
+    } else if(m.task==="cross"){
+      for(const side of [-1,1]){
+        dynamic.box(x+side*2.6,y+.69,z,.10,1.35,.13,0x494138);
+        dynamic.box(x+side*2.6,y+1.23,z,.41,.26,.12,color);
+      }
+    } else {
+      dynamic.box(x+2.7,y+.67,z-.75,.57,1.32,.42,color);
+      dynamic.box(x+2.7,y+1.67,z-.75,.049,.76,.049,0x888173);
+      dynamic.box(x+2.7,y+1.84,z-.75,.67,.06,.058,0x888173);
+    }
+  }
   for (let i = 0; i < 16; i++) {
     const a = (i * Math.PI) / 8;
     dynamic.box(

@@ -1,3 +1,4 @@
+import { initialJourney } from "../config/expedition";
 import { initialSupplies, initialVitals } from "../config/balance";
 import type {
   Car,
@@ -58,6 +59,7 @@ export const world = {
   lightning: 0,
   audio: undefined as AudioContext | undefined,
   choices: [] as boolean[],
+  journey: initialJourney(),
   ending: "",
   survival: false,
   muted: false,

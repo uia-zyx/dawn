@@ -1,3 +1,12 @@
+import { formatDistance, optionsForEnding } from "../config/expedition";
+import {
+  journalSummary,
+  localGoal,
+  mission,
+  prologueLength,
+  provision,
+  visit,
+} from "./expedition";
 import { tapeCount, tapeJournal } from "./recordings";
 import type { Action } from "../ui/store";
 import { playFilm } from "../engine/cinema";
@@ -14,21 +23,26 @@ import { resumeGame } from "../systems/session";
 import { notify } from "../systems/hud";
 import { save } from "../systems/save";
 import { world } from "../engine/state";
-export const goal = () =>
-  world.survival || world.ending ? null : route[world.choices.length];
+export const goal = () => {
+  if (world.survival || world.ending) return null;
+  const remote = mission();
+  return remote ? localGoal(remote) : route[world.choices.length];
+};
 export function journal() {
   world.state = "reading";
-  const g = goal();
+  const g = goal(),
+    m = mission();
   show(
     g?.title || world.ending || "Выживание",
-    (g
-      ? "Цель — " +
-        g.place +
-        " · " +
-        Math.ceil(dist(world.player, g)) +
-        " м\nПодойдите к жёлтому маяку и нажмите Q."
-      : endings[world.ending] ||
-        "Исследуйте районы с разной плотностью заражённых. В этом режиме прогресс кампании сохраняется отдельно.") +
+    (m ? journalSummary(m) + "\n\n" : "") +
+      (g
+        ? "Цель — " +
+          g.place +
+          " · " +
+          formatDistance(dist(world.player, g)) +
+          "\nПодойдите к жёлтому маяку и нажмите Q."
+        : endings[world.ending] ||
+          "Исследуйте районы с разной плотностью заражённых. В этом режиме прогресс кампании сохраняется отдельно.") +
       "\n\n" +
       world.choices
         .map(
@@ -69,13 +83,33 @@ export function finish(name: string) {
   save();
   playFilm(14, journal);
 }
+function chooseEnding() {
+  const final = route.at(-1)!;
+  const options = optionsForEnding(world.choices, world.journey, tapeCount());
+  const [speaker, line] = voices.at(-1)!;
+  world.state = "reading";
+  show(
+    final.title,
+    final.text + "\n\n" + speaker + " — «" + line + "»",
+    options.map((name) => [name, () => finish(name)]),
+  );
+}
 export function contact() {
   if (world.zone === 1) return notify("Радиосвязь недоступна");
   const g = goal();
   if (!g) return journal();
   if (dist(world.player, g) > 3)
     return notify(
-      "Подойдите к маяку · " + Math.ceil(dist(world.player, g)) + " м",
+      "Подойдите к маяку · " + formatDistance(dist(world.player, g)),
+    );
+  if (world.floor !== 1 || world.lift)
+    return notify("Спуститесь на уровень дороги");
+  const remote = mission();
+  if (remote)
+    return visit(
+      remote,
+      (chapter) => playFilm(20 + chapter, journal),
+      chooseEnding,
     );
   world.state = "reading";
   sound(540, 0.13);
@@ -84,26 +118,15 @@ export function contact() {
   const actor = world.people.find((p) => p.id === n);
   const recording =
     !!actor &&
-    (actor.hp <= 0 || actor.hostile || (actor.floor??1)!==world.floor || actor.stair || dist(actor, world.player) > 5);
+    (actor.hp <= 0 ||
+      actor.hostile ||
+      (actor.floor ?? 1) !== world.floor ||
+      actor.stair ||
+      dist(actor, world.player) > 5);
   const story =
     (recording ? "Архивная запись · " + speaker + "\n" : "") +
     memory(n, world.choices) +
-    g.text;
-  if (n === 13) {
-    const support = world.choices.filter(Boolean).length;
-    const options = ["Тишина"];
-    if (tapeCount() >= 3) options.push("Бумажные звёзды");
-    if (world.choices[8] && world.choices[11] && support >= 7)
-      options.push("Новый рассвет");
-    if (world.choices[9] && support >= 4) options.push("Последний поезд");
-    if (!world.choices[10]) options.push("Наследие");
-    if (support < 4) options.push("Один среди мёртвых");
-    return show(
-      g.title,
-      story + "\n\n" + speaker + " — «" + line + "»",
-      options.map((name) => [name, () => finish(name)]),
-    );
-  }
+    route[n].text;
   function choose(yes: boolean) {
     world.choices.push(yes);
     if (yes) {
@@ -125,6 +148,11 @@ export function contact() {
     if (n === 6) changeWeather(2);
     if (n === 12 && yes) for (let i = 0; i < 2; i++) spawnZombie();
     world.player.invincible = 2;
+    if (world.choices.length === prologueLength) {
+      provision();
+      save();
+      return playFilm(20, journal);
+    }
     save();
     if ([3, 7, 10].includes(n)) return playFilm(n + 1, resumeGame);
     resumeGame();
@@ -134,7 +162,7 @@ export function contact() {
         : "+1 аптечка · +30 патронов",
     );
   }
-  show(n + 1 + " / " + g.title, story, [
+  show("Пролог · " + (n + 1) + " / " + g.title, story, [
     [g.yes, () => choose(true)],
     [g.no, () => choose(false)],
     [

@@ -4,6 +4,7 @@ import seedrandom from "seedrandom";
 import { dist, clamp } from "./math";
 import type { Point } from "./types";
 import { route } from "../config/route";
+import { curve, hubAt as sectorHub, planExpedition, type Mission } from "../config/expedition";
 import { planVillage, sectorSpan, type Village } from "./villagePlan";
 import { seedKey } from "./scenery";
 import { buildingCellSize } from "../config/polish";
@@ -15,6 +16,7 @@ export type Site = Point & {
   radius: number;
   floors: number;
   village?: string;
+  access?: Point[];
 };
 export const sites: Site[] = [];
 export const villages = new Map<string,Village>();
@@ -65,22 +67,23 @@ const kinds = [
   "Гостиница",
 ];
 const paths = new Map<string, Point[]>();
+type LoadedSector = { a:number; b:number; roads:Point[]; sites:Site[]; cells:Set<string> };
+const sectors = new Map<string,LoadedSector>();
+export let expedition: Mission[] = [];
+
 const key = (x: number, z: number) =>
   Math.floor(x / 16) + "," + Math.floor(z / 16);
 let noise = createNoise2D(seedrandom("dawn"));
-function path(a: Point, b: Point) {
+function path(a: Point, b: Point, owner?: LoadedSector) {
   const n = Math.max(1, Math.ceil(dist(a, b) / 1.7));
   for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      bend = Math.sin(t * Math.PI) * Math.min(10, n * 0.1);
-    const p = {
-      x: a.x + (b.x - a.x) * t + bend,
-      z: a.z + (b.z - a.z) * t - bend * 0.42,
-    };
+    const p = curve(a,b,i/n,Math.min(10,n*.1));
     roads.push(p);
+    owner?.roads.push(p);
     for (let dx = -16; dx <= 16; dx += 16)
       for (let dz = -16; dz <= 16; dz += 16) {
         const k = key(p.x + dx, p.z + dz);
+        owner?.cells.add(k);
         if (!paths.has(k)) paths.set(k, []);
         paths.get(k)!.push(p);
       }
@@ -88,7 +91,7 @@ function path(a: Point, b: Point) {
 }
 export function generate(seed: string) {
   regionSeed = seed;
-  visited.clear();
+  sectors.clear();
   villages.clear();
   const rng = seedrandom(seed);
   noise = createNoise2D(rng);
@@ -132,6 +135,11 @@ export function generate(seed: string) {
     route[i + 2].x = site.x;
     route[i + 2].z = site.z;
   });
+  const departure=sites.find(s=>s.x===route[12].x&&s.z===route[12].z);
+  expedition=planExpedition(seed,route[12],departure?.access);
+  const snowy=expedition.filter(row=>row.chapter===1);
+  snowWest=snowy[0].x-18000;
+  snowEast=snowy.at(-1)!.x-11000;
 }
 export function shore(x: number, z: number) {
   const main =
@@ -155,12 +163,19 @@ export function roadDistance(x: number, z: number) {
     best = Math.min(best, (x - p.x) ** 2 + (z - p.z) ** 2);
   return Math.sqrt(best);
 }
+let snowWest=Infinity,snowEast=-Infinity;
+function winterBelt(x:number,z:number){
+  const shift=Math.sin(z/16000)*7600;
+  return clamp(Math.min(x-snowWest+shift,snowEast-x-shift)/12000,0,1);
+}
 export function terrain(x: number, z: number) {
   const edge = shore(x, z),
     road = roadDistance(x, z);
-  const wet = noise(x / 89 + 4, z / 89) > 0.27 && edge < 19;
+  const cold=winterBelt(x,z);
+  const wet = noise(x / 89 + 4, z / 89) > 0.27+cold*.38 && edge < 19;
   const ridge = Math.max(0, noise(x / 145, z / 145) - 0.13);
-  const peak = ridge * ridge * 37 + Math.max(0, noise(x / 52, z / 52)) * 3;
+  const peak = ridge * ridge * (37+cold*20) + Math.max(0, noise(x / 52, z / 52)) * 3
+    + cold*(3+Math.max(0,noise(x/360,z/360))*4);
   const h =
     peak *
     clamp((edge - 2) / 18, 0, 1) *
@@ -171,6 +186,7 @@ export function terrain(x: number, z: number) {
     road,
     wet,
     h,
+    cold,
     patch: noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36,
     forest:
       noise(x / 65 + 21, z / 65) * 0.75 + noise(x / 15 + 19, z / 15) * 0.25,
@@ -199,7 +215,6 @@ export function blocked(x: number, z: number) {
 }
 
 // Districts use independent streams so arriving from the other side yields identical settlements.
-const visited = new Set<string>();
 let regionSeed = "";
 const span = sectorSpan;
 // Reserve both incoming and outgoing arterial roads before placing buildings.
@@ -228,13 +243,36 @@ function onHighway(
     );
   });
 }
-function hubAt(i: number, j: number) {
-  const r = seedrandom(regionSeed + "/hub/" + i + "/" + j);
-  return {
-    x: i * span + Math.round(r() * 240 - 120),
-    z: j * span + Math.round(r() * 240 - 120),
-  };
+const hubAt = (i:number,j:number) => sectorHub(regionSeed,i,j);
+
+// This evicts only deterministic scenery. Player changes (doors, terrain,
+// loot and encounters) are stored outside the sector cache and survive it.
+export function pruneRegion(player:Point, atlas?:Point) {
+  const close=(a:number,b:number,p:Point,r:number)=>
+    Math.abs(a-Math.round(p.x/span))<=r&&Math.abs(b-Math.round(p.z/span))<=r;
+  const removedRoads=new Set<Point>(), removedSites=new Set<Site>(), cells=new Set<string>();
+  for(const [id,s] of sectors) {
+    if(close(s.a,s.b,player,2) || (atlas&&close(s.a,s.b,atlas,3))) continue;
+    sectors.delete(id);
+    villages.delete(id);
+    for(const p of s.roads)removedRoads.add(p);
+    for(const p of s.sites){removedSites.add(p);indexedSites.remove(p);}
+    for(const k of s.cells)cells.add(k);
+  }
+  if(!cells.size)return;
+  for(const k of cells){
+    const keep=(paths.get(k)??[]).filter(p=>!removedRoads.has(p));
+    if(keep.length)paths.set(k,keep);else paths.delete(k);
+  }
+  function compact<T>(source:T[],removed:Set<T>) {
+    let n=0;
+    for(const entry of source)if(!removed.has(entry))source[n++]=entry;
+    source.length=n;
+  }
+  compact(roads,removedRoads);
+  compact(sites,removedSites);
 }
+export const loadedSectors = () => sectors.size;
 // Every sector owns its east and south connections, including both endpoints.
 // Their reach plus the 32m terrain margin is smaller than the neighbour ring.
 export function expandAround(p: Point) {
@@ -243,8 +281,9 @@ export function expandAround(p: Point) {
   for (let a = i - 1; a <= i + 1; a++)
     for (let b = j - 1; b <= j + 1; b++) {
       const id = a + "," + b;
-      if (visited.has(id)) continue;
-      visited.add(id);
+      if (sectors.has(id)) continue;
+      const owner:LoadedSector={a,b,roads:[],sites:[],cells:new Set()};
+      sectors.set(id,owner);
       const rng = seedrandom(regionSeed + "/town/" + id),
         hub = hubAt(a, b);
       const ends = [
@@ -253,10 +292,11 @@ export function expandAround(p: Point) {
         hubAt(a - 1, b),
         hubAt(a, b - 1),
       ];
-      path(hub, ends[0]);
-      path(hub, ends[1]);
+      path(hub, ends[0],owner);
+      path(hub, ends[1],owner);
       const local: Site[] = [],
         junctions = [hub];
+      const access = new Map<Point,Point[]>([[hub,[]]]);
       const city = (!a && !b) || rng() < 0.49;
       const count = city
         ? 85 + Math.floor(rng() * 36)
@@ -303,7 +343,7 @@ export function expandAround(p: Point) {
             : [2, 11].includes(kind)
               ? 2
               : 1;
-        const site = {
+        const site:Site = {
           x,
           z,
           kind,
@@ -312,13 +352,15 @@ export function expandAround(p: Point) {
           name: kinds[kind] + " · " + district + " " + (k + 1),
         };
         sites.push(site);
+        owner.sites.push(site);
         indexedSites.add(site);
         local.push(site);
         const door = { x, z: z + radius + 5 };
-        path(
-          door,
-          junctions.reduce((p, q) => (dist(p, door) < dist(q, door) ? p : q)),
-        );
+        const anchor=junctions.reduce((p,q)=>dist(p,door)<dist(q,door)?p:q);
+        path(door,anchor,owner);
+        const count=Math.max(1,Math.ceil(dist(door,anchor)/1.7)), steps=1+Math.ceil(count/12);
+        site.access=[...Array.from({length:steps},(_,i)=>curve(door,anchor,i/(steps-1),Math.min(10,count*.1))),...(access.get(anchor)??[])];
+        access.set(door,site.access.slice(1));
         junctions.push(door);
       }
       const village=planVillage(seedKey(regionSeed),a,b,hub,(p,r)=>{
@@ -331,7 +373,7 @@ export function expandAround(p: Point) {
         villages.set(id,village);
         for(const [i,p] of village.houses.entries()){
           const house:Site={...p,kind:14,radius:5.5,floors:1,name:village.name+" · дом "+(i+1),village:id};
-          sites.push(house);indexedSites.add(house);
+          sites.push(house);owner.sites.push(house);indexedSites.add(house);
         }
       }
     }

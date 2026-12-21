@@ -3,6 +3,7 @@ import { initialSupplies, initialVitals } from "./balance";
 import { weapons } from "./weapons";
 import { weatherTypes } from "./weather";
 import { route } from "./route";
+import { expeditionLength, initialJourney } from "./expedition";
 const num = z.number(),
   flag = z.boolean(),
   items = z.array(z.string());
@@ -73,6 +74,13 @@ export const schema = z.object({
   }),
   cars: z.array(vehicle),
   choices: z.array(flag).max(route.length - 1),
+  journey: z.object({
+    version: z.literal(1).default(1),
+    choices: z.array(flag).max(expeditionLength),
+    stage: z.int().min(0).max(2),
+    walked: num.nonnegative().max(1e9),
+    driven: num.nonnegative().max(1e9),
+  }).default(initialJourney),
   ending: z.string(),
   weapons: z.array(z.tuple([num, num.nullable()])).length(weapons.length),
   currentWeapon: z
@@ -112,6 +120,9 @@ export const schema = z.object({
     .default([]),
   zombies: z.array(zombie),
   resting: z.array(zombie).default([]),
+  restingPacked: z.array(z.tuple([
+    num,num,num,num,num,z.string(),num,num,num,flag,num.nullable(),flag,
+  ])).default([]),
   damage: z.array(z.tuple([z.string(), num])).default([]),
   drops: z.array(point.extend({ life: num, type: z.string() })),
 });

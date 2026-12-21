@@ -10,7 +10,7 @@ import { grassMark,markGrass } from "../engine/grassMarks";
 import { notify } from "./hud";
 import { save } from "./save";
 const waiting=new Set<Chunk>();
-let touched="",lastRefresh=-10;
+let touched="",lastRefresh=-10,flatQueue:string[]=[];
 const chunkAt=(x:number,z:number)=>chunks.get(Math.floor(x/32)+","+Math.floor(z/32));
 function hasGrass(x:number,z:number){
   const t=terrain(x,z),kind=habitat(t);
@@ -25,7 +25,14 @@ export function trampleGrass(dx:number,dz:number){
   const t=terrain(x,z);
   if(!hasGrass(x,z)||(arable(t)&&fieldAt(seedKey(w.seed),x,z)))return;
   const c=chunkAt(x,z);
-  if(c&&markGrass(collected,k,"flat"))waiting.add(c);
+  if(c&&markGrass(collected,k,"flat")) {
+    waiting.add(c);
+    // Flat grass regrows on very long journeys. Scorch marks and collected
+    // items do not age out. The queue is built once, including loaded marks.
+    if(!flatQueue.length)flatQueue=[...collected].filter(id=>id.startsWith("grass-flat:"));
+    else flatQueue.push("grass-flat:"+k);
+    if(flatQueue.length>12000)collected.delete(flatQueue.shift()!);
+  }
 }
 export function flushTrampledGrass(){
   if(!waiting.size||w.elapsed>=lastRefresh&&w.elapsed-lastRefresh<.26)return;

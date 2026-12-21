@@ -19,6 +19,16 @@ export function makeSiteIndex<T extends Footprint>(size: number) {
           else grid.set(k, [s]);
         }
     },
+    remove(s: T) {
+      for (let x = coord(s.x - s.radius); x <= coord(s.x + s.radius); x++)
+        for (let z = coord(s.z - s.radius); z <= coord(s.z + s.radius); z++) {
+          const k = key(x, z), list = grid.get(k);
+          if (!list) continue;
+          const idx = list.indexOf(s);
+          if (idx >= 0) list.splice(idx, 1);
+          if (!list.length) grid.delete(k);
+        }
+    },
     candidates(p: Point) { return grid.get(key(coord(p.x), coord(p.z))) ?? []; },
     find(p: Point, margin = 0) {
       const list = grid.get(key(coord(p.x), coord(p.z))) ?? [];

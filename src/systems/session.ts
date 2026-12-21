@@ -1,3 +1,5 @@
+import { expedition } from "../engine/region";
+import { onExpedition, provision } from "./expedition";
 import { playFilm } from "../engine/cinema";
 import { meet } from "./survivors";
 import { del } from "idb-keyval";
@@ -33,6 +35,38 @@ export function startGame(_resuming: boolean) {
 export function gameOver() {
   if (world.state === "dead") return;
   world.state = "dead";
+  if (onExpedition()) {
+    const last = expedition[world.journey.choices.length - 1];
+    show(
+      "Экспедиция прервана",
+      "Можно продолжить с последнего обслуженного поста. Решения и пройденный путь сохраняются.",
+      [
+        [
+          "Вернуться на последний пост",
+          () => {
+            const point = last ?? route[12],
+              vehicle = world.player.car;
+            if (vehicle) vehicle.speed = vehicle.vx = vehicle.vz = 0;
+            world.player.car = null;
+            world.player.x = point.x;
+            world.player.z = point.z;
+            world.player.hp = 75;
+            world.player.stamina = 100;
+            world.player.invincible = 10;
+            world.floor = 1;
+            world.lift = 0;
+            world.journey.stage = 0;
+            provision(last);
+            updateWorld();
+            updateCamera(0, true);
+            save();
+            resumeGame();
+          },
+        ],
+      ],
+    );
+    return;
+  }
   if (!world.survival) {
     try {
       localStorage.removeItem(slot);
@@ -101,6 +135,7 @@ export function launch(load: boolean, free = false) {
         cuts: [],
         fires: [],
         resting: [],
+        restingPacked: [],
         zombies: [],
         cars: [],
         generated: [],

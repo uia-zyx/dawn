@@ -1,3 +1,4 @@
+import { expeditionFuelPerMeter } from "../config/expedition";
 import { sky } from "./weather";
 import { bogStep, mudDepth, vehicleSpec, type VehicleStyle } from "../config/offroad";
 import { elevation, roadDistance, terrain } from "../engine/region";
@@ -103,7 +104,7 @@ export function updateDriving(dt: number) {
   if (car.fuel <= 0) throttle = 0;
   car.fuel = Math.max(
     0,
-    car.fuel - Math.abs(car.speed) * dt * balance.fuelPerMeter,
+    car.fuel - Math.abs(car.speed) * dt * (!world.survival && world.choices.length>=13 ? expeditionFuelPerMeter : balance.fuelPerMeter),
   );
   const grade =
     elevation(car.x + Math.sin(car.angle), car.z + Math.cos(car.angle)) -

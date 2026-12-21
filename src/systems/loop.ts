@@ -51,6 +51,11 @@ export function loop(now: number) {
     if (world.state !== "playing") return;
     const previousX=world.player.x, previousZ=world.player.z;
     updatePlayer(dt);
+    if(!world.survival && !world.ending) {
+      const meters=Math.hypot(world.player.x-previousX,world.player.z-previousZ);
+      if(world.player.car) world.journey.driven+=meters;
+      else world.journey.walked+=meters;
+    }
     updateWorld();
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
     flushTrampledGrass();

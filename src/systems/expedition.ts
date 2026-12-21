@@ -1,0 +1,176 @@
+import { expedition } from "../engine/region";
+import {
+  formatDistance,
+  nextRoadPoint,
+  remainingRoute,
+  type Mission,
+} from "../config/expedition";
+import { chapters } from "../config/expeditionStory";
+import { world as w } from "../engine/state";
+import { route } from "../config/route";
+import { dist } from "../engine/math";
+import { createCar } from "./vehicles";
+import { resumeGame } from "./session";
+import { save } from "./save";
+import { show } from "../ui/store";
+
+export const prologueLength = route.length - 1;
+export const onExpedition = () =>
+  !w.survival && !w.ending && w.choices.length >= prologueLength;
+export function mission(): Mission | undefined {
+  return onExpedition()
+    ? expedition[Math.min(w.journey.choices.length, expedition.length - 1)]
+    : undefined;
+}
+export function localGoal(m: Mission) {
+  const resolved = w.journey.choices.length === expedition.length;
+  const index = Math.min(w.journey.stage, m.stops.length - 1);
+  const local = m.stops[index];
+  return {
+    ...m,
+    ...(resolved ? m : local),
+    place:
+      resolved || index === m.stops.length - 1
+        ? m.place
+        : m.task === "cross"
+          ? (index ? "Дальний знак" : "Вход на переход") + " · " + m.place
+          : "Следы · " + m.place,
+  };
+}
+export function routeArrow() {
+  const m = mission();
+  if (!m) return;
+  const finish = localGoal(m);
+  if (dist(w.player, finish) <= 350) return finish;
+  return nextRoadPoint(m.trail, w.player);
+}
+export function journalSummary(m: Mission) {
+  const n = w.journey.choices.length;
+  const chapter = chapters[m.chapter];
+  const last = n && expedition[n - 1];
+  const progress = last ? last.cumulative : 0;
+  return [
+    `Глава ${m.chapter + 1}/3 · ${chapter.title}`,
+    chapter.line,
+    `Посты: ${n}/${expedition.length} · Маршрут: ${formatDistance(progress)} / ${formatDistance(remainingRoute(expedition, 0))}`,
+    `Фактически: пешком ${formatDistance(w.journey.walked)} · за рулём ${formatDistance(w.journey.driven)}`,
+    ...(last
+      ? [
+          `Последствие: ${w.journey.choices[n - 1] ? last.resultA : last.resultB}`,
+        ]
+      : []),
+    "М → «Маршрут» показывает путь. Голубая метка мини-карты ведёт по дороге; жёлтая показывает сюжетную цель.",
+  ].join("\n");
+}
+export function provision(m?: Mission, shared = true) {
+  const p = w.player,
+    v = w.vitals,
+    s = w.supplies;
+  const near = [p.car, ...w.cars].find((c) => c && c.hp > 0 && dist(c, p) < 23);
+  if (near) {
+    near.fuel = Math.max(near.fuel, 94);
+    near.hp = Math.min(near.maxHp, near.hp + 22);
+    near.bog = undefined;
+  } else if (m) {
+    // At a road junction always leave a working ride if the survivor walked
+    // in or lost their vehicle. A previously serviced junction cannot repeat.
+    const from = m.trail[m.trail.length - 2];
+    const d = dist(from, m) || 1,
+      dx = (from.x - m.x) / d,
+      dz = (from.z - m.z) / d;
+    const c = createCar(
+      m.x + dx * 17 + dz * 2,
+      m.z + dz * 17 - dx * 2,
+      0x776a4a,
+      0,
+      "pickup",
+    );
+    c.angle = Math.atan2(-dx, -dz);
+  } else if (onExpedition()) {
+    // At the prologue departure a spare car waits on the original building's drive.
+    const x = route[12].x,
+      z = route[12].z;
+    const c = createCar(x + 1.5, z + 15, 0x776a4a, 0, "pickup");
+    c.angle = Math.PI * 0.5;
+    w.fuelStock = Math.max(w.fuelStock, 35);
+  } else {
+    // Old saves may enter the road campaign nearly dry.
+    w.fuelStock = Math.max(w.fuelStock, 35);
+  }
+  v.hunger = Math.max(v.hunger, 86);
+  v.water = Math.max(v.water, 91);
+  v.rest = Math.max(v.rest, 81);
+  v.temp = Math.max(v.temp, 36.8);
+  v.bleeding = false;
+  p.hp = Math.min(100, p.hp + 28);
+  s.water = Math.max(s.water, shared ? 12 : 13);
+  s.food = Math.max(s.food, shared ? 8 : 9);
+  s.parts = Math.max(s.parts, 1);
+  s.bandages = Math.max(s.bandages, 1);
+  if (!shared) s.fuel = Math.max(s.fuel, 1);
+}
+export function visit(
+  m: Mission,
+  onChapter: (chapter: number) => void,
+  onFinal: () => void,
+) {
+  w.state = "reading";
+  const n = w.journey.choices.length;
+  if (n === expedition.length) return onFinal();
+  const i = w.journey.stage;
+  if (i < m.stops.length - 1) {
+    const text =
+      m.task === "search"
+        ? "На месте осталась улика. Сначала осмотри её, потом сверишь её с тем, что ждёт у поста."
+        : i === 0
+          ? "Начало перехода отмечено. Пройди по дорожному полотну до дальнего знака."
+          : "Дальний знак найден. На посту можно открыть проход или пустить людей в обход.";
+    return show(m.title, text + "\n\n" + m.scene, [
+      [
+        m.task === "search"
+          ? "Взять улику"
+          : i === 0
+            ? "Отметить вход"
+            : "Проверить выход",
+        () => {
+          w.journey.stage++;
+          save();
+          resumeGame();
+        },
+      ],
+      ["Отойти", resumeGame],
+    ]);
+  }
+  const last = expedition[n - 1];
+  const echo = last
+    ? "В эфире с прошлого поста: " +
+      (w.journey.choices[n - 1] ? last.resultA : last.resultB) +
+      "\n\n"
+    : "";
+  function decide(a: boolean) {
+    w.journey.choices.push(a);
+    w.journey.stage = 0;
+    provision(m, a);
+    save();
+    if (w.journey.choices.length === expedition.length) return onFinal();
+    return show(
+      m.title,
+      (a ? m.resultA : m.resultB) + "\n\nМашина и припасы обслужены на посту.",
+      [
+        [
+          "Дальше по маршруту",
+          () => {
+            if (expedition[n + 1].chapter !== m.chapter)
+              onChapter(expedition[n + 1].chapter);
+            else resumeGame();
+          },
+        ],
+      ],
+    );
+  }
+  show(`${m.chapter + 1}/3 · ${m.title}`, echo + m.scene, [
+    [m.yes, () => decide(true)],
+    [m.no, () => decide(false)],
+    ["Отойти", resumeGame],
+  ]);
+}

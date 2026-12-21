@@ -1,6 +1,16 @@
+import { chapters } from "../config/expeditionStory";
+import { formatDistance } from "../config/expedition";
+import { mission } from "../systems/expedition";
 import { useEffect, useRef, useState } from "react";
 import { world } from "../engine/state";
-import { roads, sites, terrain, expandAround } from "../engine/region";
+import {
+  roads,
+  sites,
+  terrain,
+  expandAround,
+  expedition,
+  pruneRegion,
+} from "../engine/region";
 import { goal } from "../systems/radio";
 import { dist } from "../engine/math";
 import { resumeGame } from "../systems/session";
@@ -9,6 +19,7 @@ export function Atlas() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [center, focus] = useState({ x: world.player.x, z: world.player.z });
   const [scale, zoom] = useState(1);
+  const [overview, setOverview] = useState(false);
   const [label, setLabel] = useState(
     "Перетаскивайте карту мышью · колесо меняет масштаб",
   );
@@ -16,7 +27,8 @@ export function Atlas() {
     Math.round((600 * innerWidth) / innerHeight),
   );
   const drag = useRef<{ x: number; y: number } | null>(null);
-  const g = goal();
+  const g = goal(),
+    m = mission();
   useEffect(() => {
     const change = () => resize(Math.round((600 * innerWidth) / innerHeight));
     addEventListener("resize", change);
@@ -24,6 +36,81 @@ export function Atlas() {
   }, []);
   useEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
+    const colors = ["#9ddfc2", "#a4d5fb", "#ffc481"];
+    if (overview && expedition.length) {
+      const points = expedition.flatMap((s) => s.trail);
+      const minX = Math.min(...points.map((p) => p.x)),
+        maxX = Math.max(...points.map((p) => p.x));
+      const minZ = Math.min(...points.map((p) => p.z)),
+        maxZ = Math.max(...points.map((p) => p.z));
+      const scale = Math.min(
+        (width - 70) / Math.max(1, maxX - minX),
+        470 / Math.max(1, maxZ - minZ),
+      );
+      const x = (p: { x: number }) =>
+        width / 2 + (p.x - (minX + maxX) / 2) * scale;
+      const z = (p: { z: number }) => 300 + (p.z - (minZ + maxZ) / 2) * scale;
+      ctx.fillStyle = "#12221d";
+      ctx.fillRect(0, 0, width, 600);
+      ctx.strokeStyle = "#294037";
+      ctx.lineWidth = 1;
+      for (let i = 40; i < width; i += 40) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 600);
+        ctx.stroke();
+      }
+      for (let j = 40; j < 600; j += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, j);
+        ctx.lineTo(width, j);
+        ctx.stroke();
+      }
+      let start = 0;
+      for (const row of expedition) {
+        ctx.strokeStyle = colors[row.chapter];
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (const [i, p] of row.trail.entries())
+          if (i) ctx.lineTo(x(p), z(p));
+          else ctx.moveTo(x(p), z(p));
+        ctx.stroke();
+        ctx.fillStyle =
+          row.index < world.journey.choices.length
+            ? colors[row.chapter]
+            : "#284039";
+        ctx.beginPath();
+        ctx.arc(x(row), z(row), 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        if (expedition[row.index + 1]?.chapter !== row.chapter) {
+          ctx.font = "bold 13px monospace";
+          ctx.fillStyle = colors[row.chapter];
+          ctx.fillText(
+            `${row.chapter + 1}/3 · ${formatDistance(row.cumulative - start)}`,
+            Math.min(width - 115, x(row) - 28),
+            z(row) - 17,
+          );
+          start = row.cumulative;
+        }
+      }
+      for (const [p, color] of [
+        [world.player, "#fff"],
+        [g, "#ffaf15"],
+      ] as const) {
+        if (!p) continue;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(
+          Math.max(8, Math.min(width - 8, x(p))),
+          Math.max(8, Math.min(592, z(p))),
+          5,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      return;
+    }
     const px = (x: number) => width / 2 + (x - center.x) / scale,
       pz = (z: number) => 300 + (z - center.z) / scale;
     const left = center.x - (width * scale) / 2,
@@ -31,6 +118,7 @@ export function Atlas() {
     for (let x = left; x < left + width * scale; x += 1024)
       for (let z = top; z < top + 600 * scale; z += 1024)
         expandAround({ x, z });
+    pruneRegion(world.player, center);
     for (let i = 0; i < width; i += 3)
       for (let j = 0; j < 600; j += 3) {
         const t = terrain(left + i * scale, top + j * scale);
@@ -60,6 +148,17 @@ export function Atlas() {
           Math.max(1.6, 3 / scale),
           Math.max(1.6, 3 / scale),
         );
+    if (m) {
+      ctx.strokeStyle = "#79d9ee";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      for (const [i, p] of m.trail.entries())
+        if (i) ctx.lineTo(px(p.x), pz(p.z));
+        else ctx.moveTo(px(p.x), pz(p.z));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.font = "bold 12px monospace";
     ctx.lineWidth = 3;
     const labels: { x: number; y: number; width: number }[] = [];
@@ -110,17 +209,19 @@ export function Atlas() {
         ctx.fillStyle = p === world.player ? "white" : "#ffaf15";
         ctx.fill();
       }
-  }, [center, scale, width, g]);
+  }, [center, scale, width, g, m, overview]);
   return (
-    <div className="atlas">
+    <div className="atlas" data-overview={overview}>
       <canvas
         ref={canvas}
         width={width}
         height={600}
         onWheel={(e) =>
+          !overview &&
           zoom((v) => Math.max(0.25, Math.min(4, v * (e.deltaY > 0 ? 2 : 0.5))))
         }
         onPointerDown={(e) => {
+          if (overview) return;
           drag.current = { x: e.clientX, y: e.clientY };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
@@ -135,6 +236,7 @@ export function Atlas() {
           e.currentTarget.style.transform = "";
         }}
         onPointerMove={(e) => {
+          if (overview) return;
           if (drag.current) {
             e.currentTarget.style.transform =
               "translate(" +
@@ -148,11 +250,12 @@ export function Atlas() {
             x: center.x + (e.clientX / innerWidth - 0.5) * width * scale,
             z: center.z + (e.clientY / innerHeight - 0.5) * 600 * scale,
           };
-          const s = sites.reduce((a, b) =>
-            dist(a, pos) < dist(b, pos) ? a : b,
+          const s = sites.reduce<(typeof sites)[number] | undefined>(
+            (a, b) => (!a || dist(b, pos) < dist(a, pos) ? b : a),
+            undefined,
           );
           setLabel(
-            dist(s, pos) < Math.max(12, scale * 7)
+            s && dist(s, pos) < Math.max(12, scale * 7)
               ? s.name +
                   " · " +
                   s.floors +
@@ -164,26 +267,59 @@ export function Atlas() {
         }}
       />
       <header>
-        ↑ С　 СЕВЕРОРЕЧЬЕ　 /　{world.seed}　 ·　{Math.round(600 * scale)} м по
-        вертикали
+        {overview
+          ? "ЭКСПЕДИЦИЯ · " +
+            formatDistance(expedition.at(-1)?.cumulative ?? 0) +
+            " · 3 главы"
+          : "↑ С　 СЕВЕРОРЕЧЬЕ　 /　" +
+            world.seed +
+            "　 ·　" +
+            Math.round(600 * scale) +
+            " м по вертикали"}
       </header>
       <footer>
-        <span>{label}</span>
-        <button onClick={() => focus({ ...world.player })}>Я</button>
+        <span>
+          {overview ? chapters.map((c) => c.title).join(" · ") : label}
+        </span>
         <button
           onClick={() => {
+            setOverview(false);
+            focus({ ...world.player });
+          }}
+        >
+          Я
+        </button>
+        <button
+          onClick={() => {
+            setOverview(false);
             const tower = sites
               .filter((s) => s.kind >= 14)
-              .reduce((a, b) =>
-                dist(world.player, a) < dist(world.player, b) ? a : b,
+              .reduce<(typeof sites)[number] | undefined>(
+                (a, b) =>
+                  !a || dist(world.player, b) < dist(world.player, a) ? b : a,
+                undefined,
               );
-            focus(tower);
+            focus(tower ?? world.player);
             zoom(1);
           }}
         >
           Город
         </button>
-        {g && <button onClick={() => focus(g)}>Цель</button>}
+        {g && (
+          <button
+            onClick={() => {
+              setOverview(false);
+              focus(g);
+            }}
+          >
+            Цель
+          </button>
+        )}
+        {!world.survival && (
+          <button onClick={() => setOverview((v) => !v)}>
+            {overview ? "Местность" : "Маршрут"}
+          </button>
+        )}
         <button onClick={resumeGame}>M　 Закрыть</button>
       </footer>
     </div>

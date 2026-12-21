@@ -99,6 +99,7 @@ export function landscape(c: Chunk) {
         ? 0x966944
         : road
           ? t.road>2.65 ? 0x626052 : 0x44464b
+          : kind==="snow" && y<=10 ? 0xb9cbd2
           : t.edge < 1.6
             ? (t.edge<.55 ? 0x685544 : 0xad946b)
             : y > 10

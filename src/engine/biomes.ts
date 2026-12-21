@@ -1,6 +1,7 @@
 export type Habitat = "open" | "forest" | "marsh" | "shore" | "rock" | "snow";
-export type Ground = { edge:number; road:number; h:number; wet:boolean; forest:number; patch:number };
+export type Ground = { edge:number; road:number; h:number; wet:boolean; forest:number; patch:number; cold?:number };
 export function habitat(t:Ground):Habitat {
+  if((t.cold??0)>.54&&t.h>1.3&&t.road>4.9&&t.edge>3)return "snow";
   if(t.h>=9.6&&t.edge>12&&t.road>8) return "snow";
   if(t.h>=5.6&&t.edge>8&&t.road>5) return "rock";
   if(t.wet&&t.edge>=-.3&&t.edge<13&&t.road>4) return "marsh";

@@ -5,8 +5,9 @@ import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fie
 import { landscape } from "./landscape";
 import { crownDesign } from "./plantDesign";
 import { disposePlants, plantVisibility, rebuildPlants } from "./plantLayer";
-import { expandAround } from "./region";
+import { expandAround, pruneRegion } from "./region";
 import { route } from "../config/route";
+import { sectorSize } from "../config/expedition";
 import {
   cell,
   heights,
@@ -700,6 +701,7 @@ export function rebuildChunk(chunk: Chunk) {
   chunk.dirty = false;
 }
 
+let previousSector="";
 export let lastCX = Infinity;
 export let lastCZ = Infinity;
 
@@ -735,6 +737,8 @@ export function updateWorld() {
       }
     }
 
+    const sector=Math.round(world.player.x/sectorSize)+":"+Math.round(world.player.z/sectorSize);
+    if(sector!==previousSector){previousSector=sector;pruneRegion(world.player);}
     world.drops = world.drops.filter(
       (d) => !d.id || dist(world.player, d) < 85,
     );

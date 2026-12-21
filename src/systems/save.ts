@@ -1,7 +1,7 @@
 import { resting, restoreHorde } from "./persistence";
 import { damage } from "../engine/world";
 import { route } from "../config/route";
-import { excavated } from "../engine/region";
+import { excavated, expedition } from "../engine/region";
 import { get, set } from "idb-keyval";
 import { schema, type Snapshot } from "../config/save";
 import { weapons } from "../config/weapons";
@@ -9,6 +9,7 @@ import { destroyed, generatedCars, collected } from "../engine/world";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
 export const slot = "ds.save.2";
+let hasLocal = true;
 export let saved: Snapshot | null = null;
 try {
   const raw = localStorage.getItem(slot);
@@ -40,6 +41,7 @@ export function save() {
       lift: world.lift,
       spawnTime: world.spawnTime,
       waypoints: route.map(({ x, z }) => ({ x, z })),
+      expeditionWaypoints: expedition.map(({stops})=>stops),
       cuts: [...excavated],
       seen: world.seen,
       cache: world.cache,
@@ -54,6 +56,7 @@ export function save() {
       player: { ...world.player, car: world.cars.indexOf(world.player.car!) },
       cars: world.cars,
       choices: world.choices,
+      journey: world.journey,
       ending: world.ending,
       weapons: weapons.map((w) => [w.ammo, w.reserve]),
       currentWeapon: world.currentWeapon,
@@ -69,12 +72,27 @@ export function save() {
       collected: [...collected],
       people: world.people,
       zombies: world.zombies,
-      resting: resting(),
+      restingPacked: resting().map(z=>[
+        Math.round(z.x*100)/100,Math.round(z.z*100)/100,Number(z.angle.toFixed(3)),z.hp,
+        Number(z.step.toFixed(2)),z.type,Number(z.speed.toFixed(3)),z.radius,z.attack,z.dead,
+        z.fallenAt===undefined?null:Number(z.fallenAt.toFixed(2)),!!z.settled,
+      ]),
       damage: [...damage],
       drops: world.drops.filter((d) => !d.id),
     });
-    void set(slot, text).catch(() => {});
-    localStorage.setItem(slot, text);
+    let old: string|null=null;
+    try {
+      old=localStorage.getItem(slot);
+      localStorage.setItem(slot, text);
+      hasLocal=true;
+    } catch { hasLocal=false; }
+    const mirrored=hasLocal;
+    void set(slot,text).then(()=>{
+      // This write is already durable. Remove only the local revision that
+      // failed to update; a newer successful autosave may have replaced it.
+      if(!mirrored)
+        try { if(localStorage.getItem(slot)===old)localStorage.removeItem(slot); } catch {}
+    }).catch(()=>{if(!mirrored)notify("Сохранение недоступно");});
   } catch {
     notify("Сохранение недоступно");
   }
@@ -86,7 +104,10 @@ export function restore(s: Snapshot) {
   world.lift = s.lift;
   world.spawnTime = s.spawnTime;
   s.cuts.forEach(([k, v]) => excavated.set(k, v));
-  restoreHorde(s.resting);
+  restoreHorde(s.restingPacked.length?s.restingPacked.map(([x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt,settled])=>({
+    x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt:fallenAt??undefined,settled,kx:0,kz:0,flash:0,
+  })):s.resting);
+  world.journey=s.journey;
   s.damage.forEach(([id, hp]) => damage.set(id, hp));
   world.seen = s.seen;
   world.cache = s.cache;
@@ -127,15 +148,15 @@ export function restore(s: Snapshot) {
   s.collected.forEach((k) => collected.add(k));
 }
 export async function recover() {
-  if (saved) return;
+  if(saved)return;
   try {
-    const text = await get<string>(slot);
-    if (text) saved = schema.parse(JSON.parse(text));
+    const text=await get<string>(slot);
+    if(text){saved=schema.parse(JSON.parse(text));hasLocal=false;}
   } catch {}
 }
-export function exportSave() {
+export async function exportSave() {
   try {
-    const text = localStorage.getItem(slot) || JSON.stringify(saved);
+    const text = (!hasLocal ? await get<string>(slot) : localStorage.getItem(slot)) || JSON.stringify(saved);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
       new Blob([text], { type: "application/json" }),

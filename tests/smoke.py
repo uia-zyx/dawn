@@ -242,7 +242,8 @@ with sync_playwright() as api:
     s["seed"]=original
     for yes, names in [(True,['Новый рассвет','Последний поезд']), (False,['Наследие','Один среди мёртвых'])]:
         s['choices']=[yes]*13
-        s['player'].update(s['waypoints'][-1])
+        s['journey']['choices']=[yes]*len(s['expeditionWaypoints'])
+        s['player'].update(s['expeditionWaypoints'][-1][-1])
         load(s)
         key("q")
         for name in ['Тишина']+names:

@@ -1,3 +1,5 @@
+import { formatDistance, expeditionLength } from "../config/expedition";
+import { mission } from "../systems/expedition";
 import { nearbyPerson, nameOf } from "../systems/survivors";
 import { stairHint, playerHeight } from "../engine/stairs";
 import { nearbyAction } from "../systems/search";
@@ -57,7 +59,7 @@ export function Hud() {
   const menu = useUI((s) => s.menu);
   const p = w.player,
     c = p.car,
-    g = goal(),
+    g = goal(), m=mission(),
     weapon = weapons[w.currentWeapon];
   const person = nearbyPerson(), action = nearbyAction(), door = nearDoor();
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
@@ -111,10 +113,10 @@ export function Hud() {
       </div>
       <div id="score">
         <div id="wave">
-          {g ? g.place + " · " + range + " м" : w.ending || "ВЫЖИВАНИЕ"}
+          {g ? g.place + " · " + formatDistance(range) : w.ending || "ВЫЖИВАНИЕ"}
         </div>
         <div id="kills">
-          {g && "ГЛАВА " + (w.choices.length + 1) + " / "}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО{" "}
+          {m ? "ГЛАВА "+(m.chapter+1)+"/3 · ПОСТЫ "+w.journey.choices.length+"/"+expeditionLength+" · " : g ? "ПРОЛОГ · " : ""}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО{" "}
           {w.kills}
         </div>
       </div>

@@ -52,10 +52,10 @@ export function updateWeather(dt: number) {
     9 +
       6 * Math.cos(((world.dayTime - 14) * Math.PI) / 12) -
       height * 1.35 -
-      sky.cold * 14,
+      sky.cold * 14 - t.cold*12,
   );
   world.weatherIndex =
-    height > 10 || (world.air <= 0 && [1, 4].includes(world.front))
+    height > 10 || (t.cold>.7 && world.front!==0 && world.front!==3) || (world.air <= 0 && [1, 4].includes(world.front))
       ? 2
       : localFog && world.front === 0
         ? 3
