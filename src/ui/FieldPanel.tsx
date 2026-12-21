@@ -282,10 +282,17 @@ const labels: Record<FieldPuzzle["kind"], string> = {
 };
 export function FieldPanel() {
   const task = useFieldTask((s) => s.task);
-  if (!task) return null;
+  return task ? <CurrentFieldPanel key={task.id} task={task} /> : null;
+}
+function CurrentFieldPanel({
+  task,
+}: {
+  task: NonNullable<ReturnType<typeof useFieldTask.getState>["task"]>;
+}) {
+  const [confirm, setConfirm] = useState(false);
   const { puzzle, id } = task;
-  const pass = () => closeFieldTask(id, true),
-    cancel = () => closeFieldTask(id, false);
+  const pass = () => closeFieldTask(id, "success"),
+    cancel = () => closeFieldTask(id, "cancel");
   return (
     <Dialog.Root
       open
@@ -304,24 +311,53 @@ export function FieldPanel() {
           onEscapeKeyDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            cancel();
+            if (confirm) setConfirm(false);
+            else cancel();
           }}
         >
           <div className="field-label">{labels[puzzle.kind]}</div>
           <Dialog.Title>{puzzle.title}</Dialog.Title>
           <Dialog.Description>{puzzle.clue}</Dialog.Description>
-          {puzzle.kind === "radio" ? (
-            <Receiver key={id} puzzle={puzzle} pass={pass} />
-          ) : puzzle.kind === "evidence" ? (
-            <Evidence key={id} puzzle={puzzle} pass={pass} />
-          ) : puzzle.kind === "sequence" ? (
-            <Mechanism key={id} puzzle={puzzle} pass={pass} />
-          ) : (
-            <Crossing key={id} puzzle={puzzle} pass={pass} />
+          <div hidden={confirm}>
+            {puzzle.kind === "radio" ? (
+              <Receiver key={id} puzzle={puzzle} pass={pass} />
+            ) : puzzle.kind === "evidence" ? (
+              <Evidence key={id} puzzle={puzzle} pass={pass} />
+            ) : puzzle.kind === "sequence" ? (
+              <Mechanism key={id} puzzle={puzzle} pass={pass} />
+            ) : (
+              <Crossing key={id} puzzle={puzzle} pass={pass} />
+            )}
+            <div className="field-actions">
+              <button className="field-close" onClick={cancel}>
+                Отложить задание
+              </button>
+              {task.skip && (
+                <button
+                  className="field-close"
+                  onClick={() => setConfirm(true)}
+                >
+                  Пропустить задание
+                </button>
+              )}
+            </div>
+          </div>
+          {confirm && (
+            <section aria-label="Подтверждение пропуска">
+              <p>
+                Пропуск сохранится в кампании. Выбор по сюжету останется за
+                вами.
+              </p>
+              <div className="field-actions">
+                <button autoFocus onClick={() => setConfirm(false)}>
+                  Продолжить задание
+                </button>
+                <button onClick={() => closeFieldTask(id, "skip")}>
+                  Подтвердить пропуск
+                </button>
+              </div>
+            </section>
           )}
-          <button className="field-close" onClick={cancel}>
-            Отложить задание
-          </button>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

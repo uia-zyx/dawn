@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { officeStops } from "../config/office";
 import { officeArrow } from "../engine/officeLayout";
 import { OfficeTerminal } from "../ui/OfficeTerminal";
+import { skippedKey } from "./fieldProgress";
 import { openFieldRadio } from "./fieldTasks";
 import {
   episodeActive,
@@ -15,9 +16,14 @@ import {
   type EpisodeActor,
 } from "../engine/episodeLayout";
 import { world as w } from "../engine/state";
-import { chunks, resetWorldChunks, updateWorld } from "../engine/world";
+import {
+  chunks,
+  collected,
+  resetWorldChunks,
+  updateWorld,
+} from "../engine/world";
 import { updateCamera } from "../engine/camera";
-import { show } from "../ui/store";
+import { show, type Action } from "../ui/store";
 import { playFilm } from "../engine/cinema";
 import { moveEntity } from "../engine/collision";
 import { route } from "../config/route";
@@ -191,24 +197,49 @@ export function enterEpisodeJournal() {
       officeStops.length +
       "\nНа мини-карте голубая метка ведёт по дороге, жёлтая показывает место задачи.\n\n"
     : "";
+  const actions:Action[]=[["Вернуться", resumeGame]];
+  if(office)actions.push(["Пропустить задание",()=>confirmOfficeSkip(officeIndex(),enterEpisodeJournal)]);
   show(
     episodeTitle,
-    progress + g.title + "\n\n" + g.hint + "\n\nЦель: " + g.place,
-    [["Вернуться", resumeGame]],
+    progress + g.title + "\n\n" + g.hint + "\n\nЦель: " + g.place +
+      (w.episode?.step===5 ? "\nНастройку радио можно пропустить после осмотра машины." : ""),
+    actions,
   );
   return true;
+}
+function confirmOfficeSkip(index:number,back:()=>void) {
+  show("Пропустить поручение?",
+    "В журнале будет отмечен пропуск только этого поручения. Сюжет и остальные задания не меняются.",
+    [["Вернуться к поручению",back],["Подтвердить пропуск",()=>finishOffice(index,true)]]);
+}
+function finishOffice(index:number,skip:boolean) {
+  const e=w.episode;
+  if (!e || e.step !== 0 || officeIndex() !== index) return;
+  if (skip) collected.add(skippedKey("office:" + index));
+  e.sheet = 0;
+  e.office = index + 1;
+  if (e.office === officeStops.length) {
+    e.step = 1;
+    w.dayTime = Math.max(17.53, w.dayTime);
+  }
+  save();
+  const station=officeStops[index];
+  show(station.name,skip ? "Поручение пропущено. Следующая цель отмечена в журнале." : station.debrief,
+    [["Продолжить", resumeGame]]);
 }
 function openOfficeDesk() {
   const e = w.episode;
   if (!e || e.step !== 0) return;
-  const index = officeIndex(),
-    station = officeStops[index];
+  const index = officeIndex(), station = officeStops[index];
   const round = Math.min(e.sheet ?? 0, station.actions.length - 1);
   w.state = "reading";
   show(
     station.name,
     station.hint,
-    [["Выйти из терминала", resumeGame]],
+    [
+      ["Выйти из терминала", resumeGame],
+      ["Пропустить задание",()=>confirmOfficeSkip(index,openOfficeDesk)],
+    ],
     false,
     createElement(OfficeTerminal, {
       stop: index,
@@ -220,14 +251,7 @@ function openOfficeDesk() {
           openOfficeDesk();
           return;
         }
-        e.sheet = 0;
-        e.office = index + 1;
-        if (e.office === officeStops.length) {
-          e.step = 1;
-          w.dayTime = Math.max(17.53, w.dayTime);
-        }
-        save();
-        show(station.name, station.debrief, [["Продолжить", resumeGame]]);
+        finishOffice(index,false);
       },
     }),
   );
@@ -280,6 +304,10 @@ export function episodeContact() {
             },
             finishOpening,
             resumeGame,
+            () => {
+              collected.add(skippedKey("opening:emergency-radio"));
+              finishOpening();
+            },
           ),
       ],
       ["Осмотреться", resumeGame],

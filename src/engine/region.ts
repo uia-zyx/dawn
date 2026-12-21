@@ -1,4 +1,4 @@
-import { cityClass, cityPark, cityStreetCrossing, localCityRoadDistance, planCity, roadBuckets, type CityPlan, type CityStreet, type Landmark, type UrbanClass } from "./urbanPlan";
+import { cityBlockAt, cityClass, cityPark, cityStreetCrossing, localCityRoadDistance, planCity, roadBuckets, type CityPlan, type CityStreet, type Landmark, type UrbanClass } from "./urbanPlan";
 import { rutAt } from "./ruts";
 import { zones } from "../config/anomalies";
 import { createNoise2D } from "simplex-noise";
@@ -208,15 +208,27 @@ function urbanRoadDistance(x:number,z:number){
 export function roadDistance(x:number,z:number){
   return Math.min(originalRoadDistance(x,z),urbanRoadDistance(x,z));
 }
-export type UrbanSurface = "asphalt"|"sidewalk"|"park"|"parkPath"|"crossing";
-export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDistance(x,z)):UrbanSurface|undefined {
+export type UrbanSurface = "asphalt"|"sidewalk"|"park"|"parkPath"|"crossing"|"courtyard"|"plaza"|"promenade";
+export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDistance(x,z),edge=shore(x,z)):UrbanSurface|undefined {
   const d=townDistrictAt(x,z);
   if(!d||Math.max(Math.abs(x-d.hub.x),Math.abs(z-d.hub.z))>d.extent)return;
-  if(street<5.4&&cityStreetCrossing(d,x,z))return "crossing";
-  if(street<=3.65||road<3.65)return "asphalt";
-  if(street<=5.9||road<5.15)return "sidewalk";
+  if(street<5.4&&cityStreetCrossing(d,x,z)&&edge>=0)return "crossing";
+  if(street<=3.65)return "asphalt";
+  if(edge<0) return road<3.65?"asphalt":undefined;
+  if(street<=5.9)return "sidewalk";
   const park=cityPark(d,x,z);
   if(park)return (Math.abs(x-park.x)<1.02||Math.abs(z-park.z)<1.02)?"parkPath":"park";
+  const block=cityBlockAt(d,x,z);
+  // Don't draw the legacy hub's rural radial access tracks over city squares.
+  // Keep the outer connectors and wet town banks where the real street ends.
+  if(!block||edge<.88){
+    if(road<3.65)return "asphalt";
+    if(road<5.15)return "sidewalk";
+    return;
+  }
+  if(d.kind==="town"&&edge<19&&road>7&&noise(x/89+4,z/89)>.27)return;
+  if(block.park&&(Math.abs(x-block.x)<1.5||Math.abs(z-block.z)<1.5))return "parkPath";
+  return block.use;
 }
 let naturalMassif=massifsForSeed("dawn");
 let campaignMassif:MountainRange|undefined;
@@ -252,7 +264,7 @@ function mountainRoadClearance(x:number,z:number) {
 export function terrain(x: number, z: number) {
   const edge = shore(x, z), street=urbanRoadDistance(x,z),
     road = Math.min(originalRoadDistance(x,z),street);
-  const surface=urbanSurface(x,z,road,street);
+  const surface=urbanSurface(x,z,road,street,edge);
   const massif=mountainAt(x,z);
   const patch=noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36;
   const hills= .32+1.93*(.5+.5*noise(x/435,z/435))
@@ -264,7 +276,7 @@ export function terrain(x: number, z: number) {
   const h=rolling+relief;
   const cold=massif?smooth((h-massif.snowline*.42)/(massif.snowline*1.6)):0;
   const snowline=massif?massif.snowline+noise(x/120,z/120)*7+patch*4:Infinity;
-  const wet=noise(x/89+4,z/89)>.27+cold*.38&&edge<19;
+  const wet=(!surface||surface==="park")&&noise(x/89+4,z/89)>.27+cold*.38&&edge<19;
   return {
     edge,
     road,

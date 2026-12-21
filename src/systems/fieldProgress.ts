@@ -9,6 +9,8 @@ import { save } from "./save";
 export const traceKey = (index: number) => "field:trace:legacy:" + index;
 export const solvedKey = (kind: "legacy" | "remote" | "final", index = 0) =>
   `field:solved:${kind}:${index}`;
+export const skippedKey = (id: string) =>
+  "field:skipped:" + id.replace(/^field:solved:/, "");
 export const fieldDone = (id: string) => collected.has(id);
 export function markField(id: string) {
   collected.add(id);
@@ -20,7 +22,7 @@ export function lockField(
   after: () => void,
   cancel: () => void,
 ) {
-  if (fieldDone(id)) {
+  if (fieldDone(id) || fieldDone(skippedKey(id))) {
     after();
     return;
   }
@@ -31,6 +33,10 @@ export function lockField(
       after();
     },
     cancel,
+    () => {
+      markField(skippedKey(id));
+      after();
+    },
   );
 }
 export function takeTracePoint(target: Point, index: number, seed: string) {

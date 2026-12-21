@@ -1,3 +1,4 @@
+import { civicPaver } from "./urbanPlan";
 import { episodeMap, introCampGround } from "./episodeLayout";
 import { peaceful } from "../config/episode";
 import { atBuilding, townDistrictAt, villageAround } from "./region";
@@ -163,6 +164,7 @@ export function createChunk(cx: number, cz: number) {
       const tint = Math.floor(random() * 10) * 0x010101;
       const street = t.surface==="asphalt"||t.surface==="crossing";
       const sidewalk=t.surface==="sidewalk"||t.surface==="parkPath";
+      const civic=t.surface==="courtyard"||t.surface==="plaza"||t.surface==="promenade"?t.surface:undefined;
       const urbanYard=!!plot?.urban&&t.edge>=0&&!street;
       const color = camp>.75&&!road&&!river ? 0x72654d : river
         ? road
@@ -173,6 +175,7 @@ export function createChunk(cx: number, cz: number) {
           : street ? 0x3e4449
           : sidewalk ? (t.surface==="parkPath"?0x9f957f:0x858986)
           : t.surface==="park" ? 0x58683f
+          : civic?civicPaver(x,z,civic)
           : urbanYard ? 0x99978c
           : pad
           ? 0x986c45
@@ -233,7 +236,7 @@ export function createChunk(cx: number, cz: number) {
         }
         continue;
       }
-      if (street || sidewalk) {
+      if (street || sidewalk || civic) {
         if (t.surface==="asphalt" && (road || runway)) random(); // keep prop seeds stable
         continue;
       }
@@ -301,6 +304,27 @@ export function createChunk(cx: number, cz: number) {
         }
       }
       add("streetSign",park.x+2.6,park.z+park.radius-2,.35,.3,80,0x59644b,2.0);
+    }
+    // Each square has one furnished center, with walking access left
+    // open along both axes. Coordinates are deterministic and chunk-owned.
+    const bx0=Math.floor((x0-12-district.hub.x)/district.step),
+      bx1=Math.floor((x0+44-district.hub.x)/district.step);
+    const bz0=Math.floor((z0-12-district.hub.z)/district.step),
+      bz1=Math.floor((z0+44-district.hub.z)/district.step);
+    for(let bx=bx0;bx<=bx1;bx++)for(let bz=bz0;bz<=bz1;bz++){
+      const plaza=district.blocks[bx+","+bz];
+      if(plaza?.use!=="plaza")continue;
+      for(const side of [-1,1]){
+        const x=plaza.x+side*7,z=plaza.z;
+        if(shore(x,z)>2&&!atBuilding({x,z},2)){
+          add("bench",x,z,1.52,.62,60,0x64503b,.58);
+          add("parkLamp",x,z+2,.16,.16,80,0x4c5150,3.8);
+          add("urbanPlanter",x,z-2.6,2.4,1.5,65,0x85817c,.58);
+        }
+      }
+      const x=plaza.x+3.5,z=plaza.z-5.7;
+      if(shore(x,z)>2&&!atBuilding({x,z},1.7))
+        add("streetSign",x,z,1.3,.24,75,0x3e6c6d,2.5);
     }
     // One post per real intersection. Position it on the sidewalk, not in
     // either carriageway or pedestrian path.

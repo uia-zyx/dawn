@@ -5,10 +5,11 @@ export type UrbanClass = "metro" | "town";
 export type Landmark = "office" | "apartments" | "airfield" | "relay" | "base";
 export type UrbanLot = Point & { radius:number; floors:number; landmark:"office"|"apartments"; access:Point[] };
 export type CityPark = Point & { radius:number; name:string };
+export type CityBlock = Point & { use:"courtyard"|"plaza"|"promenade"; park?:CityPark };
 export type CityStreet = { a:Point; b:Point; main:boolean };
 export type CityPlan = {
   id:string; kind:UrbanClass; name:string; hub:Point; extent:number; step:number;
-  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[];
+  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>;
 };
 type ExistingSite = Point & { radius:number; kind:number };
 const taxicab=(a:Point,b:Point)=>Math.abs(a.x-b.x)+Math.abs(a.z-b.z);
@@ -70,22 +71,28 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
   const namesUsed=new Set<string>();
   const parks:CityPark[]=[];
   const lots:UrbanLot[]=[];
+  const blocks:Record<string,CityBlock>={};
   for(let i=-n;i<n;i++)for(let j=-n;j<n;j++){
     const p=at(i+.5,j+.5), roll=sample(seed,a*47+i,b*47+j,6710);
     const ends=[at(i,j),at(i+1,j),at(i,j+1),at(i+1,j+1)];
-    const frontage=ends.some((e,k)=>[1,2].some(d=>{
+    const frontage=ends.reduce((n,e,k)=>n+[1,2].filter(d=>{
       const q=ends[k^d], k1=dot(e.x,e.z),k2=dot(q.x,q.z);
       return taxicab(e,q)===step&&made.has(k1<k2?k1+"|"+k2:k2+"|"+k1);
-    }));
+    }).length,0)/2;
     if(!frontage)continue;
+    const blockKey=dot(i,j);
+    if(frontage>=2)blocks[blockKey]={...p,use:"courtyard"};
     if(roll<.36&&available(p,15)&&parks.every(q=>sq(p,q)>=step)){
       const ix=Math.floor(sample(seed,a*47+i,b*47+j,6708)*parkNames.length);
       const base=parkNames[ix];
       const label=namesUsed.has(base)?base+" · "+(parks.length+1):base;
       namesUsed.add(label);
-      parks.push({...p,radius:16,name:label});
+      const park={...p,radius:16,name:label};
+      parks.push(park);
+      blocks[blockKey]={...p,use:"promenade",park};
       continue;
     }
+    const prevLots=lots.length;
     const southWest=at(i,j+1), southEast=at(i+1,j+1);
     const k1=dot(southWest.x,southWest.z), k2=dot(southEast.x,southEast.z);
     if(!made.has(k1<k2?k1+"|"+k2:k2+"|"+k1))continue;
@@ -105,12 +112,14 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
       while(node){access.push(node);node=parent.get(dot(node.x,node.z));}
       lots.push({...q,radius,floors,access,landmark:office?"office":"apartments"});
     }
+    if(lots.length>prevLots)blocks[blockKey]={...p,use:"courtyard"};
+    else if(frontage>=3&&roll>.45&&available(p,9)) blocks[blockKey]={...p,use:"plaza"};
   }
   if(kind==="metro" && lots.length&&!lots.some(l=>l.landmark==="office")){
     const closest=lots.reduce((a,b)=>taxicab(a,hub)<taxicab(b,hub)?a:b);
     closest.landmark="office";
   }
-  return {id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots};
+  return {id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots,blocks};
 }
 
 export const wayDistanceSq=(x:number,z:number,{a,b}:CityStreet)=>{
@@ -136,8 +145,23 @@ export function localCityRoadDistance(x:number,z:number,index:Map<string,CityStr
   for(const s of bucket)v=Math.min(v,wayDistanceSq(x,z,s));
   return Math.sqrt(v);
 }
+export function cityBlockAt(plan:CityPlan,x:number,z:number) {
+  return plan.blocks[dot(Math.floor((x-plan.hub.x)/plan.step),Math.floor((z-plan.hub.z)/plan.step))];
+}
 export function cityPark(plan:CityPlan,x:number,z:number){
-  return plan.parks.find(p=>sq(p,{x,z})<=p.radius);
+  const park=cityBlockAt(plan,x,z)?.park;
+  return park&&Math.max(Math.abs(x-park.x),Math.abs(z-park.z))<=park.radius?park:undefined;
+}
+/** Stone slab tones aligned to the city grid, baked into the terrain vertices. */
+export function civicPaver(x:number,z:number,surface:"courtyard"|"plaza"|"promenade") {
+  const xi=Math.floor(x),zi=Math.floor(z);
+  if(surface==="plaza") {
+    if(xi%8===0||zi%8===0)return 0x7d7770;
+    return (Math.floor(xi/8)+Math.floor(zi/8))%2===0 ? 0xafa79b : 0x9b9186;
+  }
+  if(surface==="promenade")return xi%5===0||zi%5===0 ? 0x837d70 : 0xa59c88;
+  const row=Math.floor(zi/4);
+  return zi%4===0||(xi+row*2)%6===0 ? 0x78797a : 0x8c8d8a;
 }
 export function cityStreetCrossing(plan:CityPlan,x:number,z:number){
   const dx=x-plan.hub.x-Math.round((x-plan.hub.x)/plan.step)*plan.step;

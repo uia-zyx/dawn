@@ -1,3 +1,4 @@
+import { updateCityLife } from "./cityLife";
 import { episodeActive, peaceful } from "../config/episode";
 import { updateEpisodePeople } from "./episode";
 import { refreshRuts } from "./mudRuts";
@@ -53,6 +54,7 @@ export function loop(now: number) {
       // No damage, movement or world clock while the first visible frame
       // is being prepared. Keep rendering so shader compilation can finish.
       updateWorld();
+      updateCityLife(0);
       updateCamera(0,true);
       renderModels();
       lighting();
@@ -73,6 +75,7 @@ export function loop(now: number) {
       else world.journey.walked+=meters;
     }
     updateWorld();
+    updateCityLife(dt);
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
     flushTrampledGrass();
     refreshRuts();

@@ -1,3 +1,5 @@
+import { cityDrivers } from "../systems/cityLife";
+import { peaceful } from "../config/episode";
 import { carBlocksStep, carOverlaps } from "./carFootprint";
 import { collect } from "../systems/search";
 import { atBuilding, ruinKey } from "./region";
@@ -7,7 +9,7 @@ import { sites } from "./region";
 let collapsing = false;
 import { blocked, elevation } from "./region";
 import { notify } from "../systems/hud";
-import type { Prop, Point } from "../engine/types";
+import type { Car, Prop, Point } from "../engine/types";
 import { CHUNK, chunks, destroyed } from "../engine/world";
 import { burst } from "../systems/particles";
 import { sound } from "../systems/audio";
@@ -59,9 +61,12 @@ export function moveEntity(
 ) {
   const foot = entity === world.player && !world.player.car && !world.lift && floor === 1;
   const can = (x: number, z: number) => {
-    if (foot && world.cars.some(car =>
-      Math.abs(x-car.x)<2.5+radius && Math.abs(z-car.z)<2.5+radius &&
-      carBlocksStep(car,entity,x,z,radius))) return false;
+    if (foot) {
+      const blocks=(car:Car)=>
+        Math.abs(x-car.x)<2.5+radius && Math.abs(z-car.z)<2.5+radius &&
+        carBlocksStep(car,entity,x,z,radius);
+      if(world.cars.some(blocks)||peaceful(world.episode)&&cityDrivers.some(({car})=>blocks(car)))return false;
+    }
     if (
       entity === world.player &&
       world.floor > 1 &&

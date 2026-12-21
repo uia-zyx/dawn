@@ -1,3 +1,4 @@
+import { civicPaver } from "./urbanPlan";
 import { introCampGround } from "./episodeLayout";
 import { rutAt } from "./ruts";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -97,15 +98,17 @@ export function landscape(c: Chunk) {
       const field = !pad&&!road&&!t.surface&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
       const cultivated = field && furrow(field,x,z);
       const kind=habitat({...t,h:y});
-      if(!pad&&!road&&(kind==="rock"||kind==="snow"))
+      if(!t.surface&&!pad&&!road&&(kind==="rock"||kind==="snow"))
         ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
+      const civic=t.surface==="courtyard"||t.surface==="plaza"||t.surface==="promenade"?t.surface:undefined;
       const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
-      const color = camp>.65&&!road&&t.edge>=0 ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 :
+      const color = camp>.65&&!road&&t.edge>=0&&!civic ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 :
         strip ? 0x484c52 :
         t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d5e5e:0x49494a) :
         t.edge>=0 && t.surface==="sidewalk" ? 0x868986 :
         t.edge>=0 && t.surface==="parkPath" ? 0x9e937a :
         t.edge>=0 && t.surface==="park" ? 0x617447 :
+        civic ? civicPaver(x,z,civic) :
         urbanYard ? (pad?0x8e8d85:0x929084) : field
         ? field.crop === "wheat" ? (cultivated?0xa5834d:0x634737)
           : field.crop === "green" ? (cultivated?0x687845:0x4a482f)

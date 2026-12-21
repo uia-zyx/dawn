@@ -1,3 +1,4 @@
+import { cityDrivers } from "./cityLife";
 import { expeditionFuelPerMeter } from "../config/expedition";
 import { sky } from "./weather";
 import { bogStep, mudDepth, vehicleSpec, type VehicleStyle } from "../config/offroad";
@@ -182,14 +183,15 @@ export function updateDriving(dt: number) {
 
   const moveX=car.vx*dt,moveZ=car.vz*dt;
   const other=world.cars.find(o=>o!==car&&Math.abs(o.x-car.x)<5&&Math.abs(o.z-car.z)<5&&
-     bodyHit(car,o,moveX,moveZ));
+     bodyHit(car,o,moveX,moveZ)) ?? cityDrivers.find(({car:o})=>o!==car&&Math.abs(o.x-car.x)<5
+       &&Math.abs(o.z-car.z)<5&&bodyHit(car,o,moveX,moveZ))?.car;
   const hit=other ? null : moveEntity(car,moveX,moveZ,1.05);
   workMud(car,oldX,oldZ,wet.stalled?0:throttle,dt);
   car.heightOffset = -Math.min(1.9,water*.76)-Math.min(.27,car.bog.sink*.25);
   if(other&&car.hitCD<=0&&impactSpeed>1){
     const dx=other.x-car.x,dz=other.z-car.z;
     damageCar(car,impactSpeed,dx,dz);
-    if(other.hp>0)damageCar(other,impactSpeed*.66,-dx,-dz);
+    if(other.hp>0&&world.cars.includes(other))damageCar(other,impactSpeed*.66,-dx,-dz);
     if(world.player.car!==car||car.hp<=0)return;
     car.speed*=-.23;
     car.vx*=-.30;car.vz*=-.30;

@@ -1,3 +1,6 @@
+import { cityDrivers, cityPedestrians } from "../systems/cityLife";
+import { junctionPhase } from "./cityRoutes";
+import { chunks } from "./world";
 import { infectedLook, infectedSeed } from "../config/infectedLook";
 import { scaleColor, civilianLook } from "../config/polish";
 import { disarmed, scriptActor } from "../systems/episode";
@@ -512,6 +515,22 @@ export function renderModels() {
     }
   }
 
+  if(disarmed() && (cityDrivers.length || cityPedestrians.length)){
+    for(const {person} of cityPedestrians)
+      if(dist(person,world.player)<38)drawPerson(person);
+    for(const {car} of cityDrivers)
+      if(dist(car,world.player)<43)drawCar(car);
+    for(const chunk of chunks.values()){
+      if(Math.abs(chunk.x0+16-world.player.x)>49||Math.abs(chunk.z0+16-world.player.z)>49)continue;
+      for(const o of chunk.objects){
+        if(o.type!=="trafficLight"||o.hp<=0||dist(o,world.player)>38)continue;
+        const phase=junctionPhase({x:o.x-3.83,z:o.z-6.25},world.elapsed);
+        const h=elevation(o.x,o.z)+o.height;
+        dynamic.box(o.x,h-(phase==="z"?.50:phase==="all-red"?.29:.07),o.z+.159,.14,.15,.043,
+          phase==="z"?0x9bff86:phase==="all-red"?0xffc349:0xff5240);
+      }
+    }
+  }
   if (!world.player.car) {
     const civilian={...world.player,type:"civilian",outfit:7,heightOffset:playerHeight()};
     drawPerson(disarmed()?civilian:world.player);

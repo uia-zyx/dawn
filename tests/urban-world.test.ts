@@ -50,3 +50,37 @@ test("far generation contains towns, villages, towers, airfields and fictional b
   expect(JSON.stringify(urbanDistricts.get("0,0"))).toBe(center);
   expect(route.map(p=>[p.x,p.z])).toEqual(old);
 });
+
+test("developed blocks form a paved street network without paving the water or countryside",()=>{
+  for(const seed of ["dawn","north","Аврора"]){
+    generate(seed);
+    const metro=[...urbanDistricts.values()].filter(d=>d.kind==="metro");
+    let paved=0,parks=0,water=0,plazas=0;
+    for(const district of metro){
+      for(const block of Object.values(district.blocks)){
+        for(const [dx,dz] of [[0,0],[4,4],[12,3],[-13,17],[-17,-8]]){
+          const t=terrain(block.x+dx,block.z+dz);
+          if(t.edge<0&&t.road>3.65){
+            expect(t.surface).toBeUndefined();
+            water++;
+          }else if(t.edge>=.88&&t.road>5.9){
+            expect(t.surface).toBeDefined();
+          }
+          if(t.surface==="courtyard"||t.surface==="promenade"||t.surface==="plaza"){
+            expect(t.h).toBe(0);
+            expect(t.wet).toBe(false);
+            expect(t.edge).toBeGreaterThanOrEqual(.88);
+            paved++;
+          }
+          if(t.surface==="park")parks++;
+          if(t.surface==="plaza")plazas++;
+        }
+      }
+    }
+    expect(paved).toBeGreaterThan(300);
+    expect(plazas).toBeGreaterThan(0);
+    expect(parks).toBeGreaterThan(40);
+    expect(water).toBeGreaterThan(0);
+    expect(terrain(453,462).surface).toBeUndefined();
+  }
+},16000);
