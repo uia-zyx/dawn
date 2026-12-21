@@ -80,11 +80,15 @@ export function lighting() {
     lamp.range = f.y > 3 ? 10 : 6;
     lamp.diffuse.set(1, 0.52, 0.19);
   });
-  headlight.intensity = p.car ? 7 * night : 0;
+  headlight.intensity = p.car ? 7 * Math.max(night, sky.storm * 0.38) : 0;
   if (p.car) {
     const s = Math.sin(p.car.angle),
       c = Math.cos(p.car.angle);
     headlight.position.set(p.x + 2 * s, elevation(p.x, p.z) + 1, p.z + 2 * c);
-    headlight.direction.set(s, -0.18, c);
+    const lookAhead = 8;
+    const rise = elevation(p.x + lookAhead * s, p.z + lookAhead * c)
+      - elevation(p.x, p.z);
+    const pitch = Math.max(-0.45, Math.min(0.24, rise / lookAhead - 0.12));
+    headlight.direction.set(s, pitch, c).normalize();
   }
 }

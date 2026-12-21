@@ -1,5 +1,6 @@
 """Offline production bundle test. Run after npm run build."""
 from pathlib import Path
+import os
 import shutil
 from playwright.sync_api import sync_playwright
 
@@ -31,6 +32,15 @@ with sync_playwright() as api:
     page.wait_for_selector("#film")
     key("Enter")
     page.wait_for_function("document.querySelector('#film h2').innerText.includes('СТАНЦИЯ')")
+    page.get_by_role("button", name="Пауза", exact=True).click()
+    page.get_by_role("button", name="Продолжить", exact=True).wait_for()
+    key("ArrowLeft")
+    page.get_by_role("heading", name="СЕВЕРОРЕЧЬЕ", exact=False).wait_for()
+    key("ArrowRight")
+    page.get_by_role("heading", name="СТАНЦИЯ", exact=False).wait_for()
+    if os.environ.get("DAWN_SCREENSHOT"):
+        page.wait_for_timeout(600)
+        page.screenshot(path=os.environ["DAWN_SCREENSHOT"])
     key("Escape")
     select()
     page.mouse.click(520,235)

@@ -1,4 +1,4 @@
-import { nextShot } from "../engine/cinema";
+import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
 import { excavate } from "./excavate";
 import { weapons } from "../config/weapons";
 import { resolveKey } from "../config/controls";
@@ -23,8 +23,11 @@ addEventListener("mousemove", (e) => {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
 
-  document.getElementById("crosshair")!.style.left = mouse.x + "px";
-  document.getElementById("crosshair")!.style.top = mouse.y + "px";
+  const crosshair = document.getElementById("crosshair");
+  if (crosshair) {
+    crosshair.style.left = mouse.x + "px";
+    crosshair.style.top = mouse.y + "px";
+  }
 });
 
 addEventListener("pointerdown", (e) => {
@@ -45,9 +48,15 @@ addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.defaultPrevented || useUI.getState().modal) return;
   if (world.state === "film") {
-    if (["Escape", "Enter", "Space"].includes(e.code)) {
+    if (e.target instanceof HTMLButtonElement && ["Enter", "Space"].includes(e.code))
+      return;
+    if (["Escape", "Enter", "Space", "ArrowLeft", "ArrowRight", "KeyP"].includes(e.code)) {
       e.preventDefault();
-      if (!e.repeat) nextShot(e.code === "Escape");
+      if (!e.repeat) {
+        if (e.code === "ArrowLeft") previousShot();
+        else if (e.code === "KeyP") toggleFilmPause();
+        else nextShot(e.code === "Escape");
+      }
     }
     return;
   }

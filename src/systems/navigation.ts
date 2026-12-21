@@ -6,13 +6,13 @@ import { dist } from "../engine/math";
 import { obstacleAt } from "../engine/collision";
 import { balance } from "../config/balance";
 
-export function clearLine(a: Point, b: Point, r = 0.06) {
+export function clearLine(a: Point, b: Point, r = 0.06, floor = w.floor) {
   const steps = Math.ceil(dist(a, b) / 0.4);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     if (blocked(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) && r > 0.1)
       return false;
-    if (obstacleAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r))
+    if (obstacleAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r, floor))
       return false;
   }
   return true;
@@ -20,7 +20,7 @@ export function clearLine(a: Point, b: Point, r = 0.06) {
 const finder = new PF.AStarFinder({
   diagonalMovement: PF.DiagonalMovement.OnlyWhenNoObstacles,
 });
-export function detour(z: Point & { radius: number }, target: Point) {
+export function detour(z: Point & { radius: number }, target: Point, floor = w.floor) {
   const x = Math.floor(z.x) - 12,
     y = Math.floor(z.z) - 12;
   const grid = new PF.Grid(25, 25);
@@ -28,7 +28,7 @@ export function detour(z: Point & { radius: number }, target: Point) {
     for (let b = 0; b < 25; b++) {
       if (
         blocked(x + a + 0.5, y + b + 0.5) ||
-        obstacleAt(x + a + 0.5, y + b + 0.5, z.radius)
+        obstacleAt(x + a + 0.5, y + b + 0.5, z.radius, floor)
       )
         grid.setWalkableAt(a, b, false);
     }

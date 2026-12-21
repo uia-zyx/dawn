@@ -634,3 +634,17 @@ body:has(#film) #hud {
   color: #f2c887;
   font-size: clamp(11px, 1.8vh, 19px);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  #film, #film h2 { animation: none; }
+}
+
+#film footer { gap: .35rem; max-width: 92%; }
+#film button:disabled { opacity: .46; cursor: default; }
+#film button:focus-visible { outline: 2px solid #fff3dd; outline-offset: -2px; }
+@media (max-width: 550px) {
+  #film footer { right: 4%; left: 4%; max-width: none; justify-content: center; }
+  #film footer button { padding-inline: .33rem; }
+  #film p { width: 90%; margin-inline: 5%; }
+  #film h2 { right: 5%; }
+}

@@ -119,10 +119,10 @@ export function wound(s: Survivor, damage: number, attacker = false) {
   }
 }
 function run(s: Survivor, to: Point, dt: number) {
-  const direct = clearLine(s, to, 0.32);
+  const direct = clearLine(s, to, 0.32, 1);
   if (!direct && (s.nextPath ?? 0) <= w.elapsed) {
     s.nextPath = w.elapsed + 0.65;
-    s.path = detour({ ...s, radius: 0.32 }, to);
+    s.path = detour({ ...s, radius: 0.32 }, to, 1);
   }
   if (direct) s.path = [];
   while (
@@ -133,33 +133,44 @@ function run(s: Survivor, to: Point, dt: number) {
   const [x, z] = s.path?.[0] ?? [to.x, to.z];
   s.angle = Math.atan2(x - s.x, z - s.z);
   const speed = dist(s, to) > 6 ? 8.3 : 3.9;
+  const fromX = s.x, fromZ = s.z;
   const hit = moveEntity(
     s,
     Math.sin(s.angle) * speed * dt,
     Math.cos(s.angle) * speed * dt,
     0.32,
+    1,
   );
   if (hit?.type === "door" && s.follow) {
     w.openDoors.add(hit.id);
     hit.chunk.dirty = true;
   }
-  s.step += dt * speed * 1.9;
-  s.moving = true;
+  const moved = Math.hypot(s.x - fromX, s.z - fromZ);
+  s.step += moved * 1.9;
+  s.moving = moved > 0.002;
 }
 export function updatePeople(dt: number) {
   meet();
-  if (w.floor > 1 || w.lift) return;
+  const sameFloor = w.floor === 1 && !w.lift;
   for (const s of w.people) {
     const distance = dist(s, w.player);
     if (s.hp <= 0 || distance > 38) continue;
     s.cooldown -= dt;
     s.flash = Math.max(0, (s.flash ?? 0) - dt);
     s.moving = false;
-    const enemy = w.zombies
-      .filter((z) => z.hp > 0 && dist(z, s) < 14 && clearLine(s, z))
-      .sort((a, b) => dist(a, s) - dist(b, s))[0] as Zombie | undefined;
+    let enemy: Zombie | undefined;
+    let nearest = 14;
+    for (const z of w.zombies) {
+      if (z.hp <= 0) continue;
+      const distance = dist(z, s);
+      if (distance < nearest && clearLine(s, z, 0.06, 1)) {
+        enemy = z;
+        nearest = distance;
+      }
+    }
     const target =
-      s.hostile && distance < 17 && clearLine(s, w.player) ? w.player : enemy;
+      sameFloor && s.hostile && distance < 17 && clearLine(s, w.player, 0.06, 1)
+        ? w.player : enemy;
     if (target) {
       s.angle = Math.atan2(target.x - s.x, target.z - s.z);
       if (s.cooldown <= 0) {
@@ -180,12 +191,12 @@ export function updatePeople(dt: number) {
         } else hurtPlayer(8);
         if (w.player.hp <= 0) return;
       }
-    } else if (
+    } else if (sameFloor && (
       (s.follow && distance > 2.5) ||
       (s.hostile && distance < 24 && distance > 2)
-    )
+    ))
       run(s, w.player, dt);
-    else if (distance < 5)
+    else if (sameFloor && distance < 5)
       s.angle = Math.atan2(w.player.x - s.x, w.player.z - s.z);
   }
 }

@@ -1,6 +1,7 @@
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { sequence, type Shot } from "../config/film";
+import { subtitleDuration } from "../config/filmTiming";
 import { world as w } from "./state";
 import { useUI } from "../ui/store";
 import { scene, dynamic, camera, sun, ambient } from "./render";
@@ -13,6 +14,8 @@ let lens: FreeCamera,
   shots: Shot[] = [],
   index = 0,
   time = 0,
+  shotDuration = 6,
+  paused = false,
   beat = -1;
 let done: () => void;
 export function playFilm(chapter: number, after: () => void) {
@@ -27,8 +30,20 @@ export function playFilm(chapter: number, after: () => void) {
   w.state = "film";
   w.mouseDown = w.queuedShot = false;
   for (const k in keys) keys[k] = false;
+  paused = false;
   index = -1;
   nextShot();
+}
+export function previousShot() {
+  if (w.state !== "film" || index <= 0) return;
+  index -= 2;
+  nextShot();
+}
+export function toggleFilmPause() {
+  const film = useUI.getState().film;
+  if (w.state !== "film" || !film) return;
+  paused = !paused;
+  useUI.setState({ film: { ...film, paused } });
 }
 export function nextShot(skip = false) {
   if (w.state !== "film") return;
@@ -37,7 +52,8 @@ export function nextShot(skip = false) {
   index++;
   if (!skip && shots[index]) {
     const [, heading, subtitle] = shots[index];
-    useUI.setState({ film: { heading, subtitle, index, total: shots.length } });
+    shotDuration = subtitleDuration(subtitle);
+    useUI.setState({ film: { heading, subtitle, index, total: shots.length, paused } });
     return;
   }
   dynamic.offset = 0;
@@ -72,14 +88,15 @@ function score() {
   }
 }
 export function filmFrame(dt: number) {
-  time += Math.min(0.2, dt);
-  if (time >= 6) {
+  if (!paused) time += Math.min(0.2, dt);
+  if (time >= shotDuration) {
     nextShot();
     return;
   }
-  score();
+  if (!paused) score();
   const [set] = shots[index],
-    u = time / 6;
+    reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    u = reducedMotion ? 0.4 : time / shotDuration;
   const lab = set === "lab",
     dawn = set === "dawn" || set === "bus",
     train = set === "train";
@@ -299,7 +316,7 @@ export function filmFrame(dt: number) {
           );
       }
     }
-    if (!dawn)
+    if (!dawn && !reducedMotion)
       for (let i = 0; i < 350; i++)
         box(
           Math.sin(i * 18) * 15,

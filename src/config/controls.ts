@@ -21,6 +21,13 @@ export const bindings: Record<string, string> = Object.fromEntries(
 try {
   Object.assign(bindings, JSON.parse(localStorage.getItem("ds.keys") || "{}"));
 } catch {}
+export function keyLabel(action: string) {
+  const key = bindings[action] ?? action;
+  return ({
+    ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
+    Space: "Пробел", ShiftLeft: "Shift",
+  } as Record<string, string>)[key] ?? key.replace(/^Key/, "");
+}
 export function resolveKey(code: string) {
   const key = Object.keys(bindings).find((k) => bindings[k] === code);
   return key ?? (actions[code] ? "" : code);

@@ -10,7 +10,7 @@ import { CHUNK, chunks, destroyed } from "../engine/world";
 import { burst } from "../systems/particles";
 import { sound } from "../systems/audio";
 import { world } from "../engine/state";
-export function obstacleAt(x: number, z: number, radius = 0.4) {
+export function obstacleAt(x: number, z: number, radius = 0.4, floor = world.floor) {
   let minX = Math.floor((x - radius - 4.5) / CHUNK);
   let maxX = Math.floor((x + radius + 4.5) / CHUNK);
 
@@ -25,7 +25,7 @@ export function obstacleAt(x: number, z: number, radius = 0.4) {
 
       for (const o of chunk.objects) {
         if (
-          (o.floor && o.floor !== world.floor) ||
+          (o.floor && o.floor !== floor) ||
           o.hp <= 0 ||
           world.openDoors.has(o.id)
         )
@@ -48,6 +48,7 @@ export function moveEntity(
   dx: number,
   dz: number,
   radius: number,
+  floor = world.floor,
 ) {
   const can = (x: number, z: number) => {
     if (
@@ -63,12 +64,12 @@ export function moveEntity(
   };
   let hit = null;
 
-  let wall = obstacleAt(entity.x + dx, entity.z, radius);
+  let wall = obstacleAt(entity.x + dx, entity.z, radius, floor);
 
   if (!wall && can(entity.x + dx, entity.z)) entity.x += dx;
   else hit = wall;
 
-  wall = obstacleAt(entity.x, entity.z + dz, radius);
+  wall = obstacleAt(entity.x, entity.z + dz, radius, floor);
 
   if (!wall && can(entity.x, entity.z + dz)) entity.z += dz;
   else hit = wall;
