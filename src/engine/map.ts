@@ -67,6 +67,10 @@ export function drawMap() {
     ctx.fillRect(mx(d.x) - 1, mz(d.z) - 1, 3, 3);
   }
 
+  for (const s of world.people) {
+    ctx.fillStyle = s.hp <= 0 ? "#999" : s.hostile ? "#ff543b" : "#4cf3ba";
+    ctx.fillRect(mx(s.x) - 2, mz(s.z) - 2, 5, 5);
+  }
   for (const z of world.zombies) {
     if (z.hp <= 0 || world.floor > 1) continue;
     ctx.fillStyle = z.type === "tank" ? "#ff941d" : "#ff5252";

@@ -1,3 +1,6 @@
+import { tapeCount, tapeJournal } from "./recordings";
+import type { Action } from "../ui/store";
+import { playFilm } from "../engine/cinema";
 import { voices, memory } from "../config/voices";
 import { zones } from "../config/anomalies";
 import { show } from "../ui/store";
@@ -33,28 +36,38 @@ export function journal() {
         )
         .slice(-4)
         .join("\n"),
-    world.seen.length
-      ? [
-          [
-            "Наблюдения",
-            () =>
-              show(
-                "Аномалии",
-                world.seen
-                  .map((i) => zones[i].name + " · " + zones[i].note)
-                  .join("\n\n"),
-                [["Вернуться", resumeGame]],
-              ),
-          ],
-          ["Вернуться", resumeGame],
-        ]
-      : [["Вернуться", resumeGame]],
+    [
+      ["Вернуться", resumeGame],
+      ...(!world.survival
+        ? [
+            [
+              "Бумажные звёзды · " + tapeCount() + " / 3",
+              () => tapeJournal(journal),
+            ] as Action,
+          ]
+        : []),
+      ...(world.seen.length
+        ? ([
+            [
+              "Наблюдения",
+              () =>
+                show(
+                  "Аномалии",
+                  world.seen
+                    .map((i) => zones[i].name + " · " + zones[i].note)
+                    .join("\n\n"),
+                  [["Вернуться", resumeGame]],
+                ),
+            ],
+          ] as Action[])
+        : []),
+    ],
   );
 }
 export function finish(name: string) {
   world.ending = name;
   save();
-  journal();
+  playFilm(14, journal);
 }
 export function contact() {
   if (world.zone === 1) return notify("Радиосвязь недоступна");
@@ -68,10 +81,18 @@ export function contact() {
   sound(540, 0.13);
   const n = world.choices.length;
   const [speaker, line] = voices[n];
-  const story = memory(n, world.choices) + g.text;
+  const actor = world.people.find((p) => p.id === n);
+  const recording =
+    !!actor &&
+    (actor.hp <= 0 || actor.hostile || dist(actor, world.player) > 5);
+  const story =
+    (recording ? "Архивная запись · " + speaker + "\n" : "") +
+    memory(n, world.choices) +
+    g.text;
   if (n === 13) {
     const support = world.choices.filter(Boolean).length;
     const options = ["Тишина"];
+    if (tapeCount() >= 3) options.push("Бумажные звёзды");
     if (world.choices[8] && world.choices[11] && support >= 7)
       options.push("Новый рассвет");
     if (world.choices[9] && support >= 4) options.push("Последний поезд");
@@ -95,11 +116,17 @@ export function contact() {
       world.player.meds++;
       weapons[1].reserve += 30;
     }
+    if (yes && actor && !recording && [2, 5, 7, 12].includes(n))
+      actor.follow = true;
+    if (n === 4 && yes) world.supplies.fuel += 2;
+    if (n === 6 && yes) world.vitals.temp = 37;
+    if (n === 9 && yes) world.supplies.food += 3;
     if (n === 3) changeWeather(4);
     if (n === 6) changeWeather(2);
     if (n === 12 && yes) for (let i = 0; i < 2; i++) spawnZombie();
     world.player.invincible = 2;
     save();
+    if ([3, 7, 10].includes(n)) return playFilm(n + 1, resumeGame);
     resumeGame();
     notify(
       yes
@@ -111,7 +138,7 @@ export function contact() {
     [g.yes, () => choose(true)],
     [g.no, () => choose(false)],
     [
-      "Поговорить · " + speaker,
+      (recording ? "Прослушать · " : "Поговорить · ") + speaker,
       () => show(speaker, "«" + line + "»", [["Вернуться к выбору", contact]]),
     ],
   ]);

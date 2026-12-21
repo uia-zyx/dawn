@@ -1,6 +1,7 @@
+import { tapeAction } from "./recordings";
 import { world as w } from "../engine/state";
-import { chunks, collected, destroyed } from "../engine/world";
-import { atBuilding, ruinKey } from "../engine/region";
+import { chunks, collected } from "../engine/world";
+import { atBuilding } from "../engine/region";
 import { dist, seeded } from "../engine/math";
 import { show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
@@ -35,34 +36,7 @@ export function nearbyAction() {
   if (w.player.car) return;
   const s = atBuilding(w.player);
   if (!s) return;
-  if (
-    s.floors > 1 &&
-    !destroyed.has(ruinKey(s)) &&
-    dist(w.player, { x: s.x - 2, z: s.z + 3 }) < 1.95
-  ) {
-    return {
-      label: "ЛЕСТНИЦА",
-      run() {
-        w.state = "reading";
-        const actions: Action[] = [];
-        for (const n of [w.floor + 1, w.floor - 1])
-          if (n >= 1 && n <= s.floors)
-            actions.push([
-              (n > w.floor ? "Подняться" : "Спуститься") + " · этаж " + n,
-              () => {
-                w.floor = n;
-                for (const c of chunks.values()) c.dirty = true;
-                save();
-                resumeGame();
-              },
-            ]);
-        show(s.name, "Этаж " + w.floor + " из " + s.floors, [
-          ...actions,
-          ["Остаться", resumeGame],
-        ]);
-      },
-    };
-  }
+  if (w.lift) return;
   for (const chunk of chunks.values())
     for (const o of chunk.objects)
       if (
@@ -93,7 +67,7 @@ export function nearbyAction() {
           show(
             "Ящик · этаж " + w.floor,
             items.length ? "Выберите припасы для рюкзака." : "Здесь пусто.",
-            [...actions, ["Закрыть", resumeGame]],
+            [...actions, ...tapeAction(s!, inspect), ["Закрыть", resumeGame]],
           );
         }
         return { label: "ОСМОТРЕТЬ ЯЩИК", run: inspect };

@@ -20,7 +20,7 @@ export function clearLine(a: Point, b: Point, r = 0.06) {
 const finder = new PF.AStarFinder({
   diagonalMovement: PF.DiagonalMovement.OnlyWhenNoObstacles,
 });
-function detour(z: Zombie, target: Point) {
+export function detour(z: Point & { radius: number }, target: Point) {
   const x = Math.floor(z.x) - 12,
     y = Math.floor(z.z) - 12;
   const grid = new PF.Grid(25, 25);

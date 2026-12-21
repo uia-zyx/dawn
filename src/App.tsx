@@ -1,3 +1,4 @@
+import { Film } from "./ui/Film";
 import { useEffect } from "react";
 import { world } from "./engine/state";
 import { launch } from "./systems/session";
@@ -23,6 +24,7 @@ export function App() {
   return (
     <>
       <Hud />
+      <Film />
       {useUI((s) => s.atlas) && <Atlas />}
       <Menu />
       <Modal />

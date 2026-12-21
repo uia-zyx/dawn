@@ -1,3 +1,4 @@
+import { playerHeight } from "./stairs";
 import { elevation } from "../engine/region";
 import { camera, projection } from "../engine/render";
 import { rand } from "../engine/math";
@@ -19,10 +20,11 @@ export function updateCamera(dt: number, instant = false) {
   camera.position.x += (targetX + sx - camera.position.x) * smooth;
 
   camera.position.y +=
-    (34 + elevation(targetX, targetZ) - camera.position.y) * smooth;
+    (34 + playerHeight() + elevation(targetX, targetZ) - camera.position.y) *
+    smooth;
 
   camera.position.z += (targetZ + 26 + sz - camera.position.z) * smooth;
 
-  projection(world.player.car ? 0.78 : 0.94, smooth);
+  projection(world.player.car ? 0.78 : 0.94 - playerHeight() * 0.008, smooth);
   world.shake *= Math.exp(-9 * dt);
 }

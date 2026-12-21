@@ -37,6 +37,7 @@ export function save() {
       version: 2,
       layout: 4,
       floor: world.floor,
+      lift: world.lift,
       spawnTime: world.spawnTime,
       waypoints: route.map(({ x, z }) => ({ x, z })),
       cuts: [...excavated],
@@ -65,6 +66,7 @@ export function save() {
       generated: [...generatedCars],
       destroyed: [...destroyed],
       collected: [...collected],
+      people: world.people,
       zombies: world.zombies,
       resting: resting(),
       damage: [...damage],
@@ -77,7 +79,9 @@ export function save() {
   }
 }
 export function restore(s: Snapshot) {
+  world.people = s.people;
   world.floor = s.floor;
+  world.lift = s.lift;
   world.spawnTime = s.spawnTime;
   s.cuts.forEach(([k, v]) => excavated.set(k, v));
   restoreHorde(s.resting);

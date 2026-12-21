@@ -1,9 +1,9 @@
+import { lane, storey, progress } from "./stairs";
 import { sites, ruinKey } from "./region";
 import { world } from "./state";
 import { destroyed, wallColors } from "./world";
 import { dynamic } from "./render";
 
-// Upper storeys share the walkable plane. Cut away everything above the active floor.
 export function buildings() {
   const p = world.player;
   for (const s of sites) {
@@ -21,36 +21,22 @@ export function buildings() {
       c: number,
     ) => dynamic.box(x + a, h, z + b, w, y, d, c);
     const inside = dx < r + 0.7 && Math.abs(dz) < r + 0.7;
-    if (inside || (dx < r + 1 && dz < 0 && -dz < r + 2.25 * n + 2)) {
-      if (n > 1) {
-        for (let i = 0; i < 7; i++)
-          box(
-            -2,
-            0.09 + i * 0.095,
-            3.8 - i * 0.33,
-            1.65,
-            0.18 + i * 0.19,
-            0.34,
-            0xb7af97,
-          );
-        box(-2.87, 0.9, 2.8, 0.1, 0.15, 2.5, 0xe6a43b);
-        if (inside) {
-          const c = [0x865347, 0x405e60, 0xa4774a][world.floor % 3];
-          box(0, 0.026, 0, 3, 0.04, 4, c);
-          for (let i of [-1, 1])
-            box(i * 1.35, 0.052, 0, 0.08, 0.02, 3.9, 0xcfa874);
-          for (let i = 0; i < world.floor; i++)
-            box(-2.72 + i * 0.2, 0.04, 4.2, 0.12, 0.06, 0.35, 0xffcb50);
-        }
-      }
-      continue;
-    }
+    if (!inside && dx < r + 1 && dz < 0 && -dz < r + 2.25 * n + 2) continue;
     const w = 2 * r + 1,
       paint = wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
-    for (let level = 1; level < n; level++) {
+    for (
+      let level = inside ? 0 : 1;
+      level < (inside ? world.floor - 1 : n);
+      level++
+    ) {
       const y = level * 2.8;
       box(0, y, 0, w + 0.4, 0.28, w + 0.45, 0x6a6860);
-      box(0, y + 1.4, 0, w, 2.7, w, paint);
+      if (inside) {
+        for (const side of [-1, 1]) {
+          box(0, y + 1.4, side * r, w, 2.7, 0.45, paint);
+          box(side * r, y + 1.4, 0, 0.45, 2.7, w, paint);
+        }
+      } else box(0, y + 1.4, 0, w, 2.7, w, paint);
       for (let i = -r + 2; i <= r - 2; i += 3) {
         const light = (k: number) =>
           Math.sin(k * 21 + level * 5 + x) > 0.79 ? 0xffc575 : 0x344454;
@@ -80,7 +66,54 @@ export function buildings() {
         );
       }
     }
-    const y = n * 2.8;
+    if (inside) {
+      const h = storey * (world.floor - 1);
+      const slab = (l: number, right: number, a: number, b: number) =>
+        box(
+          (l + right) / 2,
+          h - 0.09,
+          (a + b) / 2,
+          right - l,
+          0.18,
+          b - a,
+          0x956f4e,
+        );
+      if (world.floor > 1) {
+        const hole = lane(world.floor - 1);
+        slab(-r, r, -r, 0);
+        slab(-r, r, 4, r);
+        slab(-r, hole - 0.73, 0, 4);
+        slab(hole + 0.73, r, 0, 4);
+      }
+      for (const lower of [world.floor - 1, world.floor]) {
+        if (lower < 1 || lower >= n) continue;
+        const a = lane(lower);
+        for (let i = 0; i < 16; i++) {
+          const z = (i + 0.5) / 4,
+            y = storey * (lower - 1 + progress(lower, z));
+          box(a, y - 0.075, z, 1.42, 0.16, 0.25, 0xaca394);
+          box(a, y + 0.013, z, 1.39, 0.025, 0.04, i % 4 ? 0x574b3e : 0xffb23d);
+          if (i % 3 === 0)
+            box(a - 0.69, y + 0.36, z, 0.065, 0.75, 0.065, 0x51483c);
+          box(a - 0.69, y + 0.75, z, 0.09, 0.19, 0.26, 0xcc8b38);
+        }
+      }
+      if (n > 1) {
+        box(
+          1.8,
+          h + 0.023,
+          -0.4,
+          2.4,
+          0.04,
+          2,
+          [0x865347, 0x405e60, 0xa4774a][world.floor % 3],
+        );
+        for (let i = 0; i < world.floor; i++)
+          box(-3.4 + i * 0.18, h + 0.03, 4.25, 0.1, 0.05, 0.22, 0xffcb50);
+      }
+      continue;
+    }
+    const y = n * storey;
     if (n === 1 && ![0, 8, 12, 13].includes(kind)) {
       const metal = [0x834234, 0x445861, 0x466459][Math.abs(Math.floor(x)) % 3];
       for (let i = 0; i <= r; i++)

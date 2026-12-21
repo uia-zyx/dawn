@@ -117,3 +117,19 @@ it("interpolates heights across a chunk boundary", () => {
   expect(elevation(32, 0.5)).toBe(3);
   heights.clear();
 });
+
+import { sequence } from "../src/config/film";
+import { endings } from "../src/config/route";
+it("branches at the station and resolves each final transmission", () => {
+  expect(sequence(4, [true, true, true, true], "")).not.toEqual(
+    sequence(4, [false, false, false, false], ""),
+  );
+  expect(Object.keys(endings)).toHaveLength(6);
+  for (const [name, text] of Object.entries(endings)) {
+    const film = sequence(14, [], name);
+    expect(
+      film.some(([, title, caption]) => title === name && caption === text),
+    ).toBe(true);
+    expect(film.at(-1)?.[2]).toContain("Спасибо");
+  }
+});

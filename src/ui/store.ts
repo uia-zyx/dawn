@@ -9,6 +9,7 @@ interface Modal {
   form?: boolean | "keys";
 }
 interface UI {
+  film?: { heading: string; subtitle: string; index: number; total: number };
   atlas?: boolean;
   menu: boolean;
   paused: boolean;

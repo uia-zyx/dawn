@@ -1,3 +1,4 @@
+import { playerHeight } from "../engine/state";
 import { rand } from "../engine/math";
 import { world } from "../engine/state";
 export function burst(
@@ -13,7 +14,7 @@ export function burst(
 
     world.particles.push({
       x,
-      y,
+      y: y + playerHeight(),
       z,
       vx: rand(-speed, speed),
       vz: rand(-speed, speed),

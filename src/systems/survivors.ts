@@ -1,0 +1,191 @@
+import { world as w } from "../engine/state";
+import type { Survivor, Point, Zombie } from "../engine/types";
+import { route } from "../config/route";
+import { voices } from "../config/voices";
+import { moveEntity } from "../engine/collision";
+import { dist } from "../engine/math";
+import { clearLine, detour } from "./navigation";
+import { hurtPlayer } from "./player";
+import { killZombie } from "./infected";
+import { notify } from "./hud";
+import { noise, sound } from "./audio";
+import { show, type Action } from "../ui/store";
+import { save } from "./save";
+import { resumeGame } from "./session";
+
+export const nameOf = (s: Survivor) => voices[s.id][0].split(",")[0];
+export function meet() {
+  for (
+    let id = 0;
+    id <= Math.min(w.survival ? 1 : w.choices.length, route.length - 1);
+    id++
+  ) {
+    if (w.people.some((s) => s.id === id)) continue;
+    const point = route[id];
+    w.people.push({
+      id,
+      x: point.x + 1.24,
+      z: point.z - 0.44,
+      step: 0,
+      hp: 100,
+      angle: 0,
+      hostile: false,
+      follow: false,
+      cooldown: 0,
+    });
+  }
+}
+export function nearbyPerson() {
+  if (w.floor > 1 || w.lift || w.player.car) return;
+  return w.people
+    .filter((s) => dist(s, w.player) < 2.6 && clearLine(w.player, s))
+    .sort((a, b) => dist(w.player, a) - dist(w.player, b))[0];
+}
+export function speak(s: Survivor) {
+  w.state = "reading";
+  const actions: Action[] = [];
+  const end = () => {
+    save();
+    resumeGame();
+  };
+  if (s.hp <= 0) {
+    if (w.player.meds)
+      actions.push([
+        "Оказать помощь · 1 аптечка",
+        () => {
+          w.player.meds--;
+          s.hp = 60;
+          s.hostile = false;
+          end();
+        },
+      ]);
+  } else if (s.hostile) {
+    if (w.supplies.food)
+      actions.push([
+        "Предложить мир · 1 паёк",
+        () => {
+          w.supplies.food--;
+          s.hostile = false;
+          end();
+        },
+      ]);
+  } else {
+    actions.push([
+      s.follow ? "Жди здесь" : "За мной",
+      () => {
+        s.follow = !s.follow;
+        end();
+      },
+    ]);
+    if (s.hp < 100 && w.supplies.bandages)
+      actions.push([
+        "Перевязать · 1 бинт",
+        () => {
+          w.supplies.bandages--;
+          s.hp = Math.min(100, s.hp + 50);
+          end();
+        },
+      ]);
+    if (w.vitals.bleeding && s.hp > 50)
+      actions.push([
+        "Попросить перевязку",
+        () => {
+          w.vitals.bleeding = false;
+          end();
+        },
+      ]);
+  }
+  show(
+    voices[s.id][0] + " · " + Math.ceil(s.hp) + " ОЗ",
+    s.hp <= 0
+      ? "Нужна аптечка."
+      : s.hostile
+        ? "Бросай оружие! Есть что предложить?"
+        : voices[s.id][1],
+    [...actions, ["Уйти", resumeGame]],
+  );
+}
+export function wound(s: Survivor, damage: number, attacker = false) {
+  if (attacker) {
+    if (!s.hostile) notify(nameOf(s) + " открывает ответный огонь");
+    s.hostile = true;
+    s.follow = false;
+  }
+  s.hp = Math.max(0, s.hp - damage);
+  s.flash = 0.16;
+  if (!s.hp) {
+    s.follow = false;
+    notify(nameOf(s) + " ранен · нужна аптечка");
+  }
+}
+function run(s: Survivor, to: Point, dt: number) {
+  const direct = clearLine(s, to, 0.32);
+  if (!direct && (s.nextPath ?? 0) <= w.elapsed) {
+    s.nextPath = w.elapsed + 0.65;
+    s.path = detour({ ...s, radius: 0.32 }, to);
+  }
+  if (direct) s.path = [];
+  while (
+    s.path?.length &&
+    Math.hypot(s.x - s.path[0][0], s.z - s.path[0][1]) < 0.32
+  )
+    s.path.shift();
+  const [x, z] = s.path?.[0] ?? [to.x, to.z];
+  s.angle = Math.atan2(x - s.x, z - s.z);
+  const speed = dist(s, to) > 6 ? 8.3 : 3.9;
+  const hit = moveEntity(
+    s,
+    Math.sin(s.angle) * speed * dt,
+    Math.cos(s.angle) * speed * dt,
+    0.32,
+  );
+  if (hit?.type === "door" && s.follow) {
+    w.openDoors.add(hit.id);
+    hit.chunk.dirty = true;
+  }
+  s.step += dt * speed * 1.9;
+  s.moving = true;
+}
+export function updatePeople(dt: number) {
+  meet();
+  if (w.floor > 1 || w.lift) return;
+  for (const s of w.people) {
+    const distance = dist(s, w.player);
+    if (s.hp <= 0 || distance > 38) continue;
+    s.cooldown -= dt;
+    s.flash = Math.max(0, (s.flash ?? 0) - dt);
+    s.moving = false;
+    const enemy = w.zombies
+      .filter((z) => z.hp > 0 && dist(z, s) < 14 && clearLine(s, z))
+      .sort((a, b) => dist(a, s) - dist(b, s))[0] as Zombie | undefined;
+    const target =
+      s.hostile && distance < 17 && clearLine(s, w.player) ? w.player : enemy;
+    if (target) {
+      s.angle = Math.atan2(target.x - s.x, target.z - s.z);
+      if (s.cooldown <= 0) {
+        s.cooldown = 0.82 + 0.08 * (s.id % 4);
+        noise(0.12, 0.06);
+        sound(103, 0.09, 0.045);
+        w.tracers.push({
+          x: (s.x + target.x) / 2,
+          z: (s.z + target.z) / 2,
+          length: dist(s, target),
+          angle: s.angle,
+          life: 0.13,
+        });
+        if ("radius" in target) {
+          target.hp -= 29;
+          target.flash = 0.1;
+          if (target.hp <= 0) killZombie(target, false);
+        } else hurtPlayer(8);
+        if (w.player.hp <= 0) return;
+      }
+    } else if (
+      (s.follow && distance > 2.5) ||
+      (s.hostile && distance < 24 && distance > 2)
+    )
+      run(s, w.player, dt);
+    else if (distance < 5)
+      s.angle = Math.atan2(w.player.x - s.x, w.player.z - s.z);
+  }
+}

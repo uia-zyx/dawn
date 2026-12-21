@@ -1,3 +1,4 @@
+import { playerHeight } from "./state";
 import { elevation } from "../engine/region";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -100,7 +101,7 @@ export function aim(x: number, y: number) {
         camera.orthoTop! *
         (Math.hypot(34, 26) / 34),
   };
-  const base = hit.z - ((camera.position.y - 35) * 26) / 34;
+  const base = hit.z - ((camera.position.y - 35 - playerHeight()) * 26) / 34;
   for (let n = 0; n < 3; n++)
     hit.z = base + (elevation(hit.x, hit.z) * 26) / 34;
   return hit;

@@ -1,3 +1,4 @@
+import { playerHeight } from "./stairs";
 import { sky } from "../systems/weather";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
@@ -67,7 +68,7 @@ export function lighting() {
     sources.unshift({
       x: p.x + Math.sin(p.angle),
       z: p.z + Math.cos(p.angle),
-      y: 1.5,
+      y: 1.5 + playerHeight(),
       power: 6,
       until: 0,
     });

@@ -1,9 +1,11 @@
+import { filmFrame } from "../engine/cinema";
+import { updatePeople } from "./survivors";
 import { lighting } from "../engine/lighting";
 import { updateZone } from "./anomalies";
 import { gamepad } from "./gamepad";
 import { balance } from "../config/balance";
 import { updateVitals } from "./survival";
-import { scene,adapt } from "../engine/render";
+import { scene, adapt } from "../engine/render";
 import { updateWorld } from "../engine/world";
 import { updateParticles } from "../systems/particles";
 import { updatePlayer } from "../systems/player";
@@ -27,9 +29,15 @@ export let previous = performance.now();
 export function loop(now: number) {
   requestAnimationFrame(loop);
 
-  if(world.state==="playing")adapt((now-previous)/1000);let dt = Math.min(0.04, (now - previous) / 1000);
+  if (world.state === "playing") adapt((now - previous) / 1000);
+  let dt = Math.min(0.04, (now - previous) / 1000);
+  const dtFilm = (now - previous) / 1000;
   previous = now;
 
+  if (world.state === "film") {
+    filmFrame(dtFilm);
+    return;
+  }
   gamepad();
   if (world.state === "playing") {
     world.elapsed += dt;
@@ -41,6 +49,8 @@ export function loop(now: number) {
     updatePlayer(dt);
     updateWorld();
 
+    updatePeople(dt);
+    if (world.state !== "playing") return;
     updateZombies(dt);
 
     if (world.state !== "playing") return;

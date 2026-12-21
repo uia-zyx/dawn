@@ -1,3 +1,5 @@
+import { playFilm } from "../engine/cinema";
+import { meet } from "./survivors";
 import { del } from "idb-keyval";
 
 import { route } from "../config/route";
@@ -122,12 +124,13 @@ export function launch(load: boolean, free = false) {
   generate(world.seed);
 
   createInitialCar(load && saved!.layout >= 4);
+  meet();
   updateWorld();
   updateCamera(0, true);
   startGame(load);
   if (!free && !load) {
     save();
-    journal();
+    playFilm(0, journal);
   }
 }
 export function createInitialCar(load: boolean) {

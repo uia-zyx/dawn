@@ -42,6 +42,7 @@ export const schema = z.object({
   fires: z.array(point.extend({ until: num })).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   layout: z.int().default(3),
+  lift: num.min(-2.8).max(2.8).default(0),
   floor: z.int().min(1).max(9).default(1),
   spawnTime: num.default(35),
   version: z.literal(2).default(2),
@@ -87,6 +88,19 @@ export const schema = z.object({
   generated: items,
   destroyed: items,
   collected: items,
+  people: z
+    .array(
+      body.extend({
+        id: z
+          .int()
+          .min(0)
+          .max(route.length - 1),
+        hostile: flag,
+        follow: flag,
+        cooldown: num,
+      }),
+    )
+    .default([]),
   zombies: z.array(zombie),
   resting: z.array(zombie).default([]),
   damage: z.array(z.tuple([z.string(), num])).default([]),

@@ -1,3 +1,5 @@
+import { wound } from "./survivors";
+import { dist } from "../engine/math";
 import { streamHorde } from "./persistence";
 import { blocked } from "../engine/region";
 import { balance } from "../config/balance";
@@ -62,14 +64,14 @@ export function spawnZombie() {
   });
 }
 
-export function killZombie(z: Zombie) {
+export function killZombie(z: Zombie, byPlayer = true) {
   if (z.fallenAt !== undefined) return;
 
   z.fallenAt = world.elapsed;
   z.memory = 0;
   z.kx = z.kz = 0;
   z.hp = 0;
-  world.kills++;
+  if (byPlayer) world.kills++;
 
   if (Math.random() < 0.23) {
     world.drops.push({
@@ -125,7 +127,12 @@ export function updateZombies(dt: number) {
 
     z.attack -= dt;
     z.flash -= dt;
-    const target = pursue(z, dt, night);
+    const human = world.people
+      .filter((p) => p.hp > 0 && dist(p, z) < 9 && clearLine(p, z, 0.31))
+      .sort((a, b) => dist(a, z) - dist(b, z))[0];
+    const victim =
+      human && dist(human, z) < dist(world.player, z) ? human : world.player;
+    const target = victim === world.player ? pursue(z, dt, night) : victim;
     if (!target) continue;
     let dx = target.x - z.x;
     let dz = target.z - z.z;
@@ -162,8 +169,8 @@ export function updateZombies(dt: number) {
     let attackRange = world.player.car ? 1.85 : 0.95;
 
     if (
-      Math.hypot(world.player.x - z.x, world.player.z - z.z) > attackRange ||
-      !clearLine(z, world.player)
+      dist(victim, z) > (victim === world.player ? attackRange : 1) ||
+      !clearLine(z, victim)
     ) {
       let speed = z.speed * (night ? 1.16 : 1);
 
@@ -179,7 +186,8 @@ export function updateZombies(dt: number) {
         z.attack = 0.68;
       }
     } else if (z.attack <= 0) {
-      if (world.player.car) {
+      if ("id" in victim) wound(victim, 13);
+      else if (world.player.car) {
         world.player.car.hp -= z.type === "tank" ? 12 : 5;
 
         if (world.player.car.hp <= 0) explodeCar(world.player.car);

@@ -1,3 +1,4 @@
+import { wound } from "./survivors";
 import { elevation } from "../engine/region";
 import { weapons } from "../config/weapons";
 import { rand } from "../engine/math";
@@ -73,6 +74,21 @@ export function shoot() {
       }
     }
 
+    if (world.floor === 1 && !world.lift)
+      for (const person of world.people) {
+        const x = person.x - world.player.x,
+          z = person.z - world.player.z,
+          along = x * vx + z * vz;
+        if (
+          person.hp > 0 &&
+          along > 0 &&
+          along < nearest &&
+          Math.abs(x * vz - z * vx) < 0.45
+        ) {
+          nearest = along;
+          target = person;
+        }
+      }
     // Проверка препятствий
 
     for (let t = 0.35; t < nearest; t += 0.19) {
@@ -94,7 +110,8 @@ export function shoot() {
       }
     }
 
-    if (target) {
+    if (target && "id" in target) wound(target, w.damage, true);
+    else if (target) {
       target.hp -= w.damage;
       target.flash = 0.11;
 

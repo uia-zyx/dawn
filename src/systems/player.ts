@@ -1,3 +1,4 @@
+import { walkStairs } from "../engine/stairs";
 import { swimming } from "../engine/river";
 import { balance } from "../config/balance";
 import { aim } from "../engine/render";
@@ -60,7 +61,8 @@ export function updatePlayer(dt: number) {
   if (world.player.moving) {
     world.player.step += dt * (running ? 14 : 9);
 
-    moveEntity(world.player, dx * speed * dt, dz * speed * dt, 0.38);
+    if (!walkStairs(dx * speed * dt, dz * speed * dt))
+      moveEntity(world.player, dx * speed * dt, dz * speed * dt, 0.38);
   }
 
   const aimPoint = aim(mouse.x, mouse.y);

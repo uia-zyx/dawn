@@ -3,6 +3,7 @@ import type {
   Car,
   Player,
   Zombie,
+  Survivor,
   Particle,
   Tracer,
   Drop,
@@ -27,6 +28,7 @@ export const world = {
   currentWeapon: 0,
   shootCD: 0,
   reloadTime: 0,
+  people: [] as Survivor[],
   zombies: [] as Zombie[],
   particles: [] as Particle[],
   drops: [] as Drop[],
@@ -37,6 +39,7 @@ export const world = {
   elapsed: 0,
   waveTime: 0,
   floor: 1,
+  lift: 0,
   spawnTime: 35,
   dayTime: 9,
   state: "menu",
@@ -72,3 +75,5 @@ export const world = {
 try {
   world.record = Number(localStorage.getItem("deadBlocksRecord") || 0);
 } catch (e) {}
+export const storey = 2.8;
+export const playerHeight = () => storey * (world.floor - 1) + world.lift;

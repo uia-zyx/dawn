@@ -23,8 +23,17 @@ export interface Person extends Point {
   hp: number;
   step: number;
   moving?: boolean;
+  outfit?: number;
   type?: string;
   flash?: number;
+}
+export interface Survivor extends Person {
+  id: number;
+  hostile: boolean;
+  follow: boolean;
+  cooldown: number;
+  nextPath?: number;
+  path?: number[][];
 }
 export interface Player extends Person {
   stamina: number;

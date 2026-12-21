@@ -28,6 +28,10 @@ with sync_playwright() as api:
         page.wait_for_selector('#hud')
     page.fill(".seed input","winter")
     page.click("#start")
+    page.wait_for_selector("#film")
+    key("Enter")
+    page.wait_for_function("document.querySelector('#film h2').innerText.includes('СТАНЦИЯ')")
+    key("Escape")
     select()
     page.mouse.click(520,235)
     page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
@@ -70,6 +74,33 @@ with sync_playwright() as api:
     assert read()['choices']==[True]
     print('PASS driving, fuel, save, weather, weapons, backpack, first objective')
     s=read()
+    from copy import deepcopy
+    ally=deepcopy(s)
+    p=ally["player"]
+    ally["currentWeapon"]=0
+    ally["zombies"]=[]
+    ally["people"][0].update(x=p["x"],z=p["z"]-2,follow=False,hostile=False,hp=100,cooldown=0)
+    load(ally)
+    key("e")
+    page.get_by_text("За мной",exact=True).click()
+    assert read()["people"][0]["follow"]
+    page.mouse.click(480,150)
+    page.wait_for_function("document.querySelector('#message').innerText.includes('ответный')")
+    key("Escape")
+    fight=read()
+    assert fight["people"][0]["hostile"] and fight["people"][0]["hp"]<100 and fight["people"][0]["cooldown"]>0
+    load(fight)
+    key("e")
+    page.get_by_text("Предложить мир",exact=False).click()
+    assert not read()["people"][0]["hostile"]
+    ally=read()
+    ally["people"][0]["cooldown"]=0
+    ally["zombies"]=[dict(x=p["x"],z=p["z"]-4,angle=0,hp=15,step=0,type="normal",flash=0,speed=0,radius=.4,attack=5,kx=0,kz=0,dead=False)]
+    load(ally)
+    page.wait_for_timeout(600)
+    key("Escape")
+    assert read()["zombies"][0]["hp"]==0 and read()["kills"]==ally["kills"]
+    print("PASS recruitment, hostility, return fire, truce and zombie defence")
     s['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1)
     load(s)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
@@ -96,17 +127,25 @@ with sync_playwright() as api:
     assert read()["supplies"]["food"]==s["supplies"]["food"]+1
     assert read()["fires"]
     print("PASS fishing, fire, boiled water, cooking")
-    from copy import deepcopy
     fixture=deepcopy(s)
     fixture["seed"]=original
     site=fixture["waypoints"][2]
-    fixture["player"].update(x=site["x"]-2,z=site["z"]+3)
+    fixture["player"].update(x=site["x"]-2.8,z=site["z"]+4.4)
     load(fixture)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ЛЕСТНИЦА')")
-    key("e")
-    page.get_by_text("Подняться",exact=False).click()
+    page.keyboard.down("w")
+    page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('Этаж 2')")
+    page.keyboard.up("w")
+    key("Escape")
     assert read()["floor"]==2
     upstairs=read()
+    assert upstairs["lift"]==0
+    key("Escape")
+    page.keyboard.down("s")
+    page.wait_for_function("!document.querySelector('#worldInfo').innerText.includes('Этаж')")
+    page.keyboard.up("s")
+    key("Escape")
+    assert read()["floor"]==1
     upstairs["player"].update(x=site["x"]+2,z=site["z"]+1.6)
     load(upstairs)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ЯЩИК')")
@@ -140,6 +179,8 @@ with sync_playwright() as api:
     load(fixture)
     page.get_by_text("Вы погибли",exact=True).wait_for()
     select()
+    page.wait_for_selector("#film")
+    key("Escape")
     page.get_by_role("heading",name="Последний автобус",exact=True).wait_for()
     reset=read()
     assert reset["seed"]==original and reset["choices"]==[] and reset["player"]["hp"]==100
@@ -155,11 +196,20 @@ with sync_playwright() as api:
             page.get_by_text(name,exact=True).wait_for()
         page.get_by_text(names[0],exact=True).click()
         assert read()['ending']==names[0]
+        page.wait_for_selector("#film")
+        key("Enter")
+        page.get_by_role("heading",name=names[0]).wait_for()
+        key("Escape")
+    s['collected']+=["tape:1:0","tape:2:0","tape:3:0"]
+    load(s)
+    key("q")
+    page.get_by_text("Бумажные звёзды",exact=True).click()
+    assert read()["ending"]=="Бумажные звёзды"
     page.reload()
     page.click("#free")
     page.fill("#modal input","test-seed")
     select()
     page.wait_for_function("document.querySelector('#wave').innerText==='ВЫЖИВАНИЕ'")
     assert not errors, errors
-    print("PASS five ending options and survival")
+    print("PASS six ending options and survival")
     browser.close()

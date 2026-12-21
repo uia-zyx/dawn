@@ -1,3 +1,4 @@
+import { atBuilding } from "./region";
 import { landscape } from "./landscape";
 import { expandAround } from "./region";
 import { route } from "../config/route";
@@ -391,11 +392,15 @@ export function rebuildChunk(chunk: Chunk) {
     if (h === 3.2 || cut) continue;
     batch.box(x, y - cut, z, w, h, d, c);
   }
+  const active = world.floor > 1 ? atBuilding(world.player) : undefined;
   for (const o of chunk.objects) {
     const { x, z, w, d, color, height } = o;
 
-    if (o.floor && o.floor !== world.floor) continue;
-    batch.offset = elevation(x, z);
+    const upper =
+      active &&
+      Math.max(Math.abs(x - active.x), Math.abs(z - active.z)) <= active.radius;
+    if (o.floor && o.floor !== (upper ? world.floor : 1)) continue;
+    batch.offset = elevation(x, z) + (upper ? (world.floor - 1) * 2.8 : 0);
     if (o.hp < o.maxHp) {
       batch.box(x, 0.23, z, w + 0.22, 0.31, d + 0.22, 0x4c3a32);
     }
@@ -482,7 +487,10 @@ export function rebuildChunk(chunk: Chunk) {
         );
       batch.box(x, 1.1, z, w + 0.2, 0.12, d + 0.2, 0xe0c49c);
     } else if (o.type === "door") {
-      if (world.openDoors.has(o.id)) {
+      if (upper) {
+        batch.box(x, 0.52, z, w, 1.04, d, color);
+        batch.box(x, 1.05, z, w + 0.14, 0.12, d + 0.14, 0x393e40);
+      } else if (world.openDoors.has(o.id)) {
         batch.box(x, 0.13, z, w, 0.06, d, 0xcaa661);
       } else {
         batch.box(x, 1, z, w, 2, d, color);

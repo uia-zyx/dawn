@@ -1,4 +1,6 @@
-import { route } from "../config/route";
+import { atBuilding } from "./region";
+import { playerHeight } from "./stairs";
+
 import { buildings } from "./buildings";
 import { elevation } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
@@ -28,8 +30,11 @@ export function localBox(
 
   dynamic.box(
     entity.x + (lx * c + lz * s) * scale,
-    elevation(entity.x, entity.z) +
-      (swimming(entity) ? -0.64 : 0) +
+    (world.state === "film"
+      ? 0
+      : (entity === world.player ? playerHeight() : 0) +
+        elevation(entity.x, entity.z) +
+        (swimming(entity) ? -0.64 : 0)) +
       y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
     entity.z + (-lx * s + lz * c) * scale,
     w * scale,
@@ -61,7 +66,7 @@ export function drawPerson(e: Person, zombie = false) {
         ? 0x9b653c
         : 0x465b54
     : e.type === "civilian"
-      ? [0x375661, 0x835240, 0xa49b7b][Math.abs(Math.floor(e.x)) % 3]
+      ? [0x375661, 0x835240, 0xa49b7b][(e.outfit ?? 0) % 3]
       : 0x70683b;
 
   const pants = zombie ? 0x393e44 : 0x27364b;
@@ -91,7 +96,7 @@ export function drawPerson(e: Person, zombie = false) {
 
   // Тень
 
-  b(0, 0.075, 0.05, 0.92, 0.025, 0.62, 0x354734);
+  if (world.state !== "film") b(0, 0.075, 0.05, 0.92, 0.025, 0.62, 0x354734);
 
   // Ноги
 
@@ -124,9 +129,18 @@ export function drawPerson(e: Person, zombie = false) {
     b(0, 1.84, -0.03, 0.55, 0.12, 0.45, 0x384830);
   } else {
     if (e.type === "civilian") {
+      b(0, 1.56, -0.25, 0.62, 0.49, 0.13, 0x42322b);
+      b(0, 1.48, 0.296, 0.14, 0.035, 0.02, 0x863e2c);
+      b(0, 1.41, 0.03, 0.64, 0.12, 0.58, shirt);
+      b(0, 0.84, 0.225, 0.7, 0.08, 0.04, 0x42302a);
+      b(0.18, 1.04, 0.23, 0.21, 0.16, 0.03, 0xbc916b);
+      b(-0.16, 1.04, 0.23, 0.19, 0.16, 0.03, 0x413b32);
+      b(0, 1, -0.28, 0.53, 0.6, 0.22, 0x474131);
+      if ((e.flash ?? 0) > 0) b(0, 1, 0.04, 0.74, 0.66, 0.49, 0xffb19c);
+
       for (const side of [-1, 1]) {
-        b(side * 0.42, 1, 0, 0.19, 0.56, 0.27, shirt);
-        b(side * 0.42, 0.65, 0.05, 0.18, 0.2, 0.2, skin);
+        b(side * 0.42, 1, walk * side, 0.19, 0.56, 0.27, shirt);
+        b(side * 0.42, 0.65, 0.05 + walk * side, 0.18, 0.2, 0.2, skin);
       }
       return;
     }
@@ -285,22 +299,6 @@ export function drawCar(car: Car) {
       broken ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
     );
   }
-
-  if (world.player.car === car && (world.dayTime < 7 || world.dayTime > 19)) {
-    for (let side of [-1, 1]) {
-      for (let i = 1; i < 6; i++) {
-        b(
-          side * 0.58,
-          0.105,
-          2 + i * 0.8,
-          0.65 + i * 0.15,
-          0.025,
-          0.74,
-          0xb5ab77,
-        );
-      }
-    }
-  }
 }
 
 export function renderModels() {
@@ -310,24 +308,17 @@ export function renderModels() {
   drawFires();
   if (world.floor === 1) {
     beacon();
-    for (let i = 0; i < route.length; i++) {
-      const point = route[i];
-      if (
-        world.survival ||
-        i > world.choices.length ||
-        dist(point, world.player) > 35
-      )
+    for (const s of world.people) {
+      if (dist(s, world.player) > 35) continue;
+      const i = s.id,
+        npc = { ...s, type: "civilian", outfit: i };
+      if (s.hp <= 0) {
+        localBox(npc, 0, 0.24, 0, 0.72, 0.44, 1.52, 0x35454d);
+        localBox(npc, 0, 0.27, 0.87, 0.5, 0.5, 0.5, 0xd3986b);
+        localBox(npc, 0, 0.52, 0, 0.52, 0.06, 0.14, 0xed4638);
+        localBox(npc, 0, 0.53, 0, 0.14, 0.06, 0.52, 0xed4638);
         continue;
-      const x = point.x + 1.24,
-        z = point.z - 0.44;
-      const npc = {
-        x,
-        z,
-        angle: Math.atan2(world.player.x - x, world.player.z - z),
-        hp: 100,
-        step: 0,
-        type: "civilian",
-      };
+      }
       drawPerson(npc);
       localBox(
         npc,
@@ -339,14 +330,27 @@ export function renderModels() {
         0.58,
         [0x91422c, 0x35383e, 0xe9e1d0, 0x34506b][i % 4],
       );
-      localBox(npc, 0, 1.23, 0.02, 0.78, 0.21, 0.53, 0xe49836);
+      localBox(
+        npc,
+        0,
+        1.23,
+        0.02,
+        0.78,
+        0.21,
+        0.53,
+        s.hostile ? 0xd13323 : s.follow ? 0x3ac889 : 0xe49836,
+      );
+      localBox(npc, 0.28, 1, 0.48, 0.18, 0.18, 0.92, 0x242527);
+      localBox(npc, 0.28, 1, 0.26, 0.19, 0.23, 0.47, 0x794e36);
+      if (s.cooldown > 0.77 + 0.08 * (i % 4))
+        localBox(npc, 0.28, 1, 1, 0.17, 0.17, 0.27, 0xffca44);
     }
   }
 
   if (!world.player.car) drawPerson(world.player);
 
   for (const z of world.zombies) {
-    if (world.floor > 1) continue;
+    if (world.floor > 1 && atBuilding(z) === atBuilding(world.player)) continue;
     if (z.fallenAt !== undefined) {
       const f = Math.min(1, (world.elapsed - z.fallenAt) / 0.48),
         a = (f * f * Math.PI) / 2;
@@ -417,7 +421,7 @@ export function renderModels() {
   for (const t of world.tracers) {
     dynamic.box(
       t.x,
-      1.15 + elevation(world.player.x, world.player.z),
+      1.15 + playerHeight() + elevation(world.player.x, world.player.z),
       t.z,
       0.073,
       0.073,
@@ -435,7 +439,7 @@ export function renderModels() {
       const p = weatherParticles[i];
       dynamic.box(
         world.player.x + p.x,
-        p.y + elevation(world.player.x, world.player.z),
+        p.y + playerHeight() + elevation(world.player.x, world.player.z),
         world.player.z + p.z,
         snow ? 0.105 : 0.035,
         snow ? 0.105 : 0.55,

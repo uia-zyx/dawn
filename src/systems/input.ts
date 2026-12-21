@@ -1,3 +1,4 @@
+import { nextShot } from "../engine/cinema";
 import { excavate } from "./excavate";
 import { weapons } from "../config/weapons";
 import { resolveKey } from "../config/controls";
@@ -43,6 +44,13 @@ addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.defaultPrevented || useUI.getState().modal) return;
+  if (world.state === "film") {
+    if (["Escape", "Enter", "Space"].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) nextShot(e.code === "Escape");
+    }
+    return;
+  }
   const code = resolveKey(e.code);
   keys[code] = true;
 
@@ -66,6 +74,7 @@ addEventListener("keydown", (e) => {
 
   if (world.state !== "playing") return;
 
+  if (world.lift && ["KeyE", "KeyG", "KeyQ"].includes(code)) return;
   if (world.floor > 1 && ["KeyG", "KeyQ"].includes(code)) return;
   if (code === "KeyG") return excavate();
   if (code === "KeyQ") return contact();

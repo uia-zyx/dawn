@@ -130,7 +130,11 @@ export function damageObject(o: Prop, amount: number) {
         !collapsing
       ) {
         destroyed.add(ruinKey(site));
-        if (atBuilding(world.player) === site) world.floor = 1;
+        if (atBuilding(world.player) === site) {
+          world.floor = 1;
+          world.lift = 0;
+          for (const c of chunks.values()) c.dirty = true;
+        }
         collapsing = true;
         for (const q of parts) damageObject(q, q.hp);
         collapsing = false;

@@ -1,3 +1,5 @@
+import { nearbyPerson, nameOf } from "../systems/survivors";
+import { stairHint, playerHeight } from "../engine/stairs";
 import { nearbyAction } from "../systems/search";
 import { nearDoor } from "../systems/interactions";
 import clsx from "clsx";
@@ -51,7 +53,11 @@ export function Hud() {
     weapon = weapons[w.currentWeapon];
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
   const tip =
-    w.floor === 1 && range <= 3
+    (nearbyPerson() && !nearDoor() && !nearbyAction()
+      ? "[E] " + nameOf(nearbyPerson()!) + (range <= 3 ? " · [Q] СЮЖЕТ" : "")
+      : "") ||
+    stairHint() ||
+    (w.floor === 1 && range <= 3
       ? "[Q] ВЫЙТИ НА СВЯЗЬ"
       : c
         ? "[E] ВЫЙТИ"
@@ -61,7 +67,7 @@ export function Hud() {
             ? "[E] ДВЕРЬ"
             : nearestCar()
               ? "[E] СЕСТЬ В МАШИНУ"
-              : "";
+              : "");
   return (
     <div id="hud" style={{ display: menu ? "none" : "block" }}>
       <div id="stats" className="panel">
@@ -106,7 +112,9 @@ export function Hud() {
       <div id="mapPanel" className="panel">
         <div ref={mount} />
         <div id="worldInfo">
-          {w.floor > 1 && "Этаж " + w.floor + " · "}
+          {(w.floor > 1 || !!w.lift) &&
+            "Этаж " + w.floor + " · " + playerHeight().toFixed(1) + " м"}
+          {(w.floor > 1 || !!w.lift) && <br />}
           {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
@@ -131,7 +139,7 @@ export function Hud() {
       </div>
       <div id="controls">
         WASD — движение · SHIFT — бег
-        <br />E — действие · F — аптечка
+        <br />E — действие / спутник · F — аптечка
         <br />
         М — карта · G — копать
         <br />

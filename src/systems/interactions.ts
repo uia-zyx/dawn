@@ -1,3 +1,4 @@
+import { nearbyPerson, speak, wound } from "./survivors";
 import { nearbyAction } from "./search";
 import { world as w } from "../engine/state";
 import { chunks } from "../engine/world";
@@ -21,6 +22,8 @@ export function interact() {
   if (action) return action.run();
   if (w.floor > 1) return notify("Спуститесь на первый этаж по лестнице");
   const door = nearDoor();
+  const person = nearbyPerson();
+  if (!door && person) return speak(person);
   if (!door) return toggleCar();
   if (w.openDoors.has(door.id)) {
     if ([w.player, ...w.zombies, ...w.cars].some((p) => dist(p, door) < 1.4))
@@ -51,6 +54,9 @@ export function melee() {
     if (target.hp <= 0) killZombie(target);
     return;
   }
+  const person = nearbyPerson();
+  if (person && dist(person, p) < balance.meleeReach)
+    return wound(person, balance.meleeDamage, true);
   let near: Prop | undefined;
   for (const c of chunks.values())
     for (const o of c.objects)
