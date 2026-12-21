@@ -1,7 +1,9 @@
 import { atBuilding } from "./region";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
-  isEquipment, sample, seedKey, treeParts, type Equipment } from "./scenery";
+  isEquipment, sample, seedKey, type Equipment } from "./scenery";
 import { landscape } from "./landscape";
+import { crownDesign } from "./plantDesign";
+import { disposePlants, plantVisibility, rebuildPlants } from "./plantLayer";
 import { expandAround } from "./region";
 import { route } from "../config/route";
 import {
@@ -604,9 +606,20 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x - 1.6, 4.7, z, 0.88, 0.26, 0.4, 0x343432);
       batch.box(x - 1.6, 4.55, z, 0.76, 0.11, 0.34, 0xffd272);
     } else if (o.type === "pine" || o.type === "tree") {
-      const wet = terrain(x,z).wet;
-      for(const [dx,y,dz,bw,bh,bd,shade,angle] of treeParts(sceneSeed,x,z,o.type === "pine",wet,lowPower))
-        batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle);
+      const t=terrain(x,z), tree=crownDesign(sceneSeed,x,z,0,o.type==="pine",t.wet,lowPower);
+      const {height,bark,radius,angle,pine}=tree;
+      batch.box(x,height*.32,z,.29,height*.64,.30,bark,angle);
+      batch.box(x+.041,height*.59,z-.062,.18,height*.37,.20,bark,angle-.12);
+      if(!lowPower) {
+        for(let i=0;i<4;i++) {
+          const a=angle+i*2.39,y=height*(.26+i*.092);
+          const shade=pine?0x46382e:0x7b6e5c;
+          batch.box(x+Math.sin(a)*.12,y,z+Math.cos(a)*.12,.14,pine?.13:.052,.26,shade,a);
+          if(i>0){
+            batch.box(x+Math.sin(a)*radius*.32,y+.42,z+Math.cos(a)*radius*.32,.12,.19,radius*.79,bark,a);
+          }
+        }
+      }
     } else if (isEquipment(o.type)) {
       for(const [dx,y,dz,bw,bh,bd,shade,angle] of equipmentParts(o.type,color,lowPower))
         batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle);
@@ -644,6 +657,7 @@ export function rebuildChunk(chunk: Chunk) {
   }
 
   batch.end();
+  rebuildPlants(chunk);
   chunk.dirty = false;
 }
 
@@ -671,6 +685,7 @@ export function updateWorld() {
       let z = Math.floor(chunk.z0 / CHUNK);
 
       if (Math.abs(x - cx) > 1 || Math.abs(z - cz) > 1) {
+        disposePlants(chunk);
         chunk.land?.dispose();
         chunk.water?.dispose();
         for (let i = 0; i < 32; i++)
@@ -693,6 +708,7 @@ export function updateWorld() {
       Math.abs(chunk.z0 + 16 - world.player.z) < camera.orthoTop! * 1.42 + 24;
     chunk.batch.mesh.setEnabled(visible && chunk.batch.count > 0);
     chunk.land?.setEnabled(visible);
+    plantVisibility(chunk,visible);
     chunk.water?.setEnabled(visible);
   }
 }

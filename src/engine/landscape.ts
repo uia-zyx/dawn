@@ -6,10 +6,12 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { scene, lowPower } from "./render";
 import { terrain, cell, excavated, sites } from "./region";
-import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey, vegetationLimits } from "./scenery";
+import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
+import { plantBudget, plantTile, type Card } from "./plantDesign";
+import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
 const earth = new StandardMaterial("earth", scene);
 earth.maxSimultaneousLights = 6;
@@ -37,8 +39,8 @@ export function landscape(c: Chunk) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
-  const bladeLimit=lowPower?vegetationLimits.bladesLow:vegetationLimits.blades;
-  let blades=0;
+  const cardLimit=lowPower?plantBudget.grassCardsLow:plantBudget.grassCards;
+  const grass:Card[]=[];
   const plots = sites.filter(
     (s) => Math.abs(s.x - c.x0 - 16) < 48 && Math.abs(s.z - c.z0 - 16) < 48,
   );
@@ -148,29 +150,28 @@ export function landscape(c: Chunk) {
         continue;
       const field=arable(t)&&containsField(chunkField,x+.5,z+.5);
       const inRow=field&&furrow(field,x+.5,z+.5);
-      const count = field ? (inRow ? (lowPower?1:field.crop==="stubble"?1:4) : 0)
-        : grassCount(t.patch, rng(), t.wet, lowPower);
-      for (let n = 0; n < count && blades < bladeLimit; n++,blades++) {
-        const a = rng(),
-          b = rng(),
-          h = field ? (.19 + rng()*.4)*(field.crop==="stubble"?.37:1)
-            : (.16+rng()*.44)*(t.wet?1.38 : t.forest>.12?1.05:.75);
-        const y =
-          (positions[k * 3 + 1] * (1 - a) + positions[(k + 33) * 3 + 1] * a) *
-            (1 - b) +
-          (positions[(k + 1) * 3 + 1] * (1 - a) +
-            positions[(k + 34) * 3 + 1] * a) *
-            b;
-        const p = positions.length / 3,
-          shade = field ? field.crop === "wheat" ? 0xd7b873 : field.crop==="green" ? 0x9aab63 : 0xa58155
-            : t.wet ? 0x6a8658 : t.forest > 0.12 ? 0x759347 : (n%3 ? 0xb69b57 : 0x7e8d49);
-        const direction=field ? (field.vertical?Math.PI/2:0) : rng()*Math.PI;
-        const dx=Math.cos(direction)*.07, dz=Math.sin(direction)*.07;
-        vertex(x + a - dx, y - 0.03, z + b - dz, shade, 0.48);
-        vertex(x + a + dx, y - 0.03, z + b + dz, shade, 0.58);
-        vertex(x + a + dz*1.6, y + h, z + b - dx*1.6, shade, 0.9 + rng() * 0.28);
-        indices.push(p, p + 1, p + 2);
-        normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+      const amount=field?(inRow?(field.crop==="stubble"?.54:lowPower?.78:1.55):0)
+        : grassCount(t.patch,rng(),t.wet,lowPower)*(lowPower?.35:.23);
+      const full=Math.floor(amount);
+      const count=full+Number(rng()<amount-full);
+      for(let n=0;n<count&&grass.length<cardLimit;n++){
+        const a=rng(),b=rng(), r=rng();
+        const h=field ? (.26+r*.37)*(field.crop==="stubble"?.52:1)
+          : (.22+r*.41)*(t.wet?1.44:t.forest>.12?1.13:.83);
+        const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
+          +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
+        const tint=field ? (field.crop==="wheat"?0xd4ae63:field.crop==="green"?0x9dab62:0xb38852)
+          : t.wet ? 0x7d985c : t.forest>.12 ? (r>.5?0x839658:0x70834a)
+          : (r>.63?0xc1aa63:r>.31?0x9aa15d:0x829457);
+        const angle=field ? (field.vertical?Math.PI/2:0)+r*.45 : r*Math.PI;
+        const card:Card={
+          x:x+a,y:y+h*.42,z:z+b,width:.44+r*.44,height:h,
+          tint,tile:field&&field.crop!=="green"?plantTile.wheat:plantTile.grass,
+          rotation:angle,tilt:1.12+r*.30,
+        };
+        grass.push(card);
+        if(!lowPower&&t.wet&&r>.69&&grass.length<cardLimit)
+          grass.push({...card,rotation:angle+1.26,width:card.width*.86,y:card.y+.03});
       }
     }
   const data = new VertexData();
@@ -182,4 +183,6 @@ export function landscape(c: Chunk) {
   data.applyToMesh(mesh, true);
   mesh.material = earth;
   mesh.receiveShadows = true;
+  supplyGrass(c,grass);
+  rebuildPlants(c);
 }
