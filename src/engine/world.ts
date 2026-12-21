@@ -55,6 +55,8 @@ export function createChunk(cx: number, cz: number) {
     batch: new VoxelBatch(6500),
     objects: [],
     ground: [],
+    groundSamples: [],
+    corners: [],
     dirty: true,
     tiles: [],
   };
@@ -118,6 +120,7 @@ export function createChunk(cx: number, cz: number) {
         z = z0 + j + 0.5,
         k = cell(x, z);
       const t = terrain(x, z);
+      chunk.groundSamples[i*32+j]=t;
       const camp = world.episode && world.episode.step>=2 ? introCampGround(x,z) : 0;
       const plot = nearby.find(
         (p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < p.radius + 4,

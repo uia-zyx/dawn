@@ -26,6 +26,11 @@ const headlight = new SpotLight(
 headlight.range = 19;
 headlight.diffuse = Color3.FromHexString("#ffe5ae");
 
+const lastTorch=[-Infinity,-Infinity,-Infinity];
+let lastHeadlight=-Infinity;
+function keepLight(light:PointLight|SpotLight,active:boolean){
+  if(light.isEnabled()!==active)light.setEnabled(active);
+}
 export function lighting() {
   const p = w.player,
     t = w.elapsed;
@@ -35,8 +40,7 @@ export function lighting() {
   ambient.groundColor.set(.36+warm*.09,.39+warm*.014,.47-warm*.035);
   sun.diffuse.set(1-night*.43,.97-night*.12-warm*.27,.90+night*.10-warm*.49);
   const direction=sunlightDirection(w.dayTime);
-  sun.direction.set(direction.x,direction.y,direction.z);
-  setSunAnchor(p.x,elevation(p.x,p.z)+Math.min(9,playerHeight()*.6),p.z);
+  setSunAnchor(p.x,elevation(p.x,p.z)+Math.min(9,playerHeight()*.6),p.z,direction.x,direction.y,direction.z);
   const day=Math.max(.08+sunset*.44,Math.min(1,sunAbove*1.48));
   ambient.intensity=(1-night)*(.39+day*sky.light*.36+sunset*.28)
     +night*.36+w.lightning*1.4;
@@ -83,6 +87,8 @@ export function lighting() {
   torches.forEach((lamp, i) => {
     const f = sources[i];
     lamp.intensity = f?.power ?? 0;
+    if(f)lastTorch[i]=t;
+    keepLight(lamp,!!f||t>=lastTorch[i]&&t-lastTorch[i]<1.2);
     if (!f) return;
     lamp.position.set(f.x, elevation(f.x, f.z) + f.y, f.z);
     lamp.range = f.y > 3 ? 10 : 6;
@@ -90,6 +96,8 @@ export function lighting() {
   });
   headlight.intensity = p.car && p.car.hp>0 && (p.car.waterlog??0)<.87 ?
     7*Math.max(night,sky.storm*.38)*(1-Math.min(1,(p.car.panels?.front??0)*1.6)) : 0;
+  if(headlight.intensity>0)lastHeadlight=t;
+  keepLight(headlight,headlight.intensity>0||t>=lastHeadlight&&t-lastHeadlight<1.2);
   if (p.car) {
     const s = Math.sin(p.car.angle),
       c = Math.cos(p.car.angle);

@@ -1,5 +1,5 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { dynamic, scene, type VoxelBatch } from "./render";
+import { dynamic, structures, scene, type VoxelBatch } from "./render";
 import { chunks } from "./world";
 
 type Pixel = [x: number, y: number, d: number];
@@ -166,6 +166,7 @@ export function paintCompatibility(camera: Camera, film: boolean) {
       add(chunk.batch);
     }
   }
+  if (!film) add(structures);
   add(dynamic);
   boxes.sort((a, b) => b.depth - a.depth);
   for (const box of boxes) drawBox(ctx, project, box, film);

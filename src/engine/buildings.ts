@@ -6,19 +6,38 @@ import { localBunkerType } from "../systems/bunkers";
 import { sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { destroyed, wallColors } from "./world";
-import { dynamic } from "./render";
+import { structures } from "./render";
 
+let layout = "";
 export function buildings() {
   const p = world.player;
-  const seed = seedKey(world.seed);
   const glow=valleyLight(world.dayTime,world.weatherIndex===4?1:0);
   const quiet=peaceful(world.episode);
-  for (const s of sites) {
-    const { x, z, radius: r, floors: n, kind } = s;
-    const near=Math.hypot(p.x-x,p.z-z)<30;
-    const dx = Math.abs(p.x - x),
-      dz = p.z - z;
-    if (dx > 42 || Math.abs(dz) > 48 || destroyed.has(ruinKey(s))) continue;
+  const lit=glow.dark+glow.sunset>.34;
+  const warm=glow.sunset>.5;
+  const nearby: Array<{site:typeof sites[number]; near:boolean; inside:boolean; side:number}>= [];
+  let stamp=world.seed+"|"+Number(quiet)+"|"+Number(lit)+"|"+Number(warm)+"|"+world.floor;
+  for (const site of sites) {
+    const {x,z,radius:r,floors:n,kind}=site;
+    const dx=Math.abs(p.x-x), rawZ=p.z-z, dz=Math.abs(rawZ);
+    if(dx>42||dz>48||destroyed.has(ruinKey(site)))continue;
+    const inside=dx<r+.7&&dz<r+.7;
+    // Keep the roof-cutaway behavior and visible side; only rebuild when
+    // either actually changes, not for every animation frame.
+    if(!inside&&dx<r+1&&rawZ<0&&dz<r+2.25*n+2)continue;
+    const near=dx*dx+dz*dz<900;
+    const side=p.x>x?1:-1;
+    stamp+="|"+x+","+z+","+r+","+n+","+kind+","+Number(inside)+","+Number(near)+","+side;
+    nearby.push({site,near,inside,side});
+  }
+  structures.mesh.setEnabled(structures.count>0);
+  if(stamp===layout)return;
+  layout=stamp;
+  structures.begin();
+  const seed = seedKey(world.seed);
+  for(const {site,inside,near,side} of nearby){
+    const {x,z,radius:r,floors:n,kind}=site;
+    const s=site;
     const box = (
       a: number,
       h: number,
@@ -27,9 +46,7 @@ export function buildings() {
       y: number,
       d: number,
       c: number,
-    ) => dynamic.box(x + a, h, z + b, w, y, d, c);
-    const inside = dx < r + 0.7 && Math.abs(dz) < r + 0.7;
-    if (!inside && dx < r + 1 && dz < 0 && -dz < r + 2.25 * n + 2) continue;
+    ) => structures.box(x + a, h, z + b, w, y, d, c);
     const w = 2 * r + 1,
       paint = s.urban ? [0x9a8f7e,0xb3a38b,0x897d6c,0xa27059,0x848582][Math.floor(sample(seed,x,z,860)*5)]
         : wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
@@ -48,9 +65,9 @@ export function buildings() {
       } else box(0, y + 1.4, 0, w, 2.7, w, paint);
       for (let i = -r + 2; i <= r - 2; i += 3) {
         const light = (k: number) => {
-          const lit=sample(seed,x+k+level,z,861)>(quiet?.67:.91) && (glow.dark+glow.sunset>.34);
-          return lit ? [0xffc575,0xd99056,0xffd498][Math.floor(sample(seed,x+k,z+level,862)*3)]
-            : glow.sunset>.5?[0x463747,0x594050,0x564350][Math.floor(sample(seed,x+k,z+level,863)*3)]:0x394b59;
+          const windowOn=lit && sample(seed,x+k+level,z,861)>(quiet?.67:.91);
+          return windowOn ? [0xffc575,0xd99056,0xffd498][Math.floor(sample(seed,x+k,z+level,862)*3)]
+            : warm?[0x463747,0x594050,0x564350][Math.floor(sample(seed,x+k,z+level,863)*3)]:0x394b59;
         };
         box(i, y + 1.48, r + 0.54, 1.7, 1.46, 0.1, light(i));
         box(i, y + 1.48, r + 0.61, 0.09, 1.46, 0.12, 0xc9bd9e);
@@ -74,7 +91,7 @@ export function buildings() {
           );
         }
         box(
-          (p.x > x ? 1 : -1) * (r + 0.54),
+          side * (r + 0.54),
           y + 1.5,
           i,
           0.1,
@@ -211,4 +228,5 @@ export function buildings() {
     for (let i = 0; i < 3; i++)
       box(-3, y + 3 + i * 0.4, -2, 2 - i * 0.4, 0.07, 0.07, 0x333333);
   }
+  structures.end();
 }

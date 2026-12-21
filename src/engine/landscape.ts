@@ -1,3 +1,4 @@
+import { Material } from "@babylonjs/core/Materials/material";
 import { civicPaver } from "./urbanPlan";
 import { introCampGround } from "./episodeLayout";
 import { rutAt } from "./ruts";
@@ -22,6 +23,7 @@ import type { Chunk } from "./types";
 import { streetPatches } from "./streetSurfaces";
 const earth = new StandardMaterial("earth", scene);
 earth.maxSimultaneousLights = 6;
+earth.transparencyMode=Material.MATERIAL_OPAQUE;
 earth.backFaceCulling = false;
 earth.specularColor = Color3.Black();
 const detail = new DynamicTexture("shared-ground-grain", 128, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
@@ -72,7 +74,7 @@ export function landscape(c: Chunk) {
     for (let j = 0; j <= 32; j++) {
       const x = c.x0 + i,
         z = c.z0 + j,
-        t = terrain(x, z);
+        t = c.corners[i*33+j] ??= terrain(x, z);
       const near = plots.reduce(
         (m, p) =>
           Math.min(
@@ -167,7 +169,7 @@ export function landscape(c: Chunk) {
   const rockBudget=lowPower?22:47;
   for(let i=1;i<31&&rocks<rockBudget;i+=2) for(let j=1;j<31&&rocks<rockBudget;j+=2){
     const x=c.x0+i,z=c.z0+j,k=i*33+j;
-    const t=terrain(x+.5,z+.5), y=positions[k*3+1];
+    const t=c.groundSamples[i*32+j], y=positions[k*3+1];
     const kind=habitat({...t,h:y});
     if((kind!=="rock"&&kind!=="snow")||excavated.has(cell(x,z)))continue;
     const roll=sample(seed,x,z,782);
@@ -223,7 +225,7 @@ export function landscape(c: Chunk) {
       )
         continue;
       if(world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
-      const t = terrain(x + 0.5, z + 0.5);
+      const t = c.groundSamples[i*32+j];
       if (
         t.edge < 0 || (t.surface && t.surface!=="park") ||
         t.road < 4 ||

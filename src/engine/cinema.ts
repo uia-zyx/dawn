@@ -6,7 +6,7 @@ import { sequence, type Shot } from "../config/film";
 import { subtitleDuration } from "../config/filmTiming";
 import { world as w } from "./state";
 import { useUI } from "../ui/store";
-import { scene, dynamic, camera, lowPower } from "./render";
+import { scene, structures, dynamic, camera, lowPower } from "./render";
 import {
   enterFilmLight,
   filmAltitude as altitude,
@@ -143,6 +143,7 @@ export function filmFrame(dt: number) {
   // Keep the landscape in frame on phones without changing the gameplay camera.
   lens.fov =
     innerWidth / innerHeight < 1 ? 1.03 : ward || receiver ? 0.67 : 0.76;
+  structures.mesh.setEnabled(false);
   dynamic.begin();
   dynamic.offset = altitude;
   const box = dynamic.box.bind(dynamic);

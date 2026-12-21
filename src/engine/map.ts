@@ -9,6 +9,29 @@ import { world } from "../engine/state";
 export const map = document.createElement("canvas");
 export const ctx = map.getContext("2d")!;
 
+const mapTiles = new WeakMap<import("./types").Chunk, HTMLCanvasElement>();
+function mapTile(chunk:import("./types").Chunk) {
+  const cached=mapTiles.get(chunk);
+  if(cached)return cached;
+  const tile=document.createElement("canvas");
+  tile.width=tile.height=32;
+  const paint=tile.getContext("2d")!, img=paint.createImageData(32,32);
+  for(const [x,y,z,,height,depth,color] of chunk.ground){
+    if(height!==3.2||depth!==1)continue;
+    const i=Math.floor(x)-chunk.x0,j=Math.floor(z)-chunk.z0;
+    if(i<0||i>31||j<0||j>31)continue;
+    const k=(i+j*32)*4;
+    if(img.data[k+3])continue; // the first entry per cell is its ground
+    const base=y<-1.9?0x387491:color;
+    img.data[k]=base>>16&255;
+    img.data[k+1]=base>>8&255;
+    img.data[k+2]=base&255;
+    img.data[k+3]=255;
+  }
+  paint.putImageData(img,0,0);
+  mapTiles.set(chunk,tile);
+  return tile;
+}
 export function drawMap() {
   ctx.fillStyle = "#21342a";
   ctx.fillRect(0, 0, 160, 160);
@@ -24,20 +47,18 @@ export function drawMap() {
     80 + (x - world.player.x) * scale * (world.zone === 4 ? -1 : 1);
   const mz = (z: number) => 80 + (z - world.player.z) * scale;
 
+  ctx.imageSmoothingEnabled=false;
+  // Crop and scale pre-painted terrain; markers and walls still update live.
   for (const chunk of chunks.values()) {
-    for (let i = 0; i < chunk.ground.length; i++) {
-      const [x, y, z, , , depth, color] = chunk.ground[i];
-      if (
-        chunk.ground[i][4] !== 3.2 ||
-        depth !== 1 ||
-        Math.abs(x - world.player.x) > 39 ||
-        Math.abs(z - world.player.z) > 39
-      )
-        continue;
-      ctx.fillStyle =
-        y < -1.9 ? "#387491" : "#" + color.toString(16).padStart(6, "0");
-      ctx.fillRect(mx(x) - 1, mz(z) - 1, 2.4, 2.4);
-    }
+    if(Math.abs(chunk.x0+16-world.player.x)>55||Math.abs(chunk.z0+16-world.player.z)>55)continue;
+    ctx.save();
+    ctx.translate(mx(chunk.x0),mz(chunk.z0));
+    if(world.zone===4)ctx.scale(-1,1);
+    ctx.drawImage(mapTile(chunk),0,0,32*scale+.1,32*scale+.1);
+    ctx.restore();
+  }
+  for(const chunk of chunks.values()){
+    if(Math.abs(chunk.x0+16-world.player.x)>55||Math.abs(chunk.z0+16-world.player.z)>55)continue;
     for (const o of chunk.objects) {
       if (!["wall", "tree", "pine", "bus"].includes(o.type)) continue;
 

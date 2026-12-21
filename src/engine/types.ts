@@ -96,6 +96,10 @@ export interface Drop extends Point {
   id?: string;
 }
 export interface Chunk {
+  // Procedural values shared by ground, vegetation and water. Mutable ruts,
+  // trenches and fires are layered on top instead of invalidating the samples.
+  groundSamples: ReturnType<typeof import("./region").terrain>[];
+  corners: ReturnType<typeof import("./region").terrain>[];
   land?: import("@babylonjs/core/Meshes/mesh").Mesh;
   water?: import("@babylonjs/core/Meshes/mesh").Mesh;
   tiles: number[];

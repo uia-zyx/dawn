@@ -19,7 +19,7 @@ import { drawTrailCamps, isCampSeated } from "../systems/encounterCamps";
 import { paintSeated } from "./campPeople";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
-import { dynamic, lowPower } from "../engine/render";
+import { camera, dynamic, lowPower } from "../engine/render";
 import type { Car, Person, Point } from "../engine/types";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
@@ -516,10 +516,15 @@ export function renderModels() {
   }
 
   if(disarmed() && (cityDrivers.length || cityPedestrians.length)){
+    // Nearby traffic still simulates offscreen. Draw only the camera span
+    // plus a shadow margin, rather than a full circle of moving models.
+    const viewX=camera.orthoRight!+8,viewZ=camera.orthoTop!*1.3+10;
+    const onScreen=(p:Point)=>Math.abs(p.x-camera.position.x)<viewX
+      &&Math.abs(p.z-(camera.position.z-26))<viewZ;
     for(const {person} of cityPedestrians)
-      if(dist(person,world.player)<38)drawPerson(person);
+      if(onScreen(person))drawPerson(person);
     for(const {car} of cityDrivers)
-      if(dist(car,world.player)<43)drawCar(car);
+      if(onScreen(car))drawCar(car);
     for(const chunk of chunks.values()){
       if(Math.abs(chunk.x0+16-world.player.x)>49||Math.abs(chunk.z0+16-world.player.z)>49)continue;
       for(const o of chunk.objects){

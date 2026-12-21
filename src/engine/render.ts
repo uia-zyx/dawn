@@ -1,3 +1,4 @@
+import { Material } from "@babylonjs/core/Materials/material";
 import { playerHeight } from "./state";
 import { elevation } from "../engine/region";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -11,6 +12,14 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+// Register the WebGL shaders before the first effect. Vite's SPA fallback
+// is HTML, not a valid .fx source when a driver asks for a fresh variant.
+import "@babylonjs/core/Shaders/default.vertex";
+import "@babylonjs/core/Shaders/default.fragment";
+import "@babylonjs/core/Shaders/shadowMap.vertex";
+import "@babylonjs/core/Shaders/shadowMap.fragment";
+import "@babylonjs/core/Shaders/depthBoxBlur.fragment";
+import "@babylonjs/core/Shaders/ShadersInclude/shadowMapFragmentSoftTransparentShadow";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 
@@ -45,7 +54,26 @@ shadows.normalBias = .018;
 shadows.setDarkness(.13);
 const shadowSide = new Vector3(), shadowUp = new Vector3();
 const vertical = Vector3.Up();
-export function setSunAnchor(x:number,y:number,z:number){
+const pending = new Vector3(), pendingDirection = new Vector3();
+const shadowMap=shadows.getShadowMap()!;
+shadowMap.refreshRate=2;
+shadowMap.onBeforeBindObservable.add(()=>{
+  // The world-space shadow transform must remain aligned with the previous
+  // depth map between refreshes; never move it on frames without new depth.
+  if(pendingDirection.lengthSquared()>0 && sun.shadowEnabled){
+    sun.direction.copyFrom(pendingDirection);
+    anchorSun(pending.x,pending.y,pending.z);
+  }
+});
+export function setSunAnchor(x:number,y:number,z:number,dx:number,dy:number,dz:number){
+  pending.set(x,y,z);
+  pendingDirection.set(dx,dy,dz);
+  if(!scene.shadowsEnabled || !sun.shadowEnabled) {
+    sun.direction.copyFrom(pendingDirection);
+    anchorSun(x,y,z);
+  }
+}
+function anchorSun(x:number,y:number,z:number){
   // Snap the moving orthographic shadow camera in its own plane, not world X/Z.
   // This prevents roof and lamp edges from crawling as the player walks.
   Vector3.CrossToRef(vertical,sun.direction,shadowSide);
@@ -66,6 +94,7 @@ export function setSunAnchor(x:number,y:number,z:number){
 }
 const material = new StandardMaterial("blocks", scene);
 material.specularColor = Color3.Black();
+material.transparencyMode = Material.MATERIAL_OPAQUE;
 material.maxSimultaneousLights = 6;
 let zoom = 1,
   magnification = 1;
@@ -131,6 +160,14 @@ export class VoxelBatch {
   count = 0;
   matrices: Float32Array;
   colors: Float32Array;
+  private readonly restored = engine.onContextRestoredObservable.add(()=>{
+    // ThinInstance matrix buffers upload only used vertices; rebuild their
+    // full backing storage after losing the device, including cached chunks.
+    this.mesh.thinInstanceSetBuffer("matrix",this.matrices,16,false);
+    this.mesh.thinInstanceSetBuffer("color",this.colors,4,false);
+    this.mesh.thinInstanceCount=this.count;
+    this.mesh.thinInstanceBufferUpdated("matrix");
+  });
   constructor(readonly capacity: number) {
     this.mesh.material = material;
     this.mesh.alwaysSelectAsActiveMesh = true;
@@ -179,11 +216,16 @@ export class VoxelBatch {
     this.mesh.setEnabled(this.count > 0);
     this.mesh.thinInstanceCount = this.count;
     this.mesh.thinInstanceBufferUpdated("matrix");
-    this.mesh.thinInstanceBufferUpdated("color");
+    const colors=this.mesh.getVertexBuffer("instanceColor")?.getBuffer();
+    if(colors&&this.count)
+      engine.updateDynamicVertexBuffer(colors,this.colors,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
   }
   dispose() {
+    engine.onContextRestoredObservable.remove(this.restored);
     shadows.removeShadowCaster(this.mesh);
     this.mesh.dispose();
   }
 }
 export const dynamic = new VoxelBatch(6000);
+export const structures = new VoxelBatch(6000);
+structures.mesh.setEnabled(false);

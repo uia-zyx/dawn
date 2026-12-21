@@ -6,7 +6,6 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { scene } from "./render";
 import { world } from "./state";
-import { shore, terrain } from "./region";
 import { swimming, waterDepth } from "./river";
 import type { Chunk } from "./types";
 const vertexSource = `precision highp float;
@@ -127,7 +126,8 @@ export function surface(c: Chunk, tiles: number[]) {
       const x = tiles[i] + a,
         z = tiles[i + 1] + b;
       positions.push(x, -0.08, z);
-      uv.push(-shore(x, z), terrain(x, z).wet ? 1 : 0);
+      const t=c.corners[(x-c.x0)*33+z-c.z0];
+      uv.push(-t.edge, t.wet ? 1 : 0);
     }
     indices.push(n, n + 1, n + 3, n + 1, n + 2, n + 3);
   }
