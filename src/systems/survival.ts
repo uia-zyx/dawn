@@ -6,6 +6,12 @@ import { show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
 import { nearestCar } from "./vehicles";
 import { save } from "./save";
+import { atBuilding, ruinKey } from "../engine/region";
+import { destroyed } from "../engine/world";
+export function sheltered() {
+  const site = atBuilding(w.player, -0.5);
+  return !!site && ![0, 8, 12, 13].includes(site.kind) && !destroyed.has(ruinKey(site));
+}
 export function updateVitals(dt: number) {
   const v = w.vitals,
     t = w.weatherIndex;
@@ -14,14 +20,17 @@ export function updateVitals(dt: number) {
   v.hunger = Math.max(0, v.hunger - balance.hunger * effort * dt);
   v.water = Math.max(0, v.water - balance.thirst * effort * dt);
   v.rest = Math.max(0, v.rest - balance.fatigue * effort * dt);
+  const indoors = !w.player.car && sheltered();
   const target = w.player.car
     ? 37
+    : indoors
+      ? 36.7
     : t === 2
       ? 33
       : t === 1 || t === 4
         ? 35
         : 37;
-  v.temp += (target - v.temp) * dt * 0.014;
+  v.temp += (target - v.temp) * dt * (indoors ? 0.041 : 0.014);
   if (
     (v.bleeding || !v.hunger || !v.water || v.temp < 34) &&
     Math.floor(w.elapsed / 3) !== Math.floor((w.elapsed - dt) / 3)
@@ -91,6 +100,13 @@ export function inventory() {
       },
     );
   }
+  option("Передохнуть под крышей · 1 час", !p.car && sheltered() && v.rest < 88 && v.water > 12 && v.hunger > 8, () => {
+    v.rest = Math.min(100, v.rest + 32);
+    v.water -= 12;
+    v.hunger -= 8;
+    v.temp = Math.max(v.temp, 36.7);
+    w.dayTime = (w.dayTime + 1) % 24;
+  });
   campActions(option);
   list.push(["Закрыть", resumeGame]);
   show(

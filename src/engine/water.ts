@@ -6,6 +6,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { scene } from "./render";
 import { world } from "./state";
 import { shore, terrain } from "./region";
+import { swimming } from "./river";
 import type { Chunk } from "./types";
 const vertexSource = `precision highp float;
 attribute vec3 position;
@@ -17,7 +18,7 @@ void main(){p=position.xz;depth=uv.x;marsh=uv.y;gl_Position=worldViewProjection*
 const fragmentSource = `precision highp float;
 varying vec2 p;
 varying float depth;varying float marsh;
-uniform float time,light,rain,sunset;
+uniform float time,light,rain,sunset,swim;
 uniform vec2 actor;
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float field(vec2 x){
@@ -32,7 +33,7 @@ void main(){
  float d=distance(actor,p);
  float r=waves(p);
  vec2 slope=vec2(waves(p+vec2(.05,0))-r,waves(p+vec2(0,.05))-r);
- float rip=sin(d*15.-time*6.)*exp(-d*.79);
+ float rip=swim*sin(d*15.-time*6.)*exp(-d*.79);
  float n=slope.y*5.+slope.x*2.+rip+rain*.14*sin(field(p*14.)*20.+time*14.);
  float shallow=1.-smoothstep(-.2,4.7,depth+.3*n);
  vec3 c=mix(vec3(.033,.14,.205),vec3(.18,.42,.41),shallow);
@@ -41,7 +42,7 @@ void main(){
  vec3 sky=mix(vec3(.30,.46,.59),vec3(.99,.52,.25),sunset);
  c=mix(c,sky,(.14+.49*clouds+.22*n)*(1.-marsh*.52));
  float glitter=smoothstep(.35,.76,n)*(.45+.55*clouds);
- c+=vec3(1.,.85,.56)*glitter*(1.-marsh*.8);
+ c+=mix(vec3(.69,.86,.92),vec3(1.,.80,.49),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
  c+=vec3(.45,.55,.51)*(1.-smoothstep(-.1,.3,depth+.34*n))*(.3+r);
  gl_FragColor=vec4(c*light,1.);}
 `;
@@ -63,6 +64,7 @@ export function surface(c: Chunk, tiles: number[]) {
           "light",
           "rain",
           "sunset",
+          "swim",
         ],
       },
     );
@@ -77,7 +79,8 @@ export function surface(c: Chunk, tiles: number[]) {
           0.38 +
             0.67 * Math.max(0, Math.sin(((world.dayTime - 6) * Math.PI) / 12)),
         )
-        .setFloat("rain", sky.rain);
+        .setFloat("rain", sky.rain)
+        .setFloat("swim", Number(!world.player.car && world.player.moving && swimming(world.player)));
     });
   }
   const mesh = (c.water = new Mesh("river", scene)),

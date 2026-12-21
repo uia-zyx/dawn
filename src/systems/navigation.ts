@@ -5,6 +5,7 @@ import { world as w } from "../engine/state";
 import { dist } from "../engine/math";
 import { obstacleAt } from "../engine/collision";
 import { balance } from "../config/balance";
+import { audibleLure } from "../config/lure";
 
 export function clearLine(a: Point, b: Point, r = 0.06, floor = w.floor) {
   const steps = Math.ceil(dist(a, b) / 0.4);
@@ -72,13 +73,18 @@ export function pursue(z: Zombie, dt: number, night: boolean) {
         balance.sight[w.weatherIndex] *
           (night ? 0.68 : 1) *
           (w.crouching ? 0.35 : 1) &&
-      clearLine(z, p);
-    if (visible || d < noise * balance.hearing[w.weatherIndex]) {
+      w.floor === 1 && !w.lift && clearLine(z, p, 0.06, 1);
+    const hearing = balance.hearing[w.weatherIndex];
+    const lure = audibleLure(z, w.lure, w.elapsed, hearing);
+    if (visible || d < noise * hearing) {
       z.last = { x: p.x, z: p.z };
       z.memory = balance.memory;
+    } else if (lure) {
+      z.last = { x: lure.x, z: lure.z };
+      z.memory = Math.min(balance.memory, Math.max(lure.until - w.elapsed, 0.6));
     }
     if (z.last && z.memory > 0)
-      z.path = clearLine(z, z.last, z.radius) ? [] : detour(z, z.last);
+      z.path = clearLine(z, z.last, z.radius, 1) ? [] : detour(z, z.last, 1);
   }
   if (!z.last || z.memory <= 0) return null;
   while (

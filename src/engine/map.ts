@@ -62,6 +62,13 @@ export function drawMap() {
     ctx.fillRect(mx(car.x) - 2, mz(car.z) - 3, 5, 7);
   }
 
+  if (world.lure && world.lure.until > world.elapsed) {
+    ctx.strokeStyle = "#ef8cf5";
+    ctx.beginPath();
+    ctx.arc(mx(world.lure.x), mz(world.lure.z), 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   for (const d of world.drops) {
     ctx.fillStyle = "#ffdf59";
     ctx.fillRect(mx(d.x) - 1, mz(d.z) - 1, 3, 3);

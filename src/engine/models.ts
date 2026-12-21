@@ -1,4 +1,6 @@
 import { atBuilding } from "./region";
+import { civilianLook } from "../config/polish";
+import { renderLure } from "../systems/lure";
 import { playerHeight } from "./stairs";
 
 import { buildings } from "./buildings";
@@ -66,7 +68,7 @@ export function drawPerson(e: Person, zombie = false) {
         ? 0x9b653c
         : 0x465b54
     : e.type === "civilian"
-      ? [0x375661, 0x835240, 0xa49b7b][(e.outfit ?? 0) % 3]
+      ? civilianLook(e.outfit ?? 0).coat
       : 0x70683b;
 
   const pants = zombie ? 0x393e44 : 0x27364b;
@@ -135,7 +137,7 @@ export function drawPerson(e: Person, zombie = false) {
       b(0, 0.84, 0.225, 0.7, 0.08, 0.04, 0x42302a);
       b(0.18, 1.04, 0.23, 0.21, 0.16, 0.03, 0xbc916b);
       b(-0.16, 1.04, 0.23, 0.19, 0.16, 0.03, 0x413b32);
-      b(0, 1, -0.28, 0.53, 0.6, 0.22, 0x474131);
+      b(0, 1, -0.28, 0.53, 0.6, 0.22, civilianLook(e.outfit ?? 0).gear);
       if ((e.flash ?? 0) > 0) b(0, 1, 0.04, 0.74, 0.66, 0.49, 0xffb19c);
 
       for (const side of [-1, 1]) {
@@ -306,6 +308,7 @@ export function renderModels() {
   buildings();
   drawZones();
   drawFires();
+  renderLure();
   if (world.floor === 1) {
     beacon();
     for (const s of world.people) {
@@ -328,7 +331,7 @@ export function renderModels() {
         0.62,
         0.16,
         0.58,
-        [0x91422c, 0x35383e, 0xe9e1d0, 0x34506b][i % 4],
+        civilianLook(i).cap,
       );
       localBox(
         npc,

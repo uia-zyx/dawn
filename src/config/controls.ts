@@ -11,6 +11,7 @@ export const actions: Record<string, string> = {
   KeyI: "Рюкзак",
   KeyP: "Погода",
   KeyV: "Удар",
+  KeyX: "Шумовая приманка",
   KeyR: "Перезарядка",
   KeyF: "Аптечка",
   Space: "Ручник",

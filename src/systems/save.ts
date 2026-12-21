@@ -80,6 +80,7 @@ export function save() {
 }
 export function restore(s: Snapshot) {
   world.people = s.people;
+  world.front = s.weatherIndex;
   world.floor = s.floor;
   world.lift = s.lift;
   world.spawnTime = s.spawnTime;

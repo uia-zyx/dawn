@@ -4,6 +4,8 @@ import seedrandom from "seedrandom";
 import { dist, clamp } from "./math";
 import type { Point } from "./types";
 import { route } from "../config/route";
+import { buildingCellSize } from "../config/polish";
+import { makeSiteIndex } from "./siteIndex";
 
 export type Site = Point & {
   name: string;
@@ -12,8 +14,9 @@ export type Site = Point & {
   floors: number;
 };
 export const sites: Site[] = [];
+const indexedSites = makeSiteIndex<Site>(buildingCellSize);
 export const atBuilding = (p: Point, margin = 0) =>
-  sites.find(
+  margin <= 0 ? indexedSites.find(p, margin) : sites.find(
     (s) =>
       Math.max(Math.abs(p.x - s.x), Math.abs(p.z - s.z)) <= s.radius + margin,
   );
@@ -81,6 +84,7 @@ export function generate(seed: string) {
   const rng = seedrandom(seed);
   noise = createNoise2D(rng);
   sites.length = roads.length = 0;
+  indexedSites.clear();
   paths.clear();
   expandAround({ x: 0, z: 0 });
   const starts = sites.filter(
@@ -299,6 +303,7 @@ export function expandAround(p: Point) {
           name: kinds[kind] + " · " + district + " " + (k + 1),
         };
         sites.push(site);
+        indexedSites.add(site);
         local.push(site);
         const door = { x, z: z + radius + 5 };
         path(

@@ -2,6 +2,7 @@ import { terrain, elevation } from "../engine/region";
 import { sun, ambient, scene } from "../engine/render";
 import type { Point } from "../engine/types";
 import { weatherTypes } from "../config/weather";
+import { blendFog } from "../config/polish";
 import { rand, clamp } from "../engine/math";
 import { sound, noise } from "../systems/audio";
 import { notify } from "../systems/hud";
@@ -102,8 +103,11 @@ export function updateWeather(dt: number) {
   scene.fogColor.set(rgb[0], rgb[1], rgb[2]);
   scene.fogColor.scaleInPlace(0.12 + daylight * 0.88 + world.lightning * 0.6);
   scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
-  scene.fogDensity +=
-    (Math.max(weather.fog, localFog ? 0.025 : 0) - scene.fogDensity) * blend;
+  scene.fogDensity = blendFog(
+    scene.fogDensity,
+    Math.max(weather.fog, localFog ? 0.025 : 0),
+    dt,
+  );
 
   {
     for (let i = 0; i < weatherParticles.length; i++) {

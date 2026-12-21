@@ -5,6 +5,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { scene, lowPower } from "./render";
 import { terrain, cell, excavated, sites } from "./region";
 import { seeded, clamp } from "./math";
+import { grassCount } from "../config/polish";
 import type { Chunk } from "./types";
 const earth = new StandardMaterial("earth", scene);
 earth.maxSimultaneousLights = 6;
@@ -107,9 +108,7 @@ export function landscape(c: Chunk) {
         )
       )
         continue;
-      const count = Math.floor(
-        (3 + 4 * t.patch + 3 * rng()) * (lowPower ? 0.38 : 1),
-      );
+      const count = grassCount(t.patch, rng(), t.wet, lowPower);
       for (let n = 0; n < count; n++) {
         const a = rng(),
           b = rng(),

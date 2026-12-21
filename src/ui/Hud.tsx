@@ -12,6 +12,8 @@ import { nearestCar } from "../systems/vehicles";
 import { weatherTypes } from "../config/weather";
 import { weapons } from "../config/weapons";
 import { useEffect, useRef } from "react";
+import { keyLabel } from "../config/controls";
+import { sheltered } from "../systems/survival";
 
 export function publishHUD() {
   if (w.elapsed - useUI.getState().tick > 0.075)
@@ -51,19 +53,20 @@ export function Hud() {
     c = p.car,
     g = goal(),
     weapon = weapons[w.currentWeapon];
+  const person = nearbyPerson(), action = nearbyAction(), door = nearDoor();
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
   const tip =
-    (nearbyPerson() && !nearDoor() && !nearbyAction()
-      ? "[E] " + nameOf(nearbyPerson()!) + (range <= 3 ? " · [Q] СЮЖЕТ" : "")
+    (person && !door && !action
+      ? "[E] " + nameOf(person) + (range <= 3 ? " · [Q] СЮЖЕТ" : "")
       : "") ||
     stairHint() ||
     (w.floor === 1 && range <= 3
       ? "[Q] ВЫЙТИ НА СВЯЗЬ"
       : c
         ? "[E] ВЫЙТИ"
-        : nearbyAction()
-          ? "[E] " + nearbyAction()!.label
-          : nearDoor()
+        : action
+          ? "[E] " + action.label
+          : door
             ? "[E] ДВЕРЬ"
             : nearestCar()
               ? "[E] СЕСТЬ В МАШИНУ"
@@ -117,6 +120,7 @@ export function Hud() {
           {(w.floor > 1 || !!w.lift) && <br />}
           {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
           {weatherTypes[w.weatherIndex].name} · {w.air}°
+          {sheltered() && " · ПОД КРЫШЕЙ"}
           <br />X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
@@ -145,6 +149,7 @@ export function Hud() {
         <br />
         1–6 — оружие · R — перезарядка
         <br />I — рюкзак · V — удар · C — скрытно
+        <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.)
         <br />J — журнал · P — погода · ESC — пауза
       </div>
       <div id="tip">{tip}</div>

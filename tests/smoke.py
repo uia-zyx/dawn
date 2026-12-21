@@ -38,9 +38,6 @@ with sync_playwright() as api:
     page.get_by_role("heading", name="СЕВЕРОРЕЧЬЕ", exact=False).wait_for()
     key("ArrowRight")
     page.get_by_role("heading", name="СТАНЦИЯ", exact=False).wait_for()
-    if os.environ.get("DAWN_SCREENSHOT"):
-        page.wait_for_timeout(600)
-        page.screenshot(path=os.environ["DAWN_SCREENSHOT"])
     key("Escape")
     select()
     page.mouse.click(520,235)
@@ -71,6 +68,30 @@ with sync_playwright() as api:
     key("Escape")
     s=read()
     assert s['player']['car']==-1 and s['currentWeapon']==1 and s['weatherIndex']==1
+    load(s)
+    page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('ДОЖДЬ')")
+    lure = __import__("copy").deepcopy(s)
+    lure["supplies"]["parts"] = 2
+    lure["player"].update(x=0,z=-38)
+    lure["seed"]="dawn"
+    lure["weatherIndex"]=0
+    lure["dayTime"]=13.6
+    lure["zombies"]=[]
+    load(lure)
+    page.mouse.move(680, 223)
+    key("x")
+    page.wait_for_function("document.querySelector('#message').innerText.includes('мешает препятствие')")
+    assert read()["supplies"]["parts"] == 2
+    page.mouse.move(680, 400)
+    key("x")
+    page.wait_for_function("document.querySelector('#message').innerText.includes('Приманка включена')")
+    assert read()["supplies"]["parts"] == 1
+    key("x")
+    page.wait_for_function("document.querySelector('#message').innerText.includes('уже работает')")
+    assert read()["supplies"]["parts"] == 1
+    if os.environ.get("DAWN_PLAY_SHOT"):
+        page.screenshot(path=os.environ["DAWN_PLAY_SHOT"])
+    print("PASS weather restoration and single-use distraction")
     s['player'].update(x=s['waypoints'][0]['x'],z=s['waypoints'][0]['z']+11)
     s['zombies']=[]
     load(s)
@@ -151,12 +172,23 @@ with sync_playwright() as api:
     upstairs=read()
     assert upstairs["lift"]==0
     key("Escape")
+    if os.environ.get("DAWN_STAIRS_SHOT"):
+        page.screenshot(path=os.environ["DAWN_STAIRS_SHOT"])
     page.keyboard.down("s")
     page.wait_for_function("!document.querySelector('#worldInfo').innerText.includes('Этаж')")
     page.keyboard.up("s")
     key("Escape")
     assert read()["floor"]==1
     upstairs["player"].update(x=site["x"]+2,z=site["z"]+1.6)
+    sheltered=deepcopy(upstairs)
+    sheltered["vitals"].update(temp=34,rest=40)
+    load(sheltered)
+    page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('ПОД КРЫШЕЙ')")
+    key("i")
+    page.get_by_text("Передохнуть под крышей",exact=False).click()
+    assert read()["vitals"]["rest"] > 69
+    assert read()["vitals"]["temp"] >= 36.7
+    print("PASS indoor shelter and rest")
     load(upstairs)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ЯЩИК')")
     key("e")

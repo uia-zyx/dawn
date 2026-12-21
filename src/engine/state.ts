@@ -24,6 +24,7 @@ export const world = {
   running: false,
   crouching: false,
   gunshot: 0,
+  lure: undefined as { x: number; z: number; until: number } | undefined,
   difficulty: 1,
   currentWeapon: 0,
   shootCD: 0,
