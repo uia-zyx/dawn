@@ -1,0 +1,189 @@
+{
+  "runs": 1000,
+  "seeds": [
+    "dawn",
+    "winter",
+    "север",
+    "port",
+    "1986",
+    "valley"
+  ],
+  "baseline": "0.8.5",
+  "disclaimer": "Heuristic measurements, not FPS, player studies or 1000 shipped features.",
+  "columns": {
+    "world-index": [
+      "size"
+    ],
+    "foliage": [
+      "density",
+      "patchWeight",
+      "lowScale"
+    ],
+    "characters": [
+      "brightness",
+      "gear"
+    ],
+    "subtitles": [
+      "lead",
+      "charsPerSecond"
+    ],
+    "weather-fog": [
+      "rise",
+      "clear"
+    ]
+  },
+  "comparison": [
+    {
+      "winner": {
+        "domain": "world-index",
+        "variant": {
+          "size": 57
+        },
+        "score": 2.9974922,
+        "detail": {
+          "candidates": 6586,
+          "cells": 9106,
+          "queries": 3868,
+          "mismatches": 0
+        }
+      },
+      "baseline": {
+        "domain": "world-index",
+        "variant": {
+          "size": 72
+        },
+        "score": 1100.2053128,
+        "detail": {
+          "candidates": 4251979,
+          "cells": 6573,
+          "queries": 3868,
+          "mismatches": 0
+        }
+      }
+    },
+    {
+      "winner": {
+        "domain": "foliage",
+        "variant": {
+          "density": 3.7,
+          "patchWeight": 3,
+          "lowScale": 0.4
+        },
+        "score": 0.0045139,
+        "detail": {
+          "high": 4.941666666666666,
+          "low": 1.6333333333333333,
+          "contrast": 6,
+          "bare": 0
+        }
+      },
+      "baseline": {
+        "domain": "foliage",
+        "variant": {
+          "density": 3.5,
+          "patchWeight": 3,
+          "lowScale": 0.42
+        },
+        "score": 0.1095313,
+        "detail": {
+          "high": 4.7375,
+          "low": 1.675,
+          "contrast": 6,
+          "bare": 5
+        }
+      }
+    },
+    {
+      "winner": {
+        "domain": "characters",
+        "variant": {
+          "brightness": 1.072,
+          "gear": 0.8
+        },
+        "score": 8.0022953,
+        "detail": {
+          "mean": 110.42945714285712,
+          "gearNight": 79.77329942857143,
+          "dark": 0,
+          "clipped": 0,
+          "distinct": 12,
+          "adjacent": 0
+        }
+      },
+      "baseline": {
+        "domain": "characters",
+        "variant": {
+          "brightness": 1.04,
+          "gear": 1
+        },
+        "score": 12.9192337,
+        "detail": {
+          "mean": 107.22098571428572,
+          "gearNight": 99.66942057142855,
+          "dark": 0,
+          "clipped": 0,
+          "distinct": 12,
+          "adjacent": 1
+        }
+      }
+    },
+    {
+      "winner": {
+        "domain": "subtitles",
+        "variant": {
+          "lead": 2.5,
+          "charsPerSecond": 13.16
+        },
+        "score": 0.0229433,
+        "detail": {
+          "min": 6.14741641337386,
+          "max": 13,
+          "samples": 44,
+          "early": 0
+        }
+      },
+      "baseline": {
+        "domain": "subtitles",
+        "variant": {
+          "lead": 2.35,
+          "charsPerSecond": 13.8
+        },
+        "score": 0.3389761,
+        "detail": {
+          "min": 6,
+          "max": 12.422463768115941,
+          "samples": 44,
+          "early": 33
+        }
+      }
+    },
+    {
+      "winner": {
+        "domain": "weather-fog",
+        "variant": {
+          "rise": 6.25,
+          "clear": 8.95
+        },
+        "score": 0.0125534,
+        "detail": {
+          "arriving": 0.02749299288776376,
+          "leaving": 0.016833209543214375,
+          "step": 0.0001436166817574136
+        }
+      },
+      "baseline": {
+        "domain": "weather-fog",
+        "variant": {
+          "rise": 6.3,
+          "clear": 10.3
+        },
+        "score": 2.0680689,
+        "detail": {
+          "arriving": 0.027416342552364397,
+          "leaving": 0.018226302519606396,
+          "step": 0.00014247987956840513
+        }
+      }
+    }
+  ]
+}

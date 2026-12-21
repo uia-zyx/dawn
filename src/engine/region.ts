@@ -59,9 +59,8 @@ export function villageAround(p:Point) {
 }
 const indexedSites = makeSiteIndex<Site>(buildingCellSize);
 export const atBuilding = (p: Point, margin = 0) =>
-  margin <= 0 ? indexedSites.find(p, margin) : sites.find(
-    (s) =>
-      Math.max(Math.abs(p.x - s.x), Math.abs(p.z - s.z)) <= s.radius + margin,
+  Number.isFinite(margin)&&margin<=16 ? indexedSites.find(p,margin) : sites.find(
+    (s) => Math.max(Math.abs(p.x - s.x), Math.abs(p.z - s.z)) <= s.radius + margin,
   );
 export const ruinKey = (s: Site) => "ruin:" + s.x + ":" + s.z;
 export const roads: Point[] = [];

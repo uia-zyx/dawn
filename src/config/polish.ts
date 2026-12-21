@@ -3,11 +3,12 @@ export type ReadingProfile = Readonly<{ lead: number; charsPerSecond: number }>;
 export type FogProfile = Readonly<{ rise: number; clear: number }>;
 export type CivilianLook = Readonly<{ coat: number; cap: number; gear: number }>;
 
-export const buildingCellSize = 72;
-export const grassProfile: GrassProfile = { density: 3.5, patchWeight: 3, lowScale: 0.42 };
-export const readingProfile: ReadingProfile = { lead: 2.35, charsPerSecond: 13.8 };
-export const fogProfile: FogProfile = { rise: 6.3, clear: 10.3 };
-export const modelLightness = 1.04;
+export const buildingCellSize = 57;
+export const grassProfile: GrassProfile = { density: 3.7, patchWeight: 3, lowScale: 0.4 };
+export const readingProfile: ReadingProfile = { lead: 2.5, charsPerSecond: 13.16 };
+export const fogProfile: FogProfile = { rise: 6.25, clear: 8.95 };
+export const modelLightness = 1.072;
+export const gearLightness = 0.8;
 
 export const civilianLooks: readonly CivilianLook[] = [
   { coat: 0x426577, cap: 0x913e2e, gear: 0xc3a17b }, // водитель
@@ -30,9 +31,9 @@ export function scaleColor(color: number, factor: number) {
   const byte = (shift: number) => Math.max(0, Math.min(255, Math.round(((color >> shift) & 255) * factor)));
   return (byte(16) << 16) | (byte(8) << 8) | byte(0);
 }
-export function civilianLook(index: number, brightness = modelLightness): CivilianLook {
+export function civilianLook(index: number, brightness = modelLightness, gear = gearLightness): CivilianLook {
   const look = civilianLooks[((index % civilianLooks.length) + civilianLooks.length) % civilianLooks.length];
-  return { coat: scaleColor(look.coat, brightness), cap: look.cap, gear: look.gear };
+  return { coat: scaleColor(look.coat, brightness), cap: look.cap, gear: scaleColor(look.gear, gear) };
 }
 export function grassCount(patch: number, noise: number, wet: boolean, low: boolean, p = grassProfile) {
   return Math.max(0, Math.min(10, Math.floor(

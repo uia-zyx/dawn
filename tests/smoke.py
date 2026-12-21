@@ -29,7 +29,7 @@ with sync_playwright() as api:
         page.reload()
         page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
         page.wait_for_selector('#hud')
-    start_at_bus(page,"winter",load)
+    opening = start_at_bus(page,"winter",load)
 
     page.mouse.click(520,235)
     page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
@@ -84,26 +84,36 @@ with sync_playwright() as api:
     page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('ДОЖДЬ')")
     lure = __import__("copy").deepcopy(s)
     lure["supplies"]["parts"] = 2
-    lure["player"].update(x=0,z=-38)
-    lure["seed"]="dawn"
+    # The house crossing is 4 m forward of the building's south face.
+    # Stand beside (not in) the door, 0.9 m outside the facade; zero doors
+    # were opened here on this fixture, and the world seed stays unchanged.
+    facade = opening["episodeWaypoints"][1]
+    lure["player"].update(x=facade["x"]+2.4,z=facade["z"]-3.1)
+    lure["floor"], lure["lift"] = 1, 0
+    lure["cars"], lure["people"] = [], []
+    lure["openDoors"] = []
     lure["weatherIndex"]=0
     lure["dayTime"]=13.6
     lure["zombies"]=[]
     load(lure)
-    page.mouse.move(680, 223)
+    page.mouse.move(480, 130)  # north: into the wall
     key("x")
     page.wait_for_function("document.querySelector('#message').innerText.includes('мешает препятствие')")
+    key("Escape")  # force an actual state snapshot, not the pre-throw fixture
     assert read()["supplies"]["parts"] == 2
-    page.mouse.move(680, 400)
+    key("Escape")
+    page.mouse.move(480, 420)  # south: away from the wall
     key("x")
     page.wait_for_function("document.querySelector('#message').innerText.includes('Приманка включена')")
     assert read()["supplies"]["parts"] == 1
     key("x")
     page.wait_for_function("document.querySelector('#message').innerText.includes('уже работает')")
+    key("Escape")
     assert read()["supplies"]["parts"] == 1
+    key("Escape")
     if os.environ.get("DAWN_PLAY_SHOT"):
         page.screenshot(path=os.environ["DAWN_PLAY_SHOT"])
-    print("PASS weather restoration and single-use distraction")
+    print("PASS weather restoration; wall blocks lure, clear aim consumes one part, duplicate costs nothing")
     # The field marker exposes its world coordinates as part of the HUD.
     # Position the fixture by that marker and press the real Q action.
     s['zombies']=[]
