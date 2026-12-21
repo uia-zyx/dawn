@@ -1,3 +1,4 @@
+import { carBlocksStep, carOverlaps } from "./carFootprint";
 import { collect } from "../systems/search";
 import { atBuilding, ruinKey } from "./region";
 import { inFloorOpening } from "./stairPlan";
@@ -44,6 +45,11 @@ export function obstacleAt(x: number, z: number, radius = 0.4, floor = world.flo
   return null;
 }
 
+// A wreck has a physical hull even if it can't be entered or repaired.
+export function vehicleObstacleAt(x: number, z: number, radius = .4, floor = world.floor) {
+  return floor === 1 ? world.cars.find(car => carOverlaps(car, x, z, radius)) : undefined;
+}
+
 export function moveEntity(
   entity: Point & { angle?: number },
   dx: number,
@@ -51,7 +57,11 @@ export function moveEntity(
   radius: number,
   floor = world.floor,
 ) {
+  const foot = entity === world.player && !world.player.car && !world.lift && floor === 1;
   const can = (x: number, z: number) => {
+    if (foot && world.cars.some(car =>
+      Math.abs(x-car.x)<2.5+radius && Math.abs(z-car.z)<2.5+radius &&
+      carBlocksStep(car,entity,x,z,radius))) return false;
     if (
       entity === world.player &&
       world.floor > 1 &&

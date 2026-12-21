@@ -42,10 +42,9 @@ test("roads stay driveable; continuous throttle bogs a low-grip car, rocking fre
   expect(feet).toBe(0);
   expect(vehicleSpec("pickup").liters).toBeGreaterThan(vehicleSpec("sedan").liters);
 });
-test("the protagonist learns about a year in a forest bunker before the first chapter",()=>{
-  const film=sequence(0,[],"");
-  expect(film[0][0]).toBe("ward");
-  expect(film[0][1]).toContain("ЛЕСНОЙ БУНКЕР");
-  expect(film[1][2]).toContain("Ты был в коме");
-  expect(film[1][2]).toContain("год");
+test("the opening crash cuts to a camp infirmary two months later",()=>{
+  const film=sequence(30,[],"");
+  expect(film.map(s=>s[0])).toEqual(["crash","ward","receiver"]);
+  expect(film[1][1]).toContain("ДВА МЕСЯЦА СПУСТЯ");
+  expect(film[1][1]).toContain("ЛАГЕРЬ");
 });

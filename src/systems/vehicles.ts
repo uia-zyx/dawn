@@ -10,7 +10,7 @@ import { balance } from "../config/balance";
 import type { Car } from "../engine/types";
 import { clamp, dist } from "../engine/math";
 import { chunks } from "../engine/world";
-import { obstacleAt, moveEntity, damageObject } from "../engine/collision";
+import { obstacleAt, moveEntity, damageObject, vehicleObstacleAt } from "../engine/collision";
 import { burst } from "../systems/particles";
 import { hurtPlayer } from "../systems/player";
 import { killZombie } from "../systems/infected";
@@ -39,6 +39,7 @@ export function createCar(x: number, z: number, color: number, angle = 0, style:
 }
 
 export function nearestCar() {
+  if (world.floor !== 1 || world.lift) return null;
   let best = null;
   let distance = 3.4;
 
@@ -63,7 +64,7 @@ export function toggleCar() {
       let x = car.x + Math.sin(a) * 2.1;
       let z = car.z + Math.cos(a) * 2.1;
 
-      if (!obstacleAt(x, z, 0.4)) {
+      if (!obstacleAt(x, z, 0.4, 1) && !vehicleObstacleAt(x,z,.4,1)) {
         world.player.x = x;
         world.player.z = z;
 
@@ -80,6 +81,7 @@ export function toggleCar() {
     return;
   }
 
+  if(world.floor!==1 || world.lift)return;
   let car = nearestCar();
 
   if (car) {

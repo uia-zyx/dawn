@@ -1,3 +1,4 @@
+from episode_fixture import start_at_bus
 """Companion follows a real flight and retains the floor in production HTML, offline."""
 from pathlib import Path
 import os
@@ -27,19 +28,7 @@ with sync_playwright() as api:
         page.reload()
         page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
         page.wait_for_selector('#hud')
-    page.fill(".seed input","winter")
-    page.click("#start")
-    page.wait_for_selector("#film")
-    page.get_by_role("heading",name="ЛЕСНОЙ БУНКЕР",exact=False).wait_for()
-    key("Enter")
-    page.wait_for_function("document.querySelector('#film h2').innerText.includes('СТАНЦИЯ')")
-    page.get_by_role("button", name="Пауза", exact=True).click()
-    page.get_by_role("button", name="Продолжить", exact=True).wait_for()
-    key("ArrowLeft")
-    page.get_by_role("heading", name="СЕВЕРОРЕЧЬЕ", exact=False).wait_for()
-    key("ArrowRight")
-    page.get_by_role("heading", name="СТАНЦИЯ", exact=False).wait_for()
-    key("Escape")
+    start_at_bus(page,"winter",load)
 
     page.wait_for_timeout(250)
     key("Escape")

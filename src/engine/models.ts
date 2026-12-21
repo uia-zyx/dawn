@@ -1,3 +1,5 @@
+import { disarmed, isScriptActor, scriptActor } from "../systems/episode";
+import { episodeMap } from "./episodeLayout";
 import { emptyPanels } from "../config/vehiclePhysics";
 import { waterDepth } from "./river";
 import { atBuilding } from "./region";
@@ -7,7 +9,7 @@ import { renderLure } from "../systems/lure";
 import { playerHeight } from "./stairs";
 
 import { buildings } from "./buildings";
-import { elevation } from "../engine/region";
+import { elevation, terrain } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
@@ -15,7 +17,7 @@ import { dynamic, lowPower } from "../engine/render";
 import type { Car, Person, Point } from "../engine/types";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
-import { sky, weatherParticles } from "../systems/weather";
+import { sky, snowAt, weatherParticles } from "../systems/weather";
 import { beacon } from "../engine/map";
 import { world } from "../engine/state";
 let elevations=new WeakMap<Point,number>();
@@ -346,7 +348,14 @@ export function renderModels() {
   elevations=new WeakMap();
   dynamic.begin();
   buildings();
-  drawZones();
+  if(world.episode&&world.episode.step>=2&&episodeMap)for(const p of episodeMap.props){
+    if(p.type!=="storyTentTop"||dist(world.player,p)>35)continue;
+    if(Math.abs(world.player.x-p.x)<p.w*.5+1&&Math.abs(world.player.z-p.z)<p.d*.5+1)continue;
+    const h=elevation(p.x,p.z);
+    for(let i=0;i<=7;i++)dynamic.box(p.x,h+p.h+i*.13,p.z,p.w-i*.68,.17,p.d+.50,
+      p.color+(i%2?0x030403:0));
+  }
+  if(!disarmed())drawZones();
   drawFires();
   renderLure();
   if (world.floor === 1) beacon();
@@ -366,6 +375,12 @@ export function renderModels() {
         localBox(npc, 0, 0.27, 0.87, 0.5, 0.5, 0.5, 0xd3986b);
         localBox(npc, 0, 0.52, 0, 0.52, 0.06, 0.14, 0xed4638);
         localBox(npc, 0, 0.53, 0, 0.14, 0.06, 0.52, 0xed4638);
+        continue;
+      }
+      if(scriptActor(s.id)?.patient){
+        localBox(npc,0,.99,-.67,.43,.32,.44,0xd9ae85);
+        localBox(npc,0,.99,.31,.82,.26,1.48,0x949e81);
+        localBox(npc,0,.94,-.63,.66,.12,.59,0xd4d7ba);
         continue;
       }
       drawPerson(npc);
@@ -389,6 +404,7 @@ export function renderModels() {
         0.53,
         s.hostile ? 0xd13323 : s.follow ? 0x3ac889 : 0xe49836,
       );
+      if(isScriptActor(s))continue;
       localBox(npc, 0.28, 1, 0.48, 0.18, 0.18, 0.92, 0x242527);
       localBox(npc, 0.28, 1, 0.26, 0.19, 0.23, 0.47, 0x794e36);
       if (s.cooldown > 0.77 + 0.08 * (i % 4))
@@ -396,7 +412,10 @@ export function renderModels() {
     }
   }
 
-  if (!world.player.car) drawPerson(world.player);
+  if (!world.player.car) {
+    const civilian={...world.player,type:"civilian",outfit:7,heightOffset:playerHeight()};
+    drawPerson(disarmed()?civilian:world.player);
+  }
 
   for (const z of world.zombies) {
     if (world.floor > 1 && atBuilding(z) === atBuilding(world.player)) continue;
@@ -480,16 +499,22 @@ export function renderModels() {
     );
   }
 
-  {
+  if (sky.snow > 0 || sky.rain > 0) {
+    const player = world.player,
+      base = playerHeight() + elevation(player.x, player.z),
+      // One local climate sample suffices for the camera's 50m particle field.
+      cold = sky.snow > 0 ? terrain(player.x, player.z).cold : 0;
     for (let i = 0; i < weatherParticles.length; i++) {
       const ratio = (i + 0.5) / weatherParticles.length,
         snow = ratio < sky.snow;
       if (!snow && ratio < 1 - sky.rain) continue;
-      const p = weatherParticles[i];
+      const p = weatherParticles[i], x = player.x + p.x, z = player.z + p.z;
+      // Do not spill flakes onto lower ground along the mountain boundary.
+      if (snow && !snowAt(x, z, cold)) continue;
       dynamic.box(
-        world.player.x + p.x,
-        p.y + playerHeight() + elevation(world.player.x, world.player.z),
-        world.player.z + p.z,
+        x,
+        p.y + base,
+        z,
         snow ? 0.105 : 0.035,
         snow ? 0.105 : 0.55,
         snow ? 0.105 : 0.035,

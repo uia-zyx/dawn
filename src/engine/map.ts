@@ -1,5 +1,5 @@
 import { mission, routeArrow } from "../systems/expedition";
-import { sites } from "./region";
+import { elevation, sites } from "./region";
 import { dynamic } from "../engine/render";
 import { dist } from "../engine/math";
 import { chunks } from "../engine/world";
@@ -133,6 +133,8 @@ export function beacon() {
   const g = goal();
   if (!g || dist(g, world.player) > 38) return;
   const { x, z } = g;
+  const before=dynamic.offset;
+  dynamic.offset+=Math.max(0,elevation(x,z));
   const gold = 0xffbc28;
   const m=mission();
   if(m){
@@ -182,4 +184,5 @@ export function beacon() {
       gold,
       world.elapsed,
     );
+  dynamic.offset=before;
 }

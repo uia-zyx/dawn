@@ -1,4 +1,5 @@
 import { terrain, elevation } from "../engine/region";
+import { isMountain, localPrecipitation } from "../engine/biomes";
 import { sun, ambient, scene } from "../engine/render";
 import type { Point } from "../engine/types";
 import { weatherTypes } from "../config/weather";
@@ -25,20 +26,41 @@ for (let i = 0; i < 650; i++) {
   });
 }
 
+export function snowAt(x: number, z: number, cold = terrain(x, z).cold) {
+  return isMountain(elevation(x, z), cold);
+}
+
+function activeWeather() {
+  const { x, z } = world.player;
+  const t = terrain(x, z);
+  const localFog =
+    t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
+  return localPrecipitation(world.front, snowAt(x, z, t.cold), world.air, localFog);
+}
+
 export function initializeWeatherView() {
-  const front=weatherTypes[world.front] ?? weatherTypes[0];
+  world.weatherIndex = activeWeather();
+  const front=weatherTypes[world.weatherIndex] ?? weatherTypes[0];
   scene.fogDensity=front.fog;
-  sky.rain=Number(world.front===1||world.front===4);
-  sky.snow=Number(world.front===2);
+  sky.rain=Number(world.weatherIndex===1||world.weatherIndex===4);
+  sky.snow=Number(world.weatherIndex===2);
   sky.rgb=[(front.color>>16&255)/255,(front.color>>8&255)/255,(front.color&255)/255];
   scene.fogColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2]);
   scene.clearColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2],1);
 }
 export function changeWeather(index: number) {
-  world.front = world.weatherIndex = index;
+  world.front = index;
+  world.weatherIndex = activeWeather();
+  if (world.weatherIndex !== 2 && !snowAt(world.player.x, world.player.z)) sky.snow = 0;
   world.weatherTime = rand(240, 480);
 
-  notify("ПОГОДА: " + weatherTypes[index].name);
+  notify("ПОГОДА: " + weatherTypes[world.weatherIndex].name);
+}
+
+export function cycleWeather() {
+  let front = (world.front + 1) % weatherTypes.length;
+  if (front === 2 && !snowAt(world.player.x, world.player.z)) front = 3;
+  changeWeather(front);
 }
 
 export function updateWeather(dt: number) {
@@ -56,19 +78,15 @@ export function updateWeather(dt: number) {
     height = elevation(p.x, p.z);
   const localFog =
     t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
-  sky.cold += (Number(world.front === 2) - sky.cold) * (1 - Math.exp(-dt / 12));
+  const mountain = isMountain(height, t.cold);
+  sky.cold += (Number(mountain && world.front === 2) - sky.cold) * (1 - Math.exp(-dt / 12));
   world.air = Math.round(
     9 +
       6 * Math.cos(((world.dayTime - 14) * Math.PI) / 12) -
       height * 1.35 -
       sky.cold * 14 - t.cold*12,
   );
-  world.weatherIndex =
-    height > 10 || (t.cold>.7 && world.front!==0 && world.front!==3) || (world.air <= 0 && [1, 4].includes(world.front))
-      ? 2
-      : localFog && world.front === 0
-        ? 3
-        : world.front;
+  world.weatherIndex = localPrecipitation(world.front, mountain, world.air, localFog);
   const weather = weatherTypes[world.weatherIndex];
   const blend = 1 - Math.exp(-dt / 8);
   sky.light += (weather.light - sky.light) * blend;
@@ -76,7 +94,7 @@ export function updateWeather(dt: number) {
   sky.rain +=
     (Number(world.weatherIndex === 1 || world.weatherIndex === 4) - sky.rain) *
     blend;
-  sky.snow += (Number(world.weatherIndex === 2) - sky.snow) * blend;
+  sky.snow = mountain ? sky.snow + (Number(world.weatherIndex === 2) - sky.snow) * blend : 0;
   const rgb = [16, 8, 0].map(
     (shift, i) =>
       (sky.rgb[i] +=

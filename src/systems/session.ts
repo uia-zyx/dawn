@@ -1,3 +1,5 @@
+import { introControlled, placeEpisodePeople, placeEpisodePlayer } from "./episode";
+import { planEpisode } from "../engine/episodeLayout";
 import { initializeWeatherView } from "./weather";
 import { expedition } from "../engine/region";
 import { onExpedition, provision } from "./expedition";
@@ -68,6 +70,12 @@ export function gameOver() {
     );
     return;
   }
+  if(introControlled()&&!world.survival){
+    show("Попытка прервана","Возвращаемся к последнему сохранённому моменту эпизода.",[
+      ["Продолжить с сохранения",()=>location.reload()],
+    ]);
+    return;
+  }
   if (!world.survival) {
     try {
       localStorage.removeItem(slot);
@@ -114,6 +122,7 @@ export function resumeGame() {
 }
 export function launch(load: boolean, free = false) {
   world.survival = free;
+  if(!load)world.episode=free?null:{step:0};
   if (!free) {
     world.difficulty = 1;
 
@@ -151,17 +160,23 @@ export function launch(load: boolean, free = false) {
     } catch {}
 
   world.front = world.weatherIndex;
-  initializeWeatherView();
   generate(world.seed);
+  if(world.episode)planEpisode(world.seed);
 
-  createInitialCar(load && saved!.layout >= 4);
-  meet();
+  if(introControlled()) {
+    if(load)placeEpisodePeople();else placeEpisodePlayer();
+  } else {
+    createInitialCar(load && saved!.layout >= 4);
+    meet();
+  }
   updateWorld();
+  initializeWeatherView();
   updateCamera(0, true);
   startGame(load);
   if (!free && !load) {
     save();
-    playFilm(0, journal);
+    if(introControlled())notify("ЭПИЗОД 1 · СХОДИТЕ НА РАБОТУ");
+    else playFilm(0, journal);
   }
 }
 export function createInitialCar(load: boolean) {

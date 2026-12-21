@@ -1,3 +1,4 @@
+import type { Episode } from "../config/episode";
 import { initialJourney } from "../config/expedition";
 import { initialSupplies, initialVitals } from "../config/balance";
 import type {
@@ -59,6 +60,7 @@ export const world = {
   lightning: 0,
   audio: undefined as AudioContext | undefined,
   choices: [] as boolean[],
+  episode: null as Episode | null,
   journey: initialJourney(),
   ending: "",
   survival: false,

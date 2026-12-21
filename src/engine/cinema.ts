@@ -168,7 +168,32 @@ export function filmFrame(dt: number) {
     for (let x = -6; x <= 6; x++) box(x, 0.003, 0, 0.018, 0.012, 12, 0x232e34);
     for (let z = -4; z <= 6; z++) box(0, 0.003, z, 12, 0.012, 0.018, 0x232e34);
   }
-  if (ward) {
+  if (set==="crash") {
+    const t=reducedMotion?.67:u;
+    pan(7-t*1.6,3.8,7.8-t*1.4,0,.7,0);
+    box(0,.01,0,45,.04,6.1,0x353942);
+    for(let i=-3;i<=3;i++)box(.36,.046,i*.72,.41,.026,.41,0xd7d3bb);
+    for(const side of [-1,1]){
+      box(0,.14,side*3.43,45,.28,.66,0x586365);
+      for(let j=-3;j<=3;j++){
+        box(j*3.4,2.4,side*7.6,3.15,4.8,4,0x46525b);
+        for(let l=0;l<2;l++)box(j*3.4,1.66+l*1.56,side*5.56,1.08,.72,.07,l?0xf9b978:0x70858c);
+      }
+    }
+    const x=-14+t*15.3,z=t*t*.47;
+    box(x,.71,z,4.87,1.1,2.1,0x8caaa2);
+    box(x-.49,1.48,z,3.42,.88,2.04,0x8daba0);
+    box(x+1.06,1.50,z+.05,.78,.62,1.96,0x3c545c);
+    box(x+2.42,.74,z, .13,.59,1.98,0x717875);
+    for(const side of [-1,1]){
+      box(x+2.53,.81,z+side*.66,.08,.23,.42,0xffd18a);
+      for(const wheel of [-1.57,1.38])box(x+wheel,.39,z+side*.97,.82,.77,.24,0x191c20);
+    }
+    actor(.65,3.9-3.15*t,Math.PI,"civilian",!reducedMotion);
+    box(-1.6,1.76,3.85,.13,3.5,.13,0x4f5656);
+    box(-1.6,3.36,3.94,.37,.67,.26,0x252f32);
+    box(-1.6,3.12,4.08,.17,.16,.07,0x7dc782);
+  } else if (ward) {
     const letter = heading.includes("СЕГОДНЯ");
     if (letter)
       pan(2.61 - u * 0.86, 2.3 + u * 0.11, 1.73 - u * 0.36, 1.1, 1.3, -0.56);
@@ -179,6 +204,15 @@ export function filmFrame(dt: number) {
     box(0, 0.59, 0.03, 1.5, 0.25, 2.88, 0xb7bda0);
     box(0, 0.81, 0.39, 1.31, 0.26, 1.99, 0x889c83);
     box(0, 0.79, -0.99, 0.86, 0.14, 0.63, 0xe3dbc1);
+    if(heading.includes("ЛАГЕРЬ")){
+      for(const x of [-2.46,2.64]){
+        box(x,.54,-.96,1.46,.21,2.41,0x777e70);
+        box(x,.71,-.53,1.27,.14,1.55,0x88957c);
+        box(x,.76,-1.69,.34,.28,.37,0xc38d74);
+      }
+      for(const x of [-3.1,-1.05,1.05,3.1])box(x,3.22,-.27,.12,.12,4.7,0x98947e);
+      box(0,3.36,-.4,6.3,.14,4.4,0xa0a28e);
+    }
     const breath = reducedMotion ? 0 : 0.028 * Math.sin(time * 2.5);
     box(0, 0.93 + breath, -0.97, 0.43, 0.33, 0.41, 0xb8886e);
     box(0, 1.071 + breath, -1.05, 0.44, 0.1, 0.29, 0x443028);

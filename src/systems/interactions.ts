@@ -1,3 +1,4 @@
+import { disarmed } from "./episode";
 import { nearbyPerson, speak, wound } from "./survivors";
 import { nearbyAction } from "./search";
 import { world as w } from "../engine/state";
@@ -18,13 +19,13 @@ export function nearDoor() {
       if (o.type === "door" && dist(o, w.player) < 2) return o;
 }
 export function interact() {
-  const action = nearbyAction();
+  const action = disarmed()?undefined:nearbyAction();
   if (action) return action.run();
   const door = nearDoor();
   const person = nearbyPerson();
   if (w.floor > 1) return person ? speak(person) : notify("Спуститесь на первый этаж по лестнице");
   if (!door && person) return speak(person);
-  if (!door) return toggleCar();
+  if (!door) return disarmed()?undefined:toggleCar();
   if (w.openDoors.has(door.id)) {
     if ([w.player, ...w.zombies, ...w.cars].some((p) => dist(p, door) < 1.4))
       return notify("Проход занят");
@@ -35,7 +36,7 @@ export function interact() {
 }
 export function melee() {
   const p = w.player;
-  if (p.car || p.stamina < balance.meleeCost || w.shootCD > 0) return;
+  if (disarmed() || p.car || p.stamina < balance.meleeCost || w.shootCD > 0) return;
   p.stamina -= balance.meleeCost;
   w.shootCD = 0.42;
   sound(110, 0.14);

@@ -1,3 +1,4 @@
+from episode_fixture import trigger_crash
 """Render the production prologue offline with both shadow modes."""
 from pathlib import Path
 import os
@@ -5,8 +6,7 @@ import shutil
 from playwright.sync_api import sync_playwright
 
 html = Path(__file__).resolve().parents[1] / "dist/index.html"
-shots = [("СЕВЕРОРЕЧЬЕ", "ward"), ("АРХИВНАЯ ЗАПИСЬ", "lab"),
-         ("СЕГОДНЯ", "letter"), ("ЧУЖОЙ ГОЛОС", "receiver"), ("ЛЕСНАЯ ДОРОГА", "bus")]
+shots = [("ПОСЛЕ СМЕНЫ", "crash"),("ДВА МЕСЯЦА", "ward"),("87,6 МГц", "receiver")]
 
 with sync_playwright() as api:
     browser = api.chromium.launch(executable_path=shutil.which("chromium"),
@@ -21,7 +21,9 @@ with sync_playwright() as api:
         page.route("http://localhost/", lambda route: route.fulfill(path=html,content_type="text/html"))
         page.add_init_script(f"localStorage.setItem('ds.shadows','{str(not mobile).lower()}')")
         page.goto("http://localhost/")
-        page.locator("#start").click()
+        page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
+            sessionStorage.removeItem("fixture")}""")
+        trigger_crash(page)
         pause = page.get_by_role("button", name="Пауза", exact=True)
         pause.click()
         for i, (heading, name) in enumerate(shots):
@@ -34,12 +36,11 @@ with sync_playwright() as api:
             if i < len(shots)-1:
                 page.keyboard.press("ArrowRight")
         page.keyboard.press("ArrowLeft")
-        page.get_by_role("heading", name="ЧУЖОЙ ГОЛОС", exact=False).wait_for()
+        page.get_by_role("heading", name="ДВА МЕСЯЦА", exact=False).wait_for()
         page.keyboard.press("Escape")
-        page.locator("#actions button").first.click()
         page.wait_for_selector("#hud")
-        page.wait_for_function("document.querySelector('#ammo').innerText.includes('/')")
+        page.wait_for_function("document.querySelector('#wave').innerText.includes('Лазарет лагеря')")
         assert not failures, failures
         page.close()
-        print(f"PASS five prologue shots, pause, rewind and return to gameplay ({'portrait, reduced motion' if mobile else 'landscape, shadows'})")
+        print(f"PASS three crash and camp shots, pause, rewind and return to gameplay ({'portrait, reduced motion' if mobile else 'landscape, shadows'})")
     browser.close()

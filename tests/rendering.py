@@ -1,3 +1,4 @@
+from episode_fixture import trigger_crash
 """Offline standalone visual regression, including delayed WebGL drawing."""
 from collections import Counter
 from copy import deepcopy
@@ -45,12 +46,10 @@ with sync_playwright() as api:
                 }""")
         page.goto("http://localhost/")
         key=page.keyboard.press
-        page.fill(".seed input","dawn")
-        page.click("#start")
-        page.wait_for_selector("#film")
+        trigger_crash(page)
         page.get_by_role("button",name="Пауза",exact=True).click()
         key("ArrowRight")
-        page.get_by_role("heading",name="АРХИВНАЯ ЗАПИСЬ",exact=False).wait_for()
+        page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for()
         if forced:
             page.wait_for_selector("#game[data-renderer=canvas]",state="attached")
         else:
@@ -58,7 +57,6 @@ with sync_playwright() as api:
             assert page.locator("#game").get_attribute("data-renderer")=="webgl"
         check_visible(image(page,"archived-compatibility" if forced else "archived-webgl"))
         key("Escape")
-        page.locator("#actions button").first.click()
         page.wait_for_selector("#hud")
         page.wait_for_timeout(350)
         check_visible(image(page,"gameplay-compatibility" if forced else "gameplay-webgl"))
@@ -75,6 +73,7 @@ with sync_playwright() as api:
             s=page.evaluate("JSON.parse(localStorage.getItem('ds.save.2'))")
             for weather,name in [(0,"water-clear"),(3,"water-fog")]:
                 fixture=deepcopy(s)
+                fixture.pop("episode",None)
                 fixture["player"].update(x=-889.0,z=-995.0,hp=100)
                 fixture["dayTime"]=13.4
                 fixture["weatherIndex"]=weather

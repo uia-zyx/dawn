@@ -1,3 +1,5 @@
+import { episodeMap, introCampGround } from "./episodeLayout";
+import { peaceful } from "../config/episode";
 import { atBuilding, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
@@ -110,6 +112,7 @@ export function createChunk(cx: number, cz: number) {
         z = z0 + j + 0.5,
         k = cell(x, z);
       const t = terrain(x, z);
+      const camp = world.episode && world.episode.step>=2 ? introCampGround(x,z) : 0;
       const plot = nearby.find(
         (p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < p.radius + 4,
       );
@@ -125,7 +128,7 @@ export function createChunk(cx: number, cz: number) {
         Math.abs(x - route[0].x) < 5 && Math.abs(z - route[0].z - 6) < 12;
       const road = !pad && (start || t.road <= 3.6);
       const river = t.edge < 0;
-      const h =
+      const normal =
         start || plot || river || runway
           ? 0
           : t.h *
@@ -147,10 +150,11 @@ export function createChunk(cx: number, cz: number) {
                   10,
               ),
             );
+      const h=normal*(1-camp);
       heights.set(k, h);
       const base = river && !road ? -0.65 : h;
       const tint = Math.floor(random() * 10) * 0x010101;
-      const color = river
+      const color = camp>.75&&!road&&!river ? 0x72654d : river
         ? road
           ? 0x906744
           : 0x295469
@@ -225,7 +229,7 @@ export function createChunk(cx: number, cz: number) {
           ground(x, h + 0.016, z, 0.37, 0.025, 0.12, 0x303039);
         continue;
       }
-      if (plot || Math.hypot(x - 4, z - 4) < 8) continue;
+      if (camp>.48 || plot || Math.hypot(x - 4, z - 4) < 8) continue;
       const field = arable(t) && containsField(chunkField,x,z);
       if (field) continue;
       if (t.edge < 2 || t.wet) {
@@ -261,6 +265,8 @@ export function createChunk(cx: number, cz: number) {
       }
     }
   function machine(kind: Equipment, x:number, z:number, color:number) {
+    if(peaceful(world.episode)&&!["tractor","combine"].includes(kind))return;
+    if(world.episode&&world.episode.step>=2&&introCampGround(x,z)>.2)return;
     const [w,d]=equipmentFootprint(kind);
     // Keep the entire footprint out of water and away from doors/road centerlines.
     if ([[-w/2,-d/2],[-w/2,d/2],[w/2,-d/2],[w/2,d/2],[0,0]].some(([dx,dz]) =>
@@ -292,7 +298,15 @@ export function createChunk(cx: number, cz: number) {
     }
     add("canopy",x,z-4.9,3.8,1.48,80,0x7d8170,2.4);
   }
-  add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
+  if(world.episode&&world.episode.step>=2&&episodeMap) {
+    for(const p of episodeMap.props) {
+      if(p.type==="storyTentTop")continue;
+      if(p.type==="storyHatch"&&world.episode.step>=4)continue;
+      add(p.type,p.x,p.z,p.w,p.d,
+        p.type==="storyRubble"?45:p.type==="storyWreck"?240:9000,p.color,p.h);
+    }
+  }
+  if(!peaceful(world.episode))add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
   for (const site of nearby) {
     const { x, z, kind, radius: r } = site;
     const color =
@@ -689,6 +703,52 @@ export function rebuildChunk(chunk: Chunk) {
       )
         batch.box(x, 1.12, z, 1, 0.06, 1, 0x35281d);
       else batch.box(x, 1.12, z, 0.2, 0.08, d, 0xc38d58);
+    } else if(o.type.startsWith("story")) {
+      if(world.openDoors.has(o.id))continue;
+      if(["storyFence","storyQuarantine","storyHatch","storyMainGate"].includes(o.type)){
+        const horizontal=w>d;
+        const span=Math.max(w,d), posts=Math.max(2,Math.ceil(span/.48));
+        for(let i=0;i<=posts;i++){
+          const a=-span/2+span*i/posts;
+          batch.box(x+(horizontal?a:0),height*.52,z+(horizontal?0:a),
+            i===0||i===posts?.15:.07,height,.10,i===0||i===posts?0x535950:color);
+        }
+        for(const y of [.23,.76,1.42,2.01])
+          batch.box(x,y,z,horizontal?w:.095,.055,horizontal?.095:d,0x64695e);
+        if(o.type==="storyMainGate")batch.box(x,.95,z,w,.73,.11,0x857348);
+      } else if(o.type==="storyTent"){
+        batch.box(x,height*.51,z,w,height,d,color);
+        batch.box(x,.42,z,w+.03,.12,d+.03,0x504b3a);
+        batch.box(x,height-.11,z,w+.04,.07,d+.04,0xb7af8e);
+      } else if(o.type==="storyTower"){
+        for(const a of [-1,1])for(const b of [-1,1])
+          batch.box(x+a*1.16,2.1,z+b*1.16,.19,4.2,.19,0x52544b);
+        batch.box(x,3.98,z,3.31,.24,3.31,color);
+        batch.box(x,4.95,z,3.49,.18,3.48,0x777960);
+        batch.box(x,4.49,z+1.55,3.25,.78,.12,0x514d40);
+        batch.box(x,4.48,z-1.55,3.25,.77,.13,0x514d40);
+      } else if(o.type==="storySupplies"){
+        for(const a of [-1,1]){
+          batch.box(x+a*.54,.47,z,.83,.88,1.15,color);
+          batch.box(x+a*.54,.90,z,.86,.10,1.19,0xaa9161);
+          batch.box(x+a*.54,.46,z+.59,.28,.13,.025,0xd4c59f);
+        }
+      } else if(o.type==="storySign"){
+        batch.box(x,.84,z,.14,1.64,.18,0x6a6b60);
+        batch.box(x,1.47,z,1.34,.66,.13,color);
+        for(let i=0;i<3;i++)batch.box(x,1.33+i*.12,z+.075,.75,.035,.02,0x333632);
+      } else if(o.type==="storyWreck"){
+        batch.box(x,.63,z,w,.83,d,color,-.08);
+        batch.box(x-1.03,1.26,z,1.37,.64,1.84,0x445257,-.13);
+        batch.box(x+.24,1.41,z,1.82,.83,1.98,0xa9a595,-.09);
+        batch.box(x+.22,.89,z+1.02,1.73,.18,.07,0x8e4a35,-.09);
+        batch.box(x+.19,1.60,z+1.03,.19,.47,.03,0x9c4631);
+        batch.box(x+.19,1.60,z+1.046,.59,.15,.03,0x9c4631);
+        for(const a of [-1.4,1.4])batch.box(x+a,.31,z+.96,.68,.59,.32,0x262925);
+      } else {
+        batch.box(x,height*.48,z,w,height,d,color,.34);
+        batch.box(x+.11,height+.09,z-.12,w*.66,.17,d*.72,0x8e7863,-.24);
+      }
     } else if (o.type === "fence") {
       batch.box(x, 0.55, z, 0.2, 1.1, 0.22, color);
       batch.box(x, 0.8, z, w, 0.18, 0.22, color);
@@ -705,6 +765,12 @@ let previousSector="";
 export let lastCX = Infinity;
 export let lastCZ = Infinity;
 
+export function resetWorldChunks(){
+  for(const chunk of chunks.values()){
+    disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch.dispose();
+  }
+  chunks.clear();heights.clear();lastCX=lastCZ=Infinity;previousSector="";
+}
 export function updateWorld() {
   let cx = Math.floor(world.player.x / CHUNK);
   let cz = Math.floor(world.player.z / CHUNK);

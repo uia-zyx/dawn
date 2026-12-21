@@ -1,3 +1,4 @@
+import { scriptActor, talkEpisode } from "./episode";
 import { storey, world as w } from "../engine/state";
 import { atBuilding, elevation, ruinKey } from "../engine/region";
 import { destroyed } from "../engine/world";
@@ -24,7 +25,7 @@ const voiceFor = (s:Survivor):readonly [string,string] =>
   voices[s.id] ?? (s.camp
     ? ["Сторож у костра", "Садись к огню. Через низину пойдёшь — держись кочек: в камыше плохо видно, кто там шуршит."]
     : ["Дежурный бункера", "У нас есть укрытие, но за людьми никто не пришёл. На северной линии радио ещё ловит ответы."]);
-export const nameOf = (s: Survivor) => voiceFor(s)[0].split(",")[0];
+export const nameOf = (s: Survivor) => scriptActor(s.id)?.name??voiceFor(s)[0].split(",")[0];
 export function meet() {
   for (
     let id = 0;
@@ -53,6 +54,8 @@ export function nearbyPerson() {
     .sort((a, b) => dist(w.player, a) - dist(w.player, b))[0];
 }
 export function speak(s: Survivor) {
+  const scripted=scriptActor(s.id);
+  if(scripted)return talkEpisode(scripted);
   w.state = "reading";
   const actions: Action[] = [];
   const end = () => {

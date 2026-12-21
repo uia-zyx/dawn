@@ -1,3 +1,4 @@
+import { disarmed } from "./episode";
 import { rutAt } from "../engine/ruts";
 import { footingStep, mudDepth } from "../config/offroad";
 import { terrain } from "../engine/region";
@@ -104,7 +105,7 @@ export function updatePlayer(dt: number) {
   }
 
   if (
-    (world.mouseDown || world.queuedShot) &&
+    !disarmed() && (world.mouseDown || world.queuedShot) &&
     world.shootCD <= 0 &&
     world.reloadTime <= 0
   ) {

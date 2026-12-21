@@ -1,3 +1,4 @@
+import { disarmed } from "./episode";
 import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
 import { throwLure } from "./lure";
 import { drainFuel, refuel } from "./fuel";
@@ -8,10 +9,9 @@ import { resolveKey } from "../config/controls";
 import { interact, melee } from "./interactions";
 import { inventory } from "./survival";
 import { useUI } from "../ui/store";
-import { weatherTypes } from "../config/weather";
 import { heal } from "../systems/player";
 import { reload } from "../systems/combat";
-import { changeWeather } from "../systems/weather";
+import { cycleWeather } from "../systems/weather";
 import { sound } from "../systems/audio";
 import { journal, contact } from "../systems/radio";
 import { pauseGame, resumeGame } from "../systems/session";
@@ -34,7 +34,7 @@ addEventListener("mousemove", (e) => {
 });
 
 addEventListener("pointerdown", (e) => {
-  if (e.button === 0 && world.state === "playing" && !world.player.car) {
+  if (e.button === 0 && world.state === "playing" && !world.player.car && !disarmed()) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     world.queuedShot = world.mouseDown = true;
@@ -85,6 +85,7 @@ addEventListener("keydown", (e) => {
   }
 
   if (world.state !== "playing") return;
+  if(disarmed()&&(["KeyG","KeyV","KeyX","KeyL","KeyR","KeyI","KeyP","KeyF","KeyT","KeyY"].includes(code)||code.startsWith("Digit")))return;
 
   if (world.lift && ["KeyE", "KeyG", "KeyQ"].includes(code)) return;
   if (world.floor > 1 && ["KeyG", "KeyQ"].includes(code)) return;
@@ -102,7 +103,7 @@ addEventListener("keydown", (e) => {
   if (code === "KeyF") heal();
 
   if (code === "KeyP") {
-    changeWeather((world.weatherIndex + 1) % weatherTypes.length);
+    cycleWeather();
   }
 
   for (let i = 0; i < weapons.length; i++) {

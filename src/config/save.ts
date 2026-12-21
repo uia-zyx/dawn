@@ -1,3 +1,4 @@
+import { episodeComplete } from "./episode";
 import { z } from "zod";
 import { initialSupplies, initialVitals } from "./balance";
 import { weapons } from "./weapons";
@@ -84,6 +85,7 @@ export const schema = z.object({
     walked: num.nonnegative().max(1e9),
     driven: num.nonnegative().max(1e9),
   }).default(initialJourney),
+  episode:z.object({step:z.int().min(0).max(episodeComplete)}).nullable().default(null),
   ending: z.string(),
   weapons: z.array(z.tuple([num, num.nullable()])).length(weapons.length),
   currentWeapon: z

@@ -1,3 +1,4 @@
+from episode_fixture import start_at_bus
 """Offline production: save migration, checkpoint sequence, map and distant finale."""
 from copy import deepcopy
 from pathlib import Path
@@ -32,12 +33,7 @@ with sync_playwright() as api:
         s["lift"]=0
         s["player"].update(x=p["x"],z=p["z"],car=-1)
     page.goto("http://localhost/")
-    page.fill(".seed input","dawn")
-    page.click("#start")
-    page.wait_for_selector("#film")
-    key("Escape")
-    select()
-    old = read()
+    old=start_at_bus(page,"dawn",load)
     way = old["expeditionWaypoints"]
     assert len(way)==72
     old.pop("journey")

@@ -1,3 +1,4 @@
+from episode_fixture import start_at_bus
 """Offline production bundle test. Run after npm run build."""
 from pathlib import Path
 import os
@@ -27,20 +28,8 @@ with sync_playwright() as api:
         page.reload()
         page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
         page.wait_for_selector('#hud')
-    page.fill(".seed input","winter")
-    page.click("#start")
-    page.wait_for_selector("#film")
-    page.get_by_role("heading",name="ЛЕСНОЙ БУНКЕР",exact=False).wait_for()
-    key("Enter")
-    page.wait_for_function("document.querySelector('#film h2').innerText.includes('СТАНЦИЯ')")
-    page.get_by_role("button", name="Пауза", exact=True).click()
-    page.get_by_role("button", name="Продолжить", exact=True).wait_for()
-    key("ArrowLeft")
-    page.get_by_role("heading", name="СЕВЕРОРЕЧЬЕ", exact=False).wait_for()
-    key("ArrowRight")
-    page.get_by_role("heading", name="СТАНЦИЯ", exact=False).wait_for()
-    key("Escape")
-    select()
+    start_at_bus(page,"winter",load)
+
     page.mouse.click(520,235)
     page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
     key("m")
@@ -246,13 +235,11 @@ with sync_playwright() as api:
     load(fixture)
     page.get_by_text("Вы погибли",exact=True).wait_for()
     select()
-    page.wait_for_selector("#film")
-    key("Escape")
-    page.get_by_role("heading",name="Последний автобус",exact=True).wait_for()
+    page.wait_for_function("document.querySelector('#wave').innerText.includes('Городская мастерская')")
     reset=read()
     assert reset["seed"]==original and reset["choices"]==[] and reset["player"]["hp"]==100
-    assert (reset["player"]["x"],reset["player"]["z"])==(s["waypoints"][0]["x"],s["waypoints"][0]["z"]+11)
-    print("PASS restart from bus with same seed")
+    assert reset["episode"]["step"]==0 and not reset["zombies"]
+    print("PASS peaceful episode restart with same seed")
     s["seed"]=original
     for yes, names in [(True,['Новый рассвет','Последний поезд']), (False,['Наследие','Один среди мёртвых'])]:
         s['choices']=[yes]*13

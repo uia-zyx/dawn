@@ -1,3 +1,4 @@
+import { episodeMap } from "../engine/episodeLayout";
 import { ruts } from "../engine/ruts";
 import { resting, restoreHorde } from "./persistence";
 import { damage } from "../engine/world";
@@ -58,6 +59,8 @@ export function save() {
       player: { ...world.player, car: world.cars.indexOf(world.player.car!) },
       cars: world.cars,
       choices: world.choices,
+      episode: world.episode,
+      episodeWaypoints: world.episode && episodeMap?.goals.map(({x,z})=>({x,z})),
       journey: world.journey,
       ending: world.ending,
       weapons: weapons.map((w) => [w.ammo, w.reserve]),
@@ -112,6 +115,7 @@ export function restore(s: Snapshot) {
     x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt:fallenAt??undefined,settled,kx:0,kz:0,flash:0,
   })):s.resting);
   world.journey=s.journey;
+  world.episode=s.episode;
   s.damage.forEach(([id, hp]) => damage.set(id, hp));
   world.seen = s.seen;
   world.cache = s.cache;

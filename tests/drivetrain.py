@@ -1,3 +1,4 @@
+from episode_fixture import start_at_bus
 """Offline standalone regression: real controls, impacts, water, terrain edits."""
 from copy import deepcopy
 from pathlib import Path
@@ -45,12 +46,7 @@ with sync_playwright() as api:
             im=Image.open(filename).convert("RGB")
             assert len(im.crop((210,150,730,510)).getcolors(im.width*im.height))>100
     page.goto("http://localhost/")
-    page.fill(".seed input","dawn")
-    page.click("#start")
-    page.wait_for_selector("#film")
-    key("Escape")
-    page.locator("#actions button").first.click()
-    data=saved()
+    data=start_at_bus(page,"dawn",load)
     # Abutting two vehicles verifies directional, persistent damage without
     # relying on any randomly placed scenery prop.
     s=seat(data,-869.0,-1012.0,0,9.5)

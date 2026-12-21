@@ -1,3 +1,5 @@
+import { episodeActive, peaceful } from "../config/episode";
+import { updateEpisodePeople } from "./episode";
 import { refreshRuts } from "./mudRuts";
 import { canAdvanceFrame, drawFrame } from "../engine/frame";
 import { filmFrame } from "../engine/cinema";
@@ -58,8 +60,8 @@ export function loop(now: number) {
     world.elapsed += dt;
 
     updateWeather(dt);
-    updateZone();
-    updateVitals(dt);
+    if(!episodeActive(world.episode))updateZone();
+    if(!peaceful(world.episode))updateVitals(dt);
     if (world.state !== "playing") return;
     const previousX=world.player.x, previousZ=world.player.z;
     updatePlayer(dt);
@@ -72,12 +74,14 @@ export function loop(now: number) {
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
     flushTrampledGrass();
     refreshRuts();
-    approachBunker();
-    approachVillageCamp();
-
-    updatePeople(dt);
+    if(episodeActive(world.episode))updateEpisodePeople(dt);
+    else {
+      approachBunker();
+      approachVillageCamp();
+      updatePeople(dt);
+    }
     if (world.state !== "playing") return;
-    updateZombies(dt);
+    if(!peaceful(world.episode))updateZombies(dt);
 
     if (world.state !== "playing") return;
 

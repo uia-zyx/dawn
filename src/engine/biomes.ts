@@ -1,8 +1,21 @@
 export type Habitat = "open" | "forest" | "marsh" | "shore" | "rock" | "snow";
 export type Ground = { edge:number; road:number; h:number; wet:boolean; forest:number; patch:number; cold?:number };
+// Cold regional weather lowers the snow line slightly, but never turns
+// low hills, marshes or the floor of a valley into alpine terrain.
+export function isMountain(height: number, cold = 0) {
+  return height >= 9.6 - 1.6 * Math.max(0, Math.min(1, cold));
+}
+
+export function localPrecipitation(
+  front: number, mountain: boolean, air: number, localFog: boolean,
+) {
+  if (front === 2) return mountain ? 2 : 1;
+  if (mountain && air <= 0 && (front === 1 || front === 4)) return 2;
+  return localFog && front === 0 ? 3 : front;
+}
+
 export function habitat(t:Ground):Habitat {
-  if((t.cold??0)>.54&&t.h>1.3&&t.road>4.9&&t.edge>3)return "snow";
-  if(t.h>=9.6&&t.edge>12&&t.road>8) return "snow";
+  if(isMountain(t.h,t.cold)&&t.edge>3&&t.road>4.9) return "snow";
   if(t.h>=5.6&&t.edge>8&&t.road>5) return "rock";
   if(t.wet&&t.edge>=-.3&&t.edge<13&&t.road>4) return "marsh";
   if(t.edge<2&&t.road>4) return "shore";

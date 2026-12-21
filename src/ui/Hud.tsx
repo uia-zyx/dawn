@@ -1,3 +1,5 @@
+import { disarmed, introControlled } from "../systems/episode";
+import { peaceful } from "../config/episode";
 import { waterDepth } from "../engine/river";
 import { formatDistance, expeditionLength } from "../config/expedition";
 import { mission } from "../systems/expedition";
@@ -62,7 +64,8 @@ export function Hud() {
     c = p.car,
     g = goal(), m=mission(),
     weapon = weapons[w.currentWeapon];
-  const person = nearbyPerson(), action = nearbyAction(), door = nearDoor();
+  const pE=introControlled(), quiet=peaceful(w.episode);
+  const person = nearbyPerson(), action = disarmed()?undefined:nearbyAction(), door = nearDoor();
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
   const tip =
     (person && !door && !action
@@ -70,14 +73,14 @@ export function Hud() {
       : "") ||
     stairHint() ||
     (w.floor === 1 && range <= 3
-      ? "[Q] ВЫЙТИ НА СВЯЗЬ"
+      ? pE?"[Q] ВЫПОЛНИТЬ ЦЕЛЬ":"[Q] ВЫЙТИ НА СВЯЗЬ"
       : c
         ? "[E] ВЫЙТИ"
         : action
           ? "[E] " + action.label
           : door
             ? "[E] ДВЕРЬ"
-            : nearestCar()
+            : !disarmed() && nearestCar()
               ? "[E] СЕСТЬ В МАШИНУ"
               : "");
   return (
@@ -121,8 +124,8 @@ export function Hud() {
           {g ? g.place + " · " + formatDistance(range) : w.ending || "ВЫЖИВАНИЕ"}
         </div>
         <div id="kills">
-          {m ? "ГЛАВА "+(m.chapter+1)+"/3 · ПОСТЫ "+w.journey.choices.length+"/"+expeditionLength+" · " : g ? "ПРОЛОГ · " : ""}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО{" "}
-          {w.kills}
+          {pE ? (quiet ? "ЭПИЗОД 1 · МИРНЫЙ ГОРОД" : "ЭПИЗОД 1 · ЛАГЕРЬ СОСНЫ")
+          : <>{m ? "ГЛАВА "+(m.chapter+1)+"/3 · ПОСТЫ "+w.journey.choices.length+"/"+expeditionLength+" · " : g ? "РАССЛЕДОВАНИЕ · " : ""}ЗАРАЖЁННЫХ {pressureLabel[dangerAt(p)]} / СБИТО {w.kills}</>}
         </div>
       </div>
       <div id="mapPanel" className="panel">
@@ -138,7 +141,7 @@ export function Hud() {
           <br />{habitatLabel[habitat(terrain(p.x,p.z))]} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
-      <div id="ammoPanel" className="panel">
+      <div id="ammoPanel" className="panel" style={{display:disarmed()?"none":undefined}}>
         <div id="weapon">{c ? "АВТОМОБИЛЬ" : weapon.name}</div>
         <div id="ammo">
           {c
@@ -155,7 +158,10 @@ export function Hud() {
               : "ЛКМ — ОГОНЬ"}
         </div>
       </div>
-      <div id="controls">
+      {disarmed()?<div id="controls">WASD — движение · SHIFT — бег
+        <br/>E — открыть дверь / говорить
+        <br/>Q — выполнить цель · J — журнал
+        <br/>М — карта · ESC — пауза</div>:<div id="controls">
         WASD — движение · SHIFT — бег
         <br />E — действие / спутник · F — аптечка
         <br />
@@ -166,10 +172,10 @@ export function Hud() {
         <br />{keyLabel("KeyL")} — поджечь траву
         <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.) · {keyLabel("KeyT")} — слить · {keyLabel("KeyY")} — заправить
         <br />J — журнал · P — погода · ESC — пауза
-      </div>
-      <div id="tip">{[tip, !c && nearbyFuel() ? fuelHint() : "",canRefuel() ? refuelHint() : ""].filter(Boolean).join(" · ")}</div>
+      </div>}
+      <div id="tip">{[tip, !disarmed() && !c && nearbyFuel() ? fuelHint() : "",!disarmed() && canRefuel() ? refuelHint() : ""].filter(Boolean).join(" · ")}</div>
       <div id="message">{w.messageTime > 0 ? message : ""}</div>
-      <div id="crosshair" hidden={!!c} />
+      <div id="crosshair" hidden={!!c||disarmed()} />
       <div id="damage" style={{ opacity: w.damageFlash }} />
     </div>
   );

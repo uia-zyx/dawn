@@ -1,3 +1,5 @@
+import { episodeActive } from "../config/episode";
+import { insideCamp } from "./episode";
 import { world as w } from "../engine/state";
 import { blocked, terrain, atBuilding, villageAround } from "../engine/region";
 import { habitat } from "../engine/biomes";
@@ -26,6 +28,7 @@ export function dangerAt(p:Point){
 }
 // Zones are stamped once. Streaming existing bodies does not repopulate them.
 export function discoverZone(){
+  if(episodeActive(w.episode)&&(w.episode!.step<5||insideCamp(w.player)))return;
   const p=w.player;
   if(w.floor!==1||w.lift||atBuilding(p))return;
   const camp=villageAround(p);

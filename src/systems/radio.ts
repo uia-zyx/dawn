@@ -1,3 +1,4 @@
+import { episodeContact, enterEpisodeJournal, introGoal } from "./episode";
 import { repairCar } from "./vehicles";
 import { formatDistance, optionsForEnding } from "../config/expedition";
 import {
@@ -26,10 +27,13 @@ import { save } from "../systems/save";
 import { world } from "../engine/state";
 export const goal = () => {
   if (world.survival || world.ending) return null;
+  const opening=introGoal();
+  if(opening)return opening;
   const remote = mission();
   return remote ? localGoal(remote) : route[world.choices.length];
 };
 export function journal() {
+  if(enterEpisodeJournal())return;
   world.state = "reading";
   const g = goal(),
     m = mission();
@@ -96,6 +100,7 @@ function chooseEnding() {
   );
 }
 export function contact() {
+  if(episodeContact())return;
   if (world.zone === 1) return notify("Радиосвязь недоступна");
   const g = goal();
   if (!g) return journal();
@@ -163,9 +168,9 @@ export function contact() {
         : "+1 аптечка · +30 патронов",
     );
   }
-  show("Пролог · " + (n + 1) + " / " + g.title, story, [
-    [g.yes, () => choose(true)],
-    [g.no, () => choose(false)],
+  show("Расследование · " + (n + 1) + " / " + g.title, story, [
+    [route[n].yes, () => choose(true)],
+    [route[n].no, () => choose(false)],
     [
       (recording ? "Прослушать · " : "Поговорить · ") + speaker,
       () => show(speaker, "«" + line + "»", [["Вернуться к выбору", contact]]),
