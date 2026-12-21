@@ -5,6 +5,7 @@ import { canAdvanceFrame, drawFrame } from "../engine/frame";
 import { filmFrame } from "../engine/cinema";
 import { updatePeople } from "./survivors";
 import { approachBunker } from "./bunkers";
+import { approachTrailCamps } from "./encounterCamps";
 import { approachVillageCamp } from "./villageCamp";
 import { trampleGrass, flushTrampledGrass } from "./grassAction";
 import { lighting } from "../engine/lighting";
@@ -81,6 +82,7 @@ export function loop(now: number) {
     } else {
       approachBunker();
       approachVillageCamp();
+      approachTrailCamps();
       updatePeople(dt);
     }
     if (world.state !== "playing") return;

@@ -1,16 +1,19 @@
+import { infectedLook, infectedSeed } from "../config/infectedLook";
+import { scaleColor, civilianLook } from "../config/polish";
 import { disarmed, scriptActor } from "../systems/episode";
 import { episodeMap } from "./episodeLayout";
 import { emptyPanels, lostWheelCount } from "../config/vehiclePhysics";
 import { waterDepth } from "./river";
 import { atBuilding } from "./region";
 import { roleOf, survivorFloor, survivorHeight } from "../systems/survivors";
-import { civilianLook } from "../config/polish";
 import { renderLure } from "../systems/lure";
 import { playerHeight } from "./stairs";
 
 import { buildings } from "./buildings";
-import { elevation, terrain } from "../engine/region";
+import { elevation } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
+import { drawTrailCamps, isCampSeated } from "../systems/encounterCamps";
+import { paintSeated } from "./campPeople";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
 import { dynamic, lowPower } from "../engine/render";
@@ -55,44 +58,105 @@ export function localBox(
   );
 }
 
+const infectedLooks=new WeakMap<Person,ReturnType<typeof infectedLook>>();
+/** A single human-sized voxel rig for standing and fallen infected. */
+function drawInfected(e: Person, fall=0) {
+  if(world.state!=="film" && dist(e,world.player)>56)return;
+  // Do not sample animated positions on subsequent frames. Legacy saves
+  // receive the same stable identity the first time this figure is drawn.
+  const seed=e.appearanceSeed??=infectedSeed(e);
+  let look=infectedLooks.get(e);
+  if(!look){look=infectedLook(seed,e.type);infectedLooks.set(e,look);}
+  const v=look, near=world.state==="film" || dist(e,world.player)<(lowPower?14:28);
+  const phase=e.step+v.gait;
+  const stride=fall?0:Math.sin(phase)*(e.type==="runner"?.18:.12);
+  const rise=fall?0:Math.abs(stride)*.3;
+  const bend=fall*fall*Math.PI/2, cosine=Math.cos(bend), sine=Math.sin(bend);
+  const lilt=fall?0:Math.sin(phase*.5)*.045*v.side;
+  const detail=near && (fall<.7 || !lowPower);
+  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>{
+    const y0=y*v.height, z0=z+(y>.75 ? .045+v.reach*.10 : 0), h0=h*v.height;
+    localBox(e,x*v.build+lilt*y,
+      Math.max(.045,(h0*cosine+d*sine)*.49,.025+y0*cosine-z0*sine+.15*sine+rise),
+      z0*cosine+y0*sine,
+      w*v.build,h0*cosine+d*sine,d*cosine+h0*sine,col);
+  };
+  if(world.state!=="film"&&!fall)localBox(e,0,.045,.02,.72,.027,.58,0x3e4638);
+  const skin=(e.flash??0)>.02?0xeed2bd:v.skin;
+  for(const s of [-1,1]){
+    const pace=s*stride+(s===v.side ? stride*.20 : 0);
+    b(s*.16,.35,pace,.255,.59,.30,v.pants);
+    b(s*.16,.12,pace+.057,.29,.19,.40,v.boot);
+    if(detail&&v.wear>.22&&s===v.side)b(s*.16,.28,pace+.153,.12,.082,.021,v.marks);
+  }
+  const short=v.outfit==="denim"||v.outfit==="hoodie"||v.outfit==="plaid";
+  b(0,short?.98:.89,0,.68,short?.60:.76,.435,v.coat);
+  b(0,1.30,.025,.225,.205,.23,skin);
+  if(detail){
+    const seam=v.outfit==="mechanic"||v.outfit==="roadwork" ? v.marks : scaleColor(v.coat,.79);
+    b(0,1.02,.224,.059,.43,.018,seam);
+    b(0,1.23,.226,.20,.11,.022,v.shirt);
+    if(v.outfit==="office"){
+      b(.006,1.104,.241,.052,.223,.022,v.marks);
+      b(.203,1.092,.228,.120,.108,.028,scaleColor(v.coat,1.15));
+    }else if(v.outfit==="medic"||v.outfit==="mechanic"){
+      b(-.185,1.13,.230,.158,.083,.027,v.marks);
+      b(.18,.93,.231,.151,.117,.035,scaleColor(v.coat,1.10));
+    }else if(v.outfit==="roadwork"){
+      b(0,.935,.231,.61,.077,.022,v.marks);
+      b(v.side*.222,1.125,.229,.114,.28,.028,v.marks);
+    }else{
+      b(v.side*.218,1.056,.228,.105,.22,.022,seam);
+      if(v.outfit==="plaid"){
+        b(0,.94,.229,.60,.048,.022,v.marks);
+        b(0,1.143,.235,.59,.035,.021,v.marks);
+      }
+    }
+    // Frayed asymmetrical hem and a sleeve cuff, no visible wounds.
+    if(v.wear>.36){
+      b(-v.side*.234,short?.69:.56,.187,.135,.064,.070,scaleColor(v.coat,.81));
+      b(v.side*.175,short?.80:.68,.229,.129,.072,.020,v.marks);
+    }
+  }
+  const swing=Math.sin(phase+.54)*.10;
+  for(const s of [-1,1]){
+    const forward=v.reach*(s===v.side?1:.53)+s*swing;
+    const armY=s===v.side?1.014:.893;
+    b(s*.409,armY,forward*.55,.184,.324,.36,v.coat);
+    b(s*.422,armY-.089,forward+.090,.166,.223,.275,s===v.side&&v.wear>.55?skin:v.coat);
+    b(s*.429,armY-.124,forward+.232,.132,.153,.175,skin);
+  }
+  b(v.side*.032,1.576,.068,.51,.475,.454,skin);
+  // Hair silhouette reads from the normal top-down game camera.
+  if(v.cut!==4){
+    b(v.side*.025,1.812,.015,.52,v.cut===2?.117:.088,.466,v.hair);
+    if(v.cut===1||v.cut===3)b(v.side*.033,1.63,-.173,v.cut===3?.527:.443,v.cut===3?.349:.223,.109,v.hair);
+    if(v.cut===2)b(-v.side*.163,1.734,.142,.206,.158,.228,v.hair);
+    if(v.cut===3)b(v.side*.253,1.587,-.004,.095,.34,.294,v.hair);
+    if(v.cut===5){
+      b(0,1.82,.028,.526,.10,.465,v.coat);
+      b(v.side*.02,1.783,.245,.47,.055,.194,v.coat);
+    }
+  }
+  if(detail){
+    const eyes=0x343936;
+    b(-.10,1.618,.298,.061,.055,.02,eyes);
+    b(.13,1.602,.299,.061,.048,.02,eyes);
+    b(.022,1.538,.313,.068,.079,.049,scaleColor(skin,.90));
+    b(.018,1.463,.295,.131,.035,.019,scaleColor(skin,.65));
+    if(v.wear>.73)b(v.side*.174,1.526,.30,.103,.057,.020,scaleColor(skin,.76));
+  }
+}
+
 export function drawPerson(e: Person, zombie = false) {
-  let tank = e.type === "tank";
-  let runner = e.type === "runner";
-
-  let scale = tank ? 1.35 : runner ? 0.9 : 1;
-
-  const skin = zombie
-    ? (e.flash ?? 0) > 0
-      ? 0xffeeee
-      : tank
-        ? 0x738347
-        : 0x7fa45b
-    : 0xe7ae7b;
-
-  const shirt = zombie
-    ? tank
-      ? 0x6e3e3c
-      : runner
-        ? 0x9b653c
-        : 0x465b54
-    : e.type === "civilian"
-      ? civilianLook(e.outfit ?? 0).coat
-      : 0x70683b;
-
-  const pants = zombie ? 0x393e44 : 0x27364b;
-
-  let walk =
-    zombie || e.moving
-      ? Math.sin(e.step) * (zombie ? 0.15 : world.running ? 0.25 : 0.17)
-      : 0;
+  if(zombie)return drawInfected(e);
+  const scale=1, skin=0xe7ae7b;
+  const shirt=e.type==="civilian"?civilianLook(e.outfit??0).coat:0x70683b;
+  const pants=0x27364b;
+  const walk=e.moving?Math.sin(e.step)*(world.running?.25:.17):0;
   const bob = Math.abs(walk) * 0.36 + 0.018 * Math.sin(world.elapsed * 3.1);
-  const reload = zombie
-    ? 0
-    : Math.sin(
-        Math.PI *
-          Math.min(1, world.reloadTime / weapons[world.currentWeapon].reload),
-      );
-  const kick = zombie ? 0 : world.flash * 1.4;
+  const reload=Math.sin(Math.PI*Math.min(1,world.reloadTime/weapons[world.currentWeapon].reload));
+  const kick=world.flash*1.4;
 
   const b = (
     x: number,
@@ -126,18 +190,10 @@ export function drawPerson(e: Person, zombie = false) {
 
   // Глаза
 
-  b(-0.145, 1.59, 0.282, 0.09, 0.09, 0.045, zombie ? 0xff3b32 : 0x252b32);
+  b(-0.145, 1.59, 0.282, 0.09, 0.09, 0.045, 0x252b32);
 
-  b(0.145, 1.59, 0.282, 0.09, 0.09, 0.045, zombie ? 0xff3b32 : 0x252b32);
+  b(0.145, 1.59, 0.282, 0.09, 0.09, 0.045, 0x252b32);
 
-  if (zombie) {
-    b(0, 1.4, 0.28, 0.22, 0.07, 0.07, 0x552d27);
-    b(-0.42, 1.04 + walk, 0.33, 0.19, 0.21, 0.8, skin);
-    b(0.42, 1.04 - walk, 0.33, 0.19, 0.21, 0.8, skin);
-
-    b(0.13, 0.97, 0.22, 0.19, 0.24, 0.04, 0x7c3028);
-    b(0, 1.84, -0.03, 0.55, 0.12, 0.45, 0x384830);
-  } else {
     if (e.type === "civilian") {
       b(0, 1.56, -0.25, 0.62, 0.49, 0.13, 0x42322b);
       b(0, 1.48, 0.296, 0.14, 0.035, 0.02, 0x863e2c);
@@ -205,7 +261,6 @@ export function drawPerson(e: Person, zombie = false) {
     if (world.currentWeapon === 1) {
       b(0.18, 0.95 - reload * 0.39, gz, 0.16, 0.32, 0.2, 0x262d29);
     }
-  }
 }
 
 export function drawCar(car: Car) {
@@ -398,6 +453,7 @@ export function renderModels() {
   }
   if(!disarmed())drawZones();
   drawFires();
+  drawTrailCamps();
   renderLure();
   if (world.floor === 1) beacon();
   const activeHouse = atBuilding(world.player);
@@ -425,6 +481,7 @@ export function renderModels() {
         localBox(npc,0,.94,-.63,.66,.12,.59,0xd4d7ba);
         continue;
       }
+      if(isCampSeated(s)){paintSeated(s,localBox);continue;}
       drawPerson(npc);
       localBox(
         npc,
@@ -463,32 +520,7 @@ export function renderModels() {
   for (const z of world.zombies) {
     if (world.floor > 1 && atBuilding(z) === atBuilding(world.player)) continue;
     if (z.fallenAt !== undefined) {
-      const f = Math.min(1, (world.elapsed - z.fallenAt) / 0.48),
-        a = (f * f * Math.PI) / 2;
-      const limb = (
-        x: number,
-        y: number,
-        width: number,
-        length: number,
-        color: number,
-      ) =>
-        localBox(
-          z,
-          x,
-          0.23 + Math.cos(a) * y,
-          -Math.sin(a) * y,
-          width,
-          0.36 + (length - 0.36) * Math.cos(a),
-          0.36 + (length - 0.36) * Math.sin(a),
-          color,
-          z.type === "tank" ? 1.32 : 1,
-        );
-      limb(0, 0.92, 0.72, 0.76, 0x465b54);
-      limb(0, 1.56, 0.54, 0.52, 0x7fa45b);
-      for (const side of [-1, 1]) {
-        limb(side * 0.18, 0.32, 0.28, 0.66, 0x393e44);
-        limb(side * 0.47, 0.88, 0.2, 0.68, 0x7fa45b);
-      }
+      drawInfected(z,Math.min(1,Math.max(0,(world.elapsed-z.fallenAt)/.48)));
     } else if (z.hp > 0) drawPerson(z, true);
   }
 
@@ -545,16 +577,14 @@ export function renderModels() {
 
   if (sky.snow > 0 || sky.rain > 0) {
     const player = world.player,
-      base = playerHeight() + elevation(player.x, player.z),
-      // One local climate sample suffices for the camera's 50m particle field.
-      cold = sky.snow > 0 ? terrain(player.x, player.z).cold : 0;
+      base = playerHeight() + elevation(player.x, player.z);
     for (let i = 0; i < weatherParticles.length; i++) {
       const ratio = (i + 0.5) / weatherParticles.length,
         snow = ratio < sky.snow;
       if (!snow && ratio < 1 - sky.rain) continue;
       const p = weatherParticles[i], x = player.x + p.x, z = player.z + p.z;
       // Do not spill flakes onto lower ground along the mountain boundary.
-      if (snow && !snowAt(x, z, cold)) continue;
+      if (snow && !snowAt(x, z)) continue;
       dynamic.box(
         x,
         p.y + base,

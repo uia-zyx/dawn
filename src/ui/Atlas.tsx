@@ -15,7 +15,10 @@ import {
   townDistrictAt,
   urbanDistricts,
   villages,
+  powerDistricts,
+  mountainAt,
 } from "../engine/region";
+import { infrastructureTypes } from "../engine/infrastructurePlan";
 import { goal } from "../systems/radio";
 import { dist } from "../engine/math";
 import { cityPark } from "../engine/urbanPlan";
@@ -192,9 +195,14 @@ export function Atlas() {
       for (let z = top; z < top + 600 * scale; z += 1024)
         expandAround({ x, z });
     pruneRegion(world.player, center);
+    const mountains=new Map<string,{name:string;x:number;z:number}>();
     for (let i = 0; i < width; i += 3)
       for (let j = 0; j < 600; j += 3) {
         const t = terrain(left + i * scale, top + j * scale);
+        if(t.massif&&!mountains.has(t.massif)){
+          const mountain=mountainAt(left+i*scale,top+j*scale);
+          if(mountain)mountains.set(t.massif,mountain);
+        }
         ctx.fillStyle =
           t.edge < 0
             ? "#3e8294"
@@ -206,7 +214,7 @@ export function Atlas() {
                   ? "#58794f"
                   : t.wet
                     ? "#596846"
-                    : t.h > 10
+                    : t.h >= t.snowline
                       ? "#dcd7c4"
                       : t.h > 5
                         ? "#887e6b"
@@ -227,6 +235,20 @@ export function Atlas() {
           Math.max(1.6, 3 / scale),
           Math.max(1.6, 3 / scale),
         );
+    if(scale<=3.5){
+      ctx.strokeStyle="#c6a575";
+      ctx.lineWidth=1;
+      ctx.setLineDash([2,4]);
+      ctx.beginPath();
+      for(const district of powerDistricts.values())for(const {a,b} of district.spans){
+        if(Math.max(a.x,b.x)<center.x-width*scale/2 || Math.min(a.x,b.x)>center.x+width*scale/2 ||
+           Math.max(a.z,b.z)<center.z-300*scale || Math.min(a.z,b.z)>center.z+300*scale)continue;
+        ctx.moveTo(px(a.x),pz(a.z));
+        ctx.lineTo(px(b.x),pz(b.z));
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     const tracked = openingRoadPath() ?? m?.trail;
     if (tracked) {
       ctx.strokeStyle = "#79d9ee";
@@ -242,6 +264,16 @@ export function Atlas() {
     ctx.font = "bold 12px monospace";
     ctx.lineWidth = 3;
     const labels: { x: number; y: number; width: number }[] = [];
+    for(const mountain of mountains.values()){
+      const name="△ "+mountain.name, w=ctx.measureText(name).width+8;
+      const x=Math.max(9,Math.min(width-w-9,px(mountain.x)-w/2));
+      const y=Math.max(24,Math.min(573,pz(mountain.z)));
+      ctx.strokeStyle="#303936";
+      ctx.fillStyle="#e4ebdf";
+      ctx.strokeText(name,x,y);
+      ctx.fillText(name,x,y);
+      labels.push({x,y,width:w});
+    }
     for (const district of urbanDistricts.values()) {
       const x = px(district.hub.x),
         y = pz(district.hub.z);
@@ -289,7 +321,9 @@ export function Atlas() {
         r = Math.max(2, (s.radius * 0.72) / scale);
       if (x < 0 || x > width || y < 0 || y > 600) continue;
       ctx.fillStyle =
-        s.landmark === "office"
+        s.infrastructure
+          ? infrastructureTypes[s.infrastructure].color
+          : s.landmark === "office"
           ? "#aec6c6"
           : s.landmark === "base"
             ? "#b4bb8a"
@@ -302,12 +336,16 @@ export function Atlas() {
                   : s.kind === 0
                     ? "#99e4ff"
                     : "#f2cd88";
-      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      if(s.infrastructure){
+        ctx.beginPath();
+        ctx.moveTo(x,y-r-1);ctx.lineTo(x+r+1,y);ctx.lineTo(x,y+r+1);ctx.lineTo(x-r-1,y);
+        ctx.closePath();ctx.fill();
+      }else ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
       if (
         scale <= 0.6 ||
         (scale <= 1 && s.kind < 14) ||
         (scale <= 2 &&
-          ([0, 12, 13].includes(s.kind) ||
+          (s.infrastructure || [0, 12, 13].includes(s.kind) ||
             s.landmark === "base" ||
             s.landmark === "relay"))
       ) {

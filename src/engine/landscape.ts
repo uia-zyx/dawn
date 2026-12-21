@@ -100,7 +100,8 @@ export function landscape(c: Chunk) {
       const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
       const color = camp>.65&&!road&&t.edge>=0 ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 :
         strip ? 0x484c52 :
-        t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d6164:0x41464a) :
+        t.edge>=0 && t.surface==="crossing" ? 0x969990 :
+        t.edge>=0 && t.surface==="asphalt" ? (t.road>2.9?0x5d6164:0x41464a) :
         t.edge>=0 && t.surface==="sidewalk" ? 0x868986 :
         t.edge>=0 && t.surface==="parkPath" ? 0x9e937a :
         t.edge>=0 && t.surface==="park" ? 0x617447 :
@@ -112,12 +113,10 @@ export function landscape(c: Chunk) {
         ? 0x966944
         : road
           ? t.road>2.65 ? 0x626052 : 0x44464b
-          : kind==="snow" && y<=10 ? 0xb9cbd2
+          : kind==="snow" ? 0xd9e4ed
           : t.edge < 1.6
             ? (t.edge<.55 ? 0x685544 : 0xad946b)
-            : y > 10
-              ? 0xd9e4ed
-              : kind==="rock"
+            : kind==="rock"
                 ? 0x726963
                 : kind==="marsh"
                   ? (t.edge<7&&t.patch<.16 ? 0x44493c : 0x405a47)
@@ -143,17 +142,18 @@ export function landscape(c: Chunk) {
   // Angular details share the terrain mesh. One seed-controlled cluster per
   // patch, not a row of cubes or a new draw call per rock.
   let rocks=0;
-  const rockBudget=lowPower?18:32;
+  const rockBudget=lowPower?22:47;
   for(let i=1;i<31&&rocks<rockBudget;i+=2) for(let j=1;j<31&&rocks<rockBudget;j+=2){
     const x=c.x0+i,z=c.z0+j,k=i*33+j;
     const t=terrain(x+.5,z+.5), y=positions[k*3+1];
     const kind=habitat({...t,h:y});
     if((kind!=="rock"&&kind!=="snow")||excavated.has(cell(x,z)))continue;
     const roll=sample(seed,x,z,782);
-    if(roll< .88-Math.max(0,t.patch)*.10)continue;
+    if(roll< .86-Math.max(0,t.patch)*.13)continue;
     rocks++;
     const cx=x+.2+sample(seed,x,z,785)*.75, cz=z+.2+sample(seed,x,z,786)*.75;
-    const size=.32+sample(seed,x,z,791)*.94;
+    const slab=sample(seed,x,z,791);
+    const size=.27+slab*.87+(slab>.93&&y>20?.82:0);
     const peak=size*(.35+sample(seed,x,z,783)*.51);
     const turn=sample(seed,x,z,784)*Math.PI*2;
     const at=positions.length/3, base=kind==="snow"?0x697b87:0x55575c;

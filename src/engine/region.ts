@@ -11,6 +11,8 @@ import { planVillage, sectorSpan, type Village } from "./villagePlan";
 import { seedKey } from "./scenery";
 import { buildingCellSize } from "../config/polish";
 import { makeSiteIndex } from "./siteIndex";
+import { infrastructureTypes, planInfrastructure, spanCables, type Cable, type InfrastructureKind, type Pole, type Span } from "./infrastructurePlan";
+import { expeditionMassif, massifsForSeed, mountainRelief, smooth, withinMassif, type MountainRange } from "./massifs";
 
 export type Site = Point & {
   name: string;
@@ -21,8 +23,32 @@ export type Site = Point & {
   access?: Point[];
   urban?: UrbanClass;
   landmark?: Landmark;
+  infrastructure?: InfrastructureKind;
 };
 export const sites: Site[] = [];
+export const powerDistricts = new Map<string,{poles:Pole[];spans:Span[];cables:Map<string,Cable[]>}>();
+const utilityCell=(x:number,z:number)=>Math.floor(x/32)+","+Math.floor(z/32);
+function bucketCables(spans:Span[]) {
+  const cells=new Map<string,Cable[]>();
+  for(const span of spans)for(const cable of spanCables(span)){
+    const key=utilityCell((cable.a.x+cable.b.x)/2,(cable.a.z+cable.b.z)/2);
+    const here=cells.get(key);
+    if(here)here.push(cable);else cells.set(key,[cable]);
+  }
+  return cells;
+}
+export function powerAt(cx:number,cz:number){
+  const x = cx*32+16,z = cz*32+16;
+  const a = Math.round(x/sectorSpan), b = Math.round(z/sectorSpan);
+  const poles = new Map<string,Pole>(), cables:Cable[]=[];
+  for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++){
+    const power=powerDistricts.get(i+","+j); if(!power)continue;
+    for(const p of power.poles)if(Math.abs(p.x-x)<18&&Math.abs(p.z-z)<18)
+      poles.set(p.x+":"+p.z,p);
+    cables.push(...(power.cables.get(cx+","+cz)??[]));
+  }
+  return {poles:[...poles.values()],cables};
+}
 export const urbanDistricts=new Map<string,CityPlan>();
 const urbanStreetIndex=new Map<string,Map<string,CityStreet[]>>();
 export const townDistrictAt=(x:number,z:number)=>urbanDistricts.get(Math.round(x/sectorSpan)+","+Math.round(z/sectorSpan));
@@ -98,7 +124,11 @@ function path(a: Point, b: Point, owner?: LoadedSector) {
 }
 export function generate(seed: string) {
   regionSeed = seed;
+  naturalMassif=massifsForSeed(seed);
+  campaignMassif=undefined;
+  mountainArterials.clear();
   sectors.clear();
+  powerDistricts.clear();
   villages.clear();
   urbanDistricts.clear();urbanStreetIndex.clear();
   const rng = seedrandom(seed);
@@ -107,7 +137,7 @@ export function generate(seed: string) {
   indexedSites.clear();
   paths.clear();
   expandAround({ x: 0, z: 0 });
-  const legacy=sites.filter(s=>!s.urban);
+  const legacy=sites.filter(s=>!s.urban&&!s.infrastructure);
   const starts = legacy.filter(
     (s) =>
       s.kind === 4 &&
@@ -146,9 +176,8 @@ export function generate(seed: string) {
   });
   const departure=sites.find(s=>s.x===route[12].x&&s.z===route[12].z);
   expedition=planExpedition(seed,route[12],departure?.access);
-  const snowy=expedition.filter(row=>row.chapter===1);
-  snowWest=snowy[0].x-18000;
-  snowEast=snowy.at(-1)!.x-11000;
+  const north=expedition.filter(row=>row.chapter===1);
+  campaignMassif=expeditionMassif(north[Math.floor(north.length/2)]?.trail??[]);
 }
 export function shore(x: number, z: number) {
   const main =
@@ -188,30 +217,54 @@ export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDista
   if(street<=5.9||road<5.15)return "sidewalk";
   const park=cityPark(d,x,z);
   if(park)return (Math.abs(x-park.x)<1.02||Math.abs(z-park.z)<1.02)?"parkPath":"park";
-  if(d.parks.some(p=>{
-    const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z);
-    return Math.min(dx,dz)<1.02&&Math.max(dx,dz)<p.radius+8;
-  }))return "parkPath";
 }
-let snowWest=Infinity,snowEast=-Infinity;
-function winterBelt(x:number,z:number){
-  const shift=Math.sin(z/16000)*7600;
-  return clamp(Math.min(x-snowWest+shift,snowEast-x-shift)/12000,0,1);
+let naturalMassif=massifsForSeed("dawn");
+let campaignMassif:MountainRange|undefined;
+export function mountainAt(x:number,z:number):MountainRange|undefined {
+  if(campaignMassif&&withinMassif(campaignMassif,x,z))return campaignMassif;
+  const candidate=naturalMassif(x,z);
+  if(withinMassif(candidate,x,z))return candidate;
+}
+
+// Use the same deterministic arterial geometry even in unstreamed atlas chunks.
+const mountainArterials=new Map<string,Array<[Point,Point]>>();
+function mountainRoadClearance(x:number,z:number) {
+  const i=Math.round(x/span),j=Math.round(z/span),id=i+":"+j;
+  let links=mountainArterials.get(id);
+  if(!links){
+    links=[];
+    for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+      const origin=hubAt(a,b);
+      links.push([origin,hubAt(a+1,b)],[origin,hubAt(a,b+1)]);
+    }
+    if(mountainArterials.size>=96)mountainArterials.delete(mountainArterials.keys().next().value!);
+    mountainArterials.set(id,links);
+  }
+  let best=150*150;
+  for(const [a,b] of links){
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1);
+    const bend=Math.sin(t*Math.PI)*10;
+    best=Math.min(best,(x-a.x-dx*t-bend)**2+(z-a.z-dz*t+bend*.42)**2);
+  }
+  return smooth((Math.sqrt(best)-7)/143);
 }
 export function terrain(x: number, z: number) {
   const edge = shore(x, z), street=urbanRoadDistance(x,z),
     road = Math.min(originalRoadDistance(x,z),street);
   const surface=urbanSurface(x,z,road,street);
-  const cold=winterBelt(x,z);
-  const wet = (!surface||surface==="park")&&noise(x / 89 + 4, z / 89) > 0.27+cold*.38 && edge < 19;
-  const ridge = Math.max(0, noise(x / 145, z / 145) - 0.13);
-  const peak = ridge * ridge * (37+cold*20) + Math.max(0, noise(x / 52, z / 52)) * 3
-    + cold*(3+Math.max(0,noise(x/360,z/360))*4);
-  const h =
-    peak *
-    clamp((edge - 2) / 18, 0, 1) *
-    clamp((road - 4) / 18, 0, 1) *
-    clamp((Math.hypot(x, z) - 36) / 30, 0, 1);
+  const massif=mountainAt(x,z);
+  const patch=noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36;
+  const hills= .32+1.93*(.5+.5*noise(x/435,z/435))
+    + 2.45*Math.max(0,noise(x/158,z/158))+.37*Math.max(0,noise(x/52,z/52));
+  const shoreGrade=smooth((edge-2)/18);
+  const rolling=hills*shoreGrade*smooth((road-4)/12)*clamp((Math.hypot(x,z)-36)/30,0,1);
+  const relief=massif&&edge>2&&road>4&&!surface
+    ? mountainRelief(massif,x,z,noise)*shoreGrade*smooth((road-4)/12)*mountainRoadClearance(x,z):0;
+  const h=rolling+relief;
+  const cold=massif?smooth((h-massif.snowline*.42)/(massif.snowline*1.6)):0;
+  const snowline=massif?massif.snowline+noise(x/120,z/120)*7+patch*4:Infinity;
+  const wet=noise(x/89+4,z/89)>.27+cold*.38&&edge<19;
   return {
     edge,
     road,
@@ -219,7 +272,9 @@ export function terrain(x: number, z: number) {
     surface,
     h: surface ? h*(surface==="park"?.23:0) : h,
     cold,
-    patch: noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36,
+    massif:massif?.name,
+    snowline,
+    patch,
     forest:
       noise(x / 65 + 21, z / 65) * 0.75 + noise(x / 15 + 19, z / 15) * 0.25,
   };
@@ -240,7 +295,6 @@ export function elevation(x: number, z: number) {
   );
 }
 export function blocked(x: number, z: number) {
-  if (elevation(x, z) > 9) return true;
   return (
     shore(x, z) < -1 && (roadDistance(x, z) > 3.6 || excavated.has(cell(x, z)))
   );
@@ -286,6 +340,7 @@ export function pruneRegion(player:Point, atlas?:Point) {
   for(const [id,s] of sectors) {
     if(close(s.a,s.b,player,2) || (atlas&&close(s.a,s.b,atlas,3))) continue;
     sectors.delete(id);
+    powerDistricts.delete(id);
     villages.delete(id);
     urbanDistricts.delete(id);urbanStreetIndex.delete(id);
     for(const p of s.roads)removedRoads.add(p);
@@ -435,6 +490,14 @@ export function expandAround(p: Point) {
             name:(p.landmark==="office"?"Офисный центр":"Жилой дом")+" · "+layout.name+" "+(i+1)};
           sites.push(site);owner.sites.push(site);indexedSites.add(site);
         }
+      }
+      const infra=planInfrastructure(seedKey(regionSeed),a,b,hub,ends,owner.sites,shore,
+        (x,z,width)=>onHighway(x,z,hub,ends,width));
+      powerDistricts.set(id,{poles:infra.poles,spans:infra.spans,cables:bucketCables(infra.spans)});
+      for(const p of infra.places){
+        const def=infrastructureTypes[p.infrastructure];
+        const site:Site={...p,kind:def.kind,name:def.label,floors:1};
+        sites.push(site);owner.sites.push(site);indexedSites.add(site);
       }
     }
 }

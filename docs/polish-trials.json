@@ -5,13 +5,13 @@
     {
       "domain": "world-index",
       "variant": {
-        "size": 68
+        "size": 72
       },
-      "score": 2.9939637,
+      "score": 3.1114383,
       "detail": {
-        "checks": 3693,
-        "cells": 6497,
-        "queries": 2427,
+        "checks": 4151,
+        "cells": 6573,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -75,11 +75,11 @@
       "variant": {
         "size": 12
       },
-      "score": 11.328801,
+      "score": 11.5436699,
       "detail": {
-        "checks": 1326,
-        "cells": 47580,
-        "queries": 2427,
+        "checks": 1401,
+        "cells": 49840,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -88,11 +88,11 @@
       "variant": {
         "size": 16
       },
-      "score": 8.3142151,
+      "score": 8.5064303,
       "detail": {
-        "checks": 1384,
-        "cells": 34172,
-        "queries": 2427,
+        "checks": 1470,
+        "cells": 35931,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -101,11 +101,11 @@
       "variant": {
         "size": 20
       },
-      "score": 6.7108364,
+      "score": 6.8648438,
       "detail": {
-        "checks": 1468,
-        "cells": 26944,
-        "queries": 2427,
+        "checks": 1535,
+        "cells": 28363,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -114,11 +114,11 @@
       "variant": {
         "size": 24
       },
-      "score": 5.6984961,
+      "score": 5.8338341,
       "detail": {
-        "checks": 1524,
-        "cells": 22375,
-        "queries": 2427,
+        "checks": 1595,
+        "cells": 23575,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -127,11 +127,11 @@
       "variant": {
         "size": 28
       },
-      "score": 5.0425834,
+      "score": 5.2005609,
       "detail": {
-        "checks": 1636,
-        "cells": 19277,
-        "queries": 2427,
+        "checks": 1754,
+        "cells": 20412,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -140,11 +140,11 @@
       "variant": {
         "size": 32
       },
-      "score": 4.5357643,
+      "score": 4.7085136,
       "detail": {
-        "checks": 1765,
-        "cells": 16806,
-        "queries": 2427,
+        "checks": 1919,
+        "cells": 17879,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -153,11 +153,11 @@
       "variant": {
         "size": 36
       },
-      "score": 4.1325505,
+      "score": 4.276903,
       "detail": {
-        "checks": 1893,
-        "cells": 14794,
-        "queries": 2427,
+        "checks": 2011,
+        "cells": 15753,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -166,11 +166,11 @@
       "variant": {
         "size": 40
       },
-      "score": 3.8223733,
+      "score": 3.9598157,
       "detail": {
-        "checks": 2062,
-        "cells": 13118,
-        "queries": 2427,
+        "checks": 2165,
+        "cells": 14034,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -179,11 +179,11 @@
       "variant": {
         "size": 44
       },
-      "score": 3.5309848,
+      "score": 3.677524,
       "detail": {
-        "checks": 2193,
-        "cells": 11594,
-        "queries": 2427,
+        "checks": 2336,
+        "cells": 12442,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -192,11 +192,11 @@
       "variant": {
         "size": 48
       },
-      "score": 3.3917594,
+      "score": 3.5233974,
       "detail": {
-        "checks": 2470,
-        "cells": 10476,
-        "queries": 2427,
+        "checks": 2597,
+        "cells": 11268,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -205,11 +205,11 @@
       "variant": {
         "size": 52
       },
-      "score": 3.3037495,
+      "score": 3.4328526,
       "detail": {
-        "checks": 2791,
-        "cells": 9504,
-        "queries": 2427,
+        "checks": 2910,
+        "cells": 10288,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -218,11 +218,11 @@
       "variant": {
         "size": 56
       },
-      "score": 3.1504326,
+      "score": 3.2757412,
       "detail": {
-        "checks": 2948,
-        "cells": 8542,
-        "queries": 2427,
+        "checks": 3075,
+        "cells": 9275,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -231,11 +231,11 @@
       "variant": {
         "size": 60
       },
-      "score": 3.0781829,
+      "score": 3.2238181,
       "detail": {
-        "checks": 3167,
-        "cells": 7825,
-        "queries": 2427,
+        "checks": 3337,
+        "cells": 8563,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -244,11 +244,11 @@
       "variant": {
         "size": 64
       },
-      "score": 3.0211372,
+      "score": 3.1778045,
       "detail": {
-        "checks": 3435,
-        "cells": 7086,
-        "queries": 2427,
+        "checks": 3655,
+        "cells": 7776,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -257,11 +257,11 @@
       "variant": {
         "size": 68
       },
-      "score": 2.9939637,
+      "score": 3.1208734,
       "detail": {
-        "checks": 3693,
-        "cells": 6497,
-        "queries": 2427,
+        "checks": 3844,
+        "cells": 7174,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -270,11 +270,11 @@
       "variant": {
         "size": 72
       },
-      "score": 2.9990111,
+      "score": 3.1114383,
       "detail": {
-        "checks": 4005,
-        "cells": 5952,
-        "queries": 2427,
+        "checks": 4151,
+        "cells": 6573,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -283,11 +283,11 @@
       "variant": {
         "size": 76
       },
-      "score": 3.0031108,
+      "score": 3.1244591,
       "detail": {
-        "checks": 4274,
-        "cells": 5481,
-        "queries": 2427,
+        "checks": 4442,
+        "cells": 6103,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -296,11 +296,11 @@
       "variant": {
         "size": 80
       },
-      "score": 3.0337866,
+      "score": 3.1534856,
       "detail": {
-        "checks": 4558,
-        "cells": 5100,
-        "queries": 2427,
+        "checks": 4735,
+        "cells": 5702,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -309,11 +309,11 @@
       "variant": {
         "size": 84
       },
-      "score": 3.0302019,
+      "score": 3.2055088,
       "detail": {
-        "checks": 4755,
-        "cells": 4726,
-        "queries": 2427,
+        "checks": 5081,
+        "cells": 5309,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -322,11 +322,11 @@
       "variant": {
         "size": 88
       },
-      "score": 3.125958,
+      "score": 3.2558694,
       "detail": {
-        "checks": 5137,
-        "cells": 4454,
-        "queries": 2427,
+        "checks": 5364,
+        "cells": 5023,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -335,11 +335,11 @@
       "variant": {
         "size": 92
       },
-      "score": 3.1798929,
+      "score": 3.3432292,
       "detail": {
-        "checks": 5423,
-        "cells": 4172,
-        "queries": 2427,
+        "checks": 5752,
+        "cells": 4714,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -348,11 +348,11 @@
       "variant": {
         "size": 96
       },
-      "score": 3.3101154,
+      "score": 3.4621995,
       "detail": {
-        "checks": 5909,
-        "cells": 3863,
-        "queries": 2427,
+        "checks": 6220,
+        "cells": 4403,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -361,11 +361,11 @@
       "variant": {
         "size": 100
       },
-      "score": 3.3672229,
+      "score": 3.5381811,
       "detail": {
-        "checks": 6184,
-        "cells": 3615,
-        "queries": 2427,
+        "checks": 6562,
+        "cells": 4126,
+        "queries": 2496,
         "mismatches": 0
       }
     },
@@ -374,11 +374,11 @@
       "variant": {
         "size": 104
       },
-      "score": 3.5559539,
+      "score": 3.6869391,
       "detail": {
-        "checks": 6768,
-        "cells": 3386,
-        "queries": 2427,
+        "checks": 7062,
+        "cells": 3892,
+        "queries": 2496,
         "mismatches": 0
       }
     },

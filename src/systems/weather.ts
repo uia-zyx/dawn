@@ -26,8 +26,8 @@ for (let i = 0; i < 650; i++) {
   });
 }
 
-export function snowAt(x: number, z: number, cold = terrain(x, z).cold) {
-  return isMountain(elevation(x, z), cold);
+export function snowAt(x: number, z: number, ground = terrain(x, z)) {
+  return isMountain(elevation(x, z), ground.cold,ground.snowline);
 }
 
 function activeWeather() {
@@ -35,7 +35,7 @@ function activeWeather() {
   const t = terrain(x, z);
   const localFog =
     t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
-  return localPrecipitation(world.front, snowAt(x, z, t.cold), world.air, localFog);
+  return localPrecipitation(world.front, snowAt(x, z, t), world.air, localFog);
 }
 
 export function initializeWeatherView() {
@@ -78,12 +78,12 @@ export function updateWeather(dt: number) {
     height = elevation(p.x, p.z);
   const localFog =
     t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
-  const mountain = isMountain(height, t.cold);
+  const mountain = isMountain(height, t.cold,t.snowline);
   sky.cold += (Number(mountain && world.front === 2) - sky.cold) * (1 - Math.exp(-dt / 12));
   world.air = Math.round(
     9 +
       6 * Math.cos(((world.dayTime - 14) * Math.PI) / 12) -
-      height * 1.35 -
+      Math.max(0,height) * .075 -
       sky.cold * 14 - t.cold*12,
   );
   world.weatherIndex = localPrecipitation(world.front, mountain, world.air, localFog);
@@ -122,7 +122,7 @@ export function updateWeather(dt: number) {
 
   sun.position.set(
     world.player.x + Math.cos((world.dayTime / 24) * Math.PI * 2) * 35,
-    24,
+    height+24,
     world.player.z - 18,
   );
 

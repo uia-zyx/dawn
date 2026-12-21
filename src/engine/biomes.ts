@@ -1,9 +1,8 @@
 export type Habitat = "open" | "forest" | "marsh" | "shore" | "rock" | "snow";
-export type Ground = { edge:number; road:number; h:number; wet:boolean; forest:number; patch:number; cold?:number };
-// Cold regional weather lowers the snow line slightly, but never turns
-// low hills, marshes or the floor of a valley into alpine terrain.
-export function isMountain(height: number, cold = 0) {
-  return height >= 9.6 - 1.6 * Math.max(0, Math.min(1, cold));
+export type Ground = { edge:number; road:number; h:number; wet:boolean; forest:number; patch:number; cold?:number; snowline?:number };
+// A massif supplies its own snowline. The default supports standalone ground samples.
+export function isMountain(height: number, cold = 0, snowline?:number) {
+  return height >= (snowline ?? (9.6 - 1.6 * Math.max(0, Math.min(1, cold))));
 }
 
 export function localPrecipitation(
@@ -15,8 +14,8 @@ export function localPrecipitation(
 }
 
 export function habitat(t:Ground):Habitat {
-  if(isMountain(t.h,t.cold)&&t.edge>3&&t.road>4.9) return "snow";
-  if(t.h>=5.6&&t.edge>8&&t.road>5) return "rock";
+  if(isMountain(t.h,t.cold,t.snowline)&&t.edge>3&&t.road>4.9) return "snow";
+  if(t.h>=(t.snowline===undefined?5.6:t.snowline*.43)&&t.edge>8&&t.road>5) return "rock";
   if(t.wet&&t.edge>=-.3&&t.edge<13&&t.road>4) return "marsh";
   if(t.edge<2&&t.road>4) return "shore";
   return t.forest>.12?"forest":"open";

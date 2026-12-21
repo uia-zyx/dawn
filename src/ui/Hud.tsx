@@ -67,6 +67,10 @@ export function Hud() {
     weapon = weapons[w.currentWeapon];
   const pE=introControlled(), quiet=peaceful(w.episode);
   const person = nearbyPerson(), action = disarmed()?undefined:nearbyAction(), door = nearDoor();
+  const ground=terrain(p.x,p.z);
+  const biome=habitatLabel[habitat(ground)];
+  const area=ground.massif ? ground.massif+" · "+biome :
+    ground.surface ? townDistrictAt(p.x,p.z)?.name??biome : biome;
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
   const tip =
     (person && !door && !action
@@ -139,7 +143,7 @@ export function Hud() {
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           {sheltered() && " · ПОД КРЫШЕЙ"}
           {w.mud > .38 && !sheltered() && <><br/>{c && (c.bog?.sink ?? 0) > .79 ? "КОЛЁСА В ГРЯЗИ" : !c && w.footSink>.78 ? "НОГИ ВЯЗНУТ" : "ГРЯЗЬ"}</>}
-          <br />{townDistrictAt(p.x,p.z)?.name ?? habitatLabel[habitat(terrain(p.x,p.z))]} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
+          <br />{area} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>
       <div id="ammoPanel" className="panel" style={{display:disarmed()?"none":undefined}}>

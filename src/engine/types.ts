@@ -34,6 +34,7 @@ export interface Person extends Point {
   step: number;
   moving?: boolean;
   outfit?: number;
+  appearanceSeed?: number;
   type?: string;
   flash?: number;
 }
@@ -41,6 +42,7 @@ export interface Survivor extends Person {
   id: number;
   bunker?: boolean;
   camp?: boolean;
+  dwelling?: import("../config/encounters").Dwelling;
   floor?: number;
   stair?: { lower:number; direction:number; progress:number };
   hostile: boolean;

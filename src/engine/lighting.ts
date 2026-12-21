@@ -1,3 +1,4 @@
+import { valleyLight } from "../config/valleyLight";
 import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
 import { sky } from "../systems/weather";
@@ -28,29 +29,35 @@ headlight.diffuse = Color3.FromHexString("#ffe5ae");
 export function lighting() {
   const p = w.player,
     t = w.elapsed;
-  const dusk =
-    Math.exp(-(((w.dayTime - 17.35) / 1.9) ** 2)) +
-    Math.exp(-(((w.dayTime - 6.7) / 1.8) ** 2));
-  const night = Math.max(0, Math.min(1, (Math.abs(w.dayTime - 12) - 5) / 2));
-  const warm = (1 - sky.storm) * dusk;
+  const palette=valleyLight(w.dayTime,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
+  const {sun:sunAbove,sunset,warmth:warm,dark:night}=palette;
   ambient.diffuse.set(
-    0.89 - 0.29 * Number(night),
-    0.91 - 0.17 * Number(night),
+    0.88 - night*.26 - warm*.07,
+    0.92 - night*.17 - warm*.12,
     1,
   );
-  ambient.groundColor.set(0.27, 0.34, 0.44);
+  ambient.groundColor.set(.27+sunset*.10,.33-sunset*.08,.45+sunset*.04);
   sun.diffuse.set(
-    1 - night * 0.51,
-    0.93 - night * 0.29 - warm * 0.4 * (1 - night),
-    0.8 + night * 0.2 - warm * 0.51 * (1 - night),
+    1 - night*.50,
+    .95 - night*.27 - warm*.36,
+    .86 + night*.14 - warm*.48,
   );
-  sun.position.y = elevation(p.x, p.z) + 26 - warm * 16;
-  sun.direction
-    .set(p.x - sun.position.x, elevation(p.x, p.z) - sun.position.y, 18)
-    .normalize();
-  sun.intensity = night * 0.34 + (1 - night) * (sun.intensity + warm * 0.43);
-  scene.imageProcessingConfiguration.contrast = 1.16 + warm*.07;
-  scene.imageProcessingConfiguration.exposure = 1.04 + night*.09;
+  sun.position.y=elevation(p.x,p.z)+25-warm*16;
+  sun.direction.set(p.x-sun.position.x,elevation(p.x,p.z)-sun.position.y,18).normalize();
+  const day=Math.max(.08+sunset*.39,Math.min(1,sunAbove*1.4));
+  ambient.intensity=Math.max(ambient.intensity,.26+sunset*.38);
+  sun.intensity=night*.24+(1-night)*(day*sky.light*.83+warm*.43)+w.lightning*3;
+  // Real distant geometry and weather receive a warm valley haze.
+  // No image plane or background photograph is used in the playable world.
+  const blend=sunset*.42;
+  scene.fogColor.set(
+    scene.fogColor.r*(1-blend)+.62*blend,
+    scene.fogColor.g*(1-blend)+.31*blend,
+    scene.fogColor.b*(1-blend)+.29*blend,
+  );
+  scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
+  scene.imageProcessingConfiguration.contrast=1.13+warm*.077;
+  scene.imageProcessingConfiguration.exposure=1.045+night*.12+sunset*.17;
   const sources = w.fires
     .filter((f) => dist(f, p) < 18)
     .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));

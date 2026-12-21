@@ -9,7 +9,9 @@ import {
 import { scriptActor, talkEpisode } from "./episode";
 import { storey, world as w } from "../engine/state";
 import { atBuilding, blocked, elevation, ruinKey } from "../engine/region";
-import { destroyed } from "../engine/world";
+import { campVoice } from "../config/encounters";
+import { permissionKey } from "./encounterCamps";
+import { collected, destroyed } from "../engine/world";
 import { stairApproach, stairLane, stepZ } from "../engine/stairPlan";
 export const survivorFloor = (s: Survivor) => s.floor ?? 1;
 export function survivorHeight(s: Survivor) {
@@ -33,7 +35,7 @@ import { save } from "./save";
 import { resumeGame } from "./session";
 
 const voiceFor = (s: Survivor): readonly [string, string] =>
-  voices[s.id] ??
+  (s.dwelling ? campVoice(s.dwelling.kind,s.id) : voices[s.id]) ??
   (s.camp
     ? [
         "Сторож у костра",
@@ -44,7 +46,7 @@ const voiceFor = (s: Survivor): readonly [string, string] =>
         "У нас есть укрытие, но за людьми никто не пришёл. На северной линии радио ещё ловит ответы.",
       ]);
 export const roleOf = (s: Survivor) =>
-  residentRole(s.id, s.camp, s.bunker, scriptActor(s.id));
+  s.dwelling?.kind==="hearth" && s.dwelling.seated ? "civilian" : residentRole(s.id, s.camp, s.bunker, scriptActor(s.id));
 const habits = new WeakMap<
   Survivor,
   {
@@ -118,6 +120,12 @@ export function speak(s: Survivor) {
     save();
     resumeGame();
   };
+  const safePassage=()=>{
+    if(s.dwelling?.kind!=="outlaws")return;
+    const id=s.dwelling.id;
+    collected.add(permissionKey(id));
+    for(const resident of w.people)if(resident.dwelling?.id===id)resident.hostile=false;
+  };
   if (s.hp <= 0) {
     if (w.player.meds)
       actions.push([
@@ -136,10 +144,13 @@ export function speak(s: Survivor) {
         () => {
           w.supplies.food--;
           s.hostile = false;
+          safePassage();
           end();
         },
       ]);
   } else {
+    if(s.dwelling?.kind==="outlaws"&&!collected.has(permissionKey(s.dwelling.id))&&w.supplies.food>0)
+      actions.push(["Отдать паёк за проход · 1",()=>{w.supplies.food--;safePassage();end();}]);
     if (acceptsEscort(roleOf(s), s.hp, s.hostile) || s.escort)
       actions.push([
         s.escort ? "Жди здесь" : "За мной",
@@ -357,7 +368,7 @@ function idle(s: Survivor, dt: number) {
   }
   if (!state.returned || dist(s, station) > 4.8) {
     if (seekFloor(s, dt, station, floor)) return;
-    if (dist(s, station) > 0.64) {
+    if (dist(s, station) > (s.dwelling?.seated?0.34:0.64)) {
       run(s, station, dt, 2.0);
       return;
     }
@@ -365,6 +376,7 @@ function idle(s: Survivor, dt: number) {
     state.destination = undefined;
     state.next = w.elapsed + 3 + (s.id % 6);
   }
+  if (s.dwelling?.seated && !s.hostile) return;
   if (role === "patient" || (role === "civilian" && [2, 8, 11].includes(s.id)))
     return;
   if (state.next <= w.elapsed) {

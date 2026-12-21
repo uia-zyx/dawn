@@ -1,3 +1,4 @@
+import { valleyLight } from "../config/valleyLight";
 import { sky } from "../systems/weather";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -22,7 +23,7 @@ varying float depth;varying float marsh;
 uniform float time,light,rain,sunset,swim,fogDensity;
 uniform vec3 fogColor;
 varying vec3 eyeDistance;
-uniform vec2 actor;
+uniform vec2 actor,sunRay;
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float field(vec2 x){
  vec2 i=floor(x),u=fract(x);u=u*u*(3.-2.*u);
@@ -49,6 +50,12 @@ void main(){
  c=mix(c,sky,(.14+.49*clouds+.22*n)*(1.-marsh*.52));
  float glitter=smoothstep(.35,.76,n)*(.45+.55*clouds);
  c+=mix(vec3(.69,.86,.92),vec3(1.,.80,.49),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
+ vec2 fromViewer=p-actor;
+ float line=abs(fromViewer.x*sunRay.y-fromViewer.y*sunRay.x);
+ float waterLane=1.-smoothstep(.8,2.4+d*.17,line);
+ float forward=dot(fromViewer,sunRay);
+ float gold=sunset*waterLane*smoothstep(-3.,4.,forward)*(1.-rain*.74)*(1.-marsh*.8);
+ c+=vec3(.68,.30,.095)*gold*smoothstep(.04,.44,n+.20*clouds);
  c+=vec3(.45,.55,.51)*(1.-smoothstep(-.1,.3,depth+.34*n))*(.3+r);
  // The custom material must apply the scene's EXP2 fog explicitly.
  float fogDistance=length(eyeDistance)*(fogDensity > 0. ? fogDensity+.003+.004*smoothstep(0.,12.,depth) : 0.);
@@ -70,7 +77,7 @@ export function surface(c: Chunk, tiles: number[]) {
           "worldViewProjection",
           "view", "fogDensity", "fogColor",
           "time",
-          "actor",
+          "actor", "sunRay",
           "light",
           "rain",
           "sunset",
@@ -79,16 +86,21 @@ export function surface(c: Chunk, tiles: number[]) {
       },
     );
     water.backFaceCulling = false;
+    const direction=new Vector2(), viewPosition=new Vector2();
     scene.onBeforeRenderObservable.add(() => {
+      const hour=world.dayTime, glow=valleyLight(hour,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
+      direction.set(Math.cos(hour*Math.PI/12),-.48).normalize();
+      viewPosition.set(world.player.x,world.player.z);
       water!
         .setFloat("time", world.elapsed)
         .setFloat("fogDensity", scene.fogEnabled ? scene.fogDensity : 0)
         .setColor3("fogColor", scene.fogColor)
-        .setFloat("sunset", Math.exp(-(((world.dayTime - 17) / 2) ** 2)))
-        .setVector2("actor", new Vector2(world.player.x, world.player.z))
+        .setFloat("sunset",glow.sunset)
+        .setVector2("actor",viewPosition)
+        .setVector2("sunRay",direction)
         .setFloat(
           "light",
-          0.38 +
+          0.38 + glow.sunset*.23 +
             0.67 * Math.max(0, Math.sin(((world.dayTime - 6) * Math.PI) / 12)),
         )
         .setFloat("rain", sky.rain)

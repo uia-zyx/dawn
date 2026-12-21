@@ -25,6 +25,9 @@ import type { Chunk } from "../engine/types";
 import { dist, seeded } from "../engine/math";
 import { createCar } from "../systems/vehicles";
 import { world } from "../engine/state";
+import { powerAt } from "./region";
+import { poleHeight, poleWidth } from "./infrastructurePlan";
+import { drawCable, drawInfrastructure } from "./infrastructureView";
 export const CHUNK = 32;
 export const chunks = new Map<string, Chunk>();
 export const damage = new Map<string, number>();
@@ -60,6 +63,7 @@ export function createChunk(cx: number, cz: number) {
   );
   const ground = (...g: number[]) => chunk.ground.push(g);
   const sceneSeed = seedKey(world.seed);
+  const power = powerAt(cx,cz);
   const village = villageAround({x:x0+16,z:z0+16});
   const chunkField=fieldInCell(sceneSeed,Math.floor(x0/fieldCell),Math.floor(z0/fieldCell));
   function add(
@@ -116,10 +120,11 @@ export function createChunk(cx: number, cz: number) {
       const plot = nearby.find(
         (p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < p.radius + 4,
       );
-      const runway = nearby.some(
+      const runwaySite = nearby.find(
         (p) =>
           p.kind === 0 && Math.abs(x - p.x - 14) < 4 && Math.abs(z - p.z) < 35 && t.edge > 0.6,
       );
+      const runway=!!runwaySite;
       const pad =
         plot &&
         Math.abs(plot.x - x) <= plot.radius &&
@@ -150,7 +155,8 @@ export function createChunk(cx: number, cz: number) {
                   10,
               ),
             );
-      const h=normal*(1-camp);
+      const footing=power.poles.some(p=>Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=1);
+      const h=footing?0:normal*(1-camp);
       heights.set(k, h);
       const base = river && !road ? -0.65 : h;
       const tint = Math.floor(random() * 10) * 0x010101;
@@ -162,6 +168,7 @@ export function createChunk(cx: number, cz: number) {
           ? 0x906744
           : 0x295469
         : runway ? 0x42464d
+          : t.surface==="crossing" ? 0xa2a39b
           : street ? 0x3e4449
           : sidewalk ? (t.surface==="parkPath"?0x9f957f:0x858986)
           : t.surface==="park" ? 0x58683f
@@ -224,6 +231,10 @@ export function createChunk(cx: number, cz: number) {
         }
         continue;
       }
+      if (t.surface === "crossing") {
+        ground(x,h+.014,z,.96,.027,.88,0xc0c0b5);
+        continue;
+      }
       if (sidewalk) {
         const joint=(Math.floor(x)%3===0&&Math.floor(z)%2===0);
         if(t.surface==="sidewalk"&&t.road<4.2)
@@ -235,7 +246,7 @@ export function createChunk(cx: number, cz: number) {
       if (road || runway) {
         if (
           (runway &&
-            Math.abs(x - (nearby.find((p) => p.kind === 0)?.x ?? 0) - 14) <
+            Math.abs(x - (runwaySite?.x ?? 0) - 14) <
               0.5 &&
             j % 5 < 3) ||
           (!runway && t.road < 0.46 && (i + j) % 6 < 3)
@@ -243,6 +254,8 @@ export function createChunk(cx: number, cz: number) {
           ground(x, h + 0.014, z, 0.55, 0.026, 0.55, 0xdac483);
         if (random() < 0.18)
           ground(x, h + 0.016, z, 0.37, 0.025, 0.12, 0x303039);
+        if(runwaySite?.infrastructure==="airfield"&&sample(sceneSeed,x,z,13210)>.87)
+          ground(x,h+.027,z,.13,.048,.77,0x4c5540);
         continue;
       }
       if (camp>.48 || plot || t.surface==="park" || Math.hypot(x - 4, z - 4) < 8) continue;
@@ -253,10 +266,11 @@ export function createChunk(cx: number, cz: number) {
           ground(x, h + 0.4, z, 0.12, 0.8 + random() * 0.6, 0.1, 0x9b8d43);
       }
       const chance = random();
-      if (chance < (t.forest > 0.12 ? 0.038 : 0.003) && h < 8 && t.road > 5) {
+      const barren=t.massif && h>=t.snowline*.43;
+      if (chance < (t.forest > 0.12 ? 0.038 : 0.003) && !barren && t.road > 5) {
         const pine = random() > 0.36;
         add(pine ? "pine" : "tree", x, z, 0.66, 0.66, 60, 0xb85d24, 4);
-      } else if (chance > 0.997) add("rock", x, z, 1, 1, 110, 0x79716c, 0.68);
+      } else if (chance > 0.997 && !barren) add("rock", x, z, 1, 1, 110, 0x79716c, 0.68);
       else if (random() < 0.45 && h < 7) {
         const size = 0.12 + random() * 0.37;
         ground(
@@ -299,15 +313,6 @@ export function createChunk(cx: number, cz: number) {
     // either carriageway or pedestrian path.
     const corners=new Set<string>();
     for(const street of district.streets)for(const p of [street.a,street.b]){
-      const into = (p===street.a ? street.b : street.a);
-      const eastward = p.z===into.z;
-      const travel = eastward ? Math.sign(into.x-p.x) : Math.sign(into.z-p.z);
-      for(let i=-3;i<=3;i++){
-        const wx=p.x+(eastward?5.25*travel:i*.81),
-          wz=p.z+(eastward?i*.81:5.25*travel);
-        if(Math.floor(wx/32)===cx&&Math.floor(wz/32)===cz&&shore(wx,wz)>.8)
-          ground(wx,.019,wz,eastward?1.56:.38,.025,eastward?.38:1.56,0xc8c8bc);
-      }
       const x=p.x+5.25,z=p.z+5.25,k=cell(p.x,p.z);
       if(corners.has(k)||Math.floor(x/32)!==cx||Math.floor(z/32)!==cz)continue;
       corners.add(k);
@@ -359,10 +364,11 @@ export function createChunk(cx: number, cz: number) {
         p.type==="storyRubble"?45:p.type==="storyWreck"?240:9000,p.color,p.h);
     }
   }
+  for(const p of power.poles)add("infraPole",p.x,p.z,poleWidth,poleWidth,9000,0x65645f,poleHeight);
   if(!peaceful(world.episode))add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
   for (const site of nearby) {
     const { x, z, kind, radius: r } = site;
-    const color =
+    const color = site.infrastructure==="house" ? 0x907861 :
       wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
     if ([4, 8, 11, 12].includes(kind)) {
       const col=[0x704739,0x69716c,0x635454][Math.floor(sample(sceneSeed,x,z,72)*3)];
@@ -376,15 +382,28 @@ export function createChunk(cx: number, cz: number) {
     if (site.landmark==="base") {
       for(const side of [-1,1]){
         add("streetSign",x+side*(r-1.6),z+r+1.9,.33,.32,95,0x706949,2.4);
-        const shedX=x+side*(r+4.4),shedZ=z-r*.33;
-        if(shore(shedX,shedZ)>2.6&&terrain(shedX,shedZ).road>4.5)
-          add("baseShed",shedX,shedZ,3.7,5.25,220,0x666a55,2.58);
+        add("baseShed",x+side*(r+4.4),z-r*.33,3.7,5.25,220,0x666a55,2.58);
       }
     }
-    if (site.landmark==="airfield") {
+    if (site.landmark==="airfield"||site.infrastructure==="airfield") {
       for(const side of [-1,1]) for(const o of [-31,-22,-12,12,22,31])
         if(shore(x+14+side*4.2,z+o)>1.1)
           add("runwayLamp",x+14+side*4.2,z+o,.18,.18,45,0x9dbcd0,.56);
+    }
+    if(site.infrastructure){
+      add("infraBoard",x-r,z+r+1.7,1.36,.14,110,0x665647,1.58);
+      if(site.infrastructure==="radio"||site.infrastructure==="cell")
+        add(site.infrastructure==="radio"?"infraRadio":"infraCell",x+r+2.25,z-2.5,1.45,1.45,9000,0x8c8981,site.infrastructure==="radio"?17.35:14);
+      if(site.infrastructure==="water")
+        add("infraWater",x+r+2.4,z-1.6,1.85,1.7,9000,0x72817e,4.65);
+      if(site.infrastructure==="depot")
+        add("baseShed",x-r-3.1,z-1,4.6,5.25,220,0x766e58,2.58);
+      if(site.infrastructure==="airfield")
+        add("infraWindsock",x+22,z+20,.43,.43,140,0x8c8981,4.4);
+      if(site.infrastructure==="house"){
+        add("bed",x+r-2,z+2,2,3,50,0x705543,1);
+        add("hearth",x-r+1.18,z+r-1.11,1.24,1.09,85,0x676056,1.6);
+      }
     }
     if ([3,9].includes(kind)) {
       machine("military-truck",x+r+5,z+2,0x666a47);
@@ -537,6 +556,7 @@ export function rebuildChunk(chunk: Chunk) {
     if (h === 3.2 || cut || (w<=.17&&d<=.17&&grassMark(collected,cell(x,z))==="ash")) continue;
     batch.box(x, y - cut, z, w, h, d, c);
   }
+  for(const wire of powerAt(chunk.x0/32,chunk.z0/32).cables)drawCable(batch,wire);
   const active = world.floor > 1 ? atBuilding(world.player) : undefined;
   const sceneSeed = seedKey(world.seed);
   for (const o of chunk.objects) {
@@ -550,7 +570,10 @@ export function rebuildChunk(chunk: Chunk) {
     if (o.hp < o.maxHp) {
       batch.box(x, 0.23, z, w + 0.22, 0.31, d + 0.22, 0x4c3a32);
     }
-    if (o.type === "bed") {
+    if (o.type.startsWith("infra")) {
+      if(o.type==="infraPole")batch.offset=0;
+      drawInfrastructure(batch,o.type,x,z);
+    } else if (o.type === "bed") {
       batch.box(x, 0.33, z, 2, 0.65, 3, 0x563831);
       batch.box(x, 0.78, z, 2, 0.3, 3, color);
       batch.box(x, 0.99, z - 1, 1.65, 0.2, 0.65, 0xe4dec6);

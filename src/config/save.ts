@@ -47,6 +47,7 @@ const zombie = body.extend({
   kz: num,
   dead: flag,
   fallenAt: num.optional(),
+  appearanceSeed: z.int().min(0).max(0xffffffff).optional(),
   settled: flag.optional(),
 });
 export const schema = z.object({
@@ -122,6 +123,7 @@ export const schema = z.object({
           .max(Number.MAX_SAFE_INTEGER),
         bunker: flag.optional(),
         camp: flag.optional(),
+        dwelling: point.extend({kind:z.enum(["hearth","outlaws"]),id:z.string(),seated:flag}).optional(),
         floor: z.int().min(1).max(9).optional(),
         stair: z.object({lower:z.int().min(1).max(8),direction:z.union([z.literal(-1),z.literal(1)]),
           progress:num.min(0).max(1)}).optional(),
@@ -137,6 +139,7 @@ export const schema = z.object({
   resting: z.array(zombie).default([]),
   restingPacked: z.array(z.tuple([
     num,num,num,num,num,z.string(),num,num,num,flag,num.nullable(),flag,
+    z.int().min(0).max(0xffffffff).nullable().optional(),
   ])).default([]),
   damage: z.array(z.tuple([z.string(), num])).default([]),
   drops: z.array(point.extend({ life: num, type: z.string() })),

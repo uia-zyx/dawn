@@ -1,3 +1,4 @@
+import { nearbyTrailSupplies } from "./encounterCamps";
 import { tapeAction } from "./recordings";
 import { world as w } from "../engine/state";
 import { chunks, collected } from "../engine/world";
@@ -35,7 +36,25 @@ export function collect(o: Prop, only?: string) {
 export function nearbyAction() {
   if (w.player.car) return;
   const s = atBuilding(w.player);
-  if (!s) return;
+  if (!s) {
+    const camp=nearbyTrailSupplies();
+    if(!camp)return;
+    const cache="camp-cache:"+camp.id;
+    return { label:"ОСМОТРЕТЬ ЯЩИК У СТОЯНКИ",run:()=>{
+      w.state="reading";
+      const full=!collected.has(cache);
+      const actions:Action[]=full?[["Забрать припасы",()=>{
+        if(!collected.has(cache)){
+          collected.add(cache);
+          w.supplies.water++;
+          w.supplies.parts++;
+          save();
+        }
+        resumeGame();
+      }]]:[];
+      show(camp.label,full?"В ящике бутылка воды и запасная деталь.":"Ящик уже пуст.",[...actions,["Закрыть",resumeGame]]);
+    }};
+  }
   if (w.lift) return;
   for (const chunk of chunks.values())
     for (const o of chunk.objects)

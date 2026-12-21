@@ -82,7 +82,7 @@ export function save() {
       restingPacked: resting().map(z=>[
         Math.round(z.x*100)/100,Math.round(z.z*100)/100,Number(z.angle.toFixed(3)),z.hp,
         Number(z.step.toFixed(2)),z.type,Number(z.speed.toFixed(3)),z.radius,z.attack,z.dead,
-        z.fallenAt===undefined?null:Number(z.fallenAt.toFixed(2)),!!z.settled,
+        z.fallenAt===undefined?null:Number(z.fallenAt.toFixed(2)),!!z.settled,z.appearanceSeed??null,
       ]),
       damage: [...damage],
       drops: world.drops.filter((d) => !d.id),
@@ -113,8 +113,8 @@ export function restore(s: Snapshot) {
   ruts.clear();
   s.ruts.forEach(([key,depth])=>ruts.set(key,depth));
   s.cuts.forEach(([k, v]) => excavated.set(k, v));
-  restoreHorde(s.restingPacked.length?s.restingPacked.map(([x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt,settled])=>({
-    x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt:fallenAt??undefined,settled,kx:0,kz:0,flash:0,
+  restoreHorde(s.restingPacked.length?s.restingPacked.map(([x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt,settled,appearanceSeed])=>({
+    x,z,angle,hp,step,type,speed,radius,attack,dead,fallenAt:fallenAt??undefined,settled,appearanceSeed:appearanceSeed??undefined,kx:0,kz:0,flash:0,
   })):s.resting);
   world.journey=s.journey;
   world.episode=s.episode;

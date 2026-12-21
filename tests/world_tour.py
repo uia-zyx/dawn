@@ -71,7 +71,7 @@ with sync_playwright() as api:
         print("PASS bunker population",site["type"],flush=True)
     for name,x,z,shot in (
         ("БОЛОТО",-35,-28,"DAWN_MARSH_SHOT"),
-        ("СНЕЖНЫЕ СКАЛЫ",-518,-224,"DAWN_SNOW_SHOT"),
+        ("СНЕЖНЫЕ СКАЛЫ",368184.5,-42153.5,"DAWN_SNOW_SHOT"),
     ):
         fixture=deepcopy(save)
         fixture["player"].update(x=x,z=z)
@@ -79,6 +79,8 @@ with sync_playwright() as api:
         load(fixture)
         page.wait_for_function(
             "name=>document.querySelector('#worldInfo').textContent.includes(name)",arg=name)
+        if name == "СНЕЖНЫЕ СКАЛЫ":
+            assert "Северный перевал" in page.locator("#worldInfo").inner_text()
         if os.environ.get(shot):
             page.wait_for_timeout(550)
             page.screenshot(path=os.environ[shot])

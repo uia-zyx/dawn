@@ -58,23 +58,14 @@ function drawBox(
     j = n * 4,
     m = box.source.matrices,
     c = box.source.colors;
-  const x = m[i + 12],
-    y = m[i + 13],
-    z = m[i + 14],
-    u = m[i] / 2,
-    v = m[i + 2] / 2,
-    a = m[i + 8] / 2,
-    b = m[i + 10] / 2,
-    h = m[i + 5] / 2;
+  const corner=(u:number,v:number,w:number)=>project(
+    m[i+12]+(m[i]*u+m[i+4]*v+m[i+8]*w)/2,
+    m[i+13]+(m[i+1]*u+m[i+5]*v+m[i+9]*w)/2,
+    m[i+14]+(m[i+2]*u+m[i+6]*v+m[i+10]*w)/2,
+  );
   const p = [
-    project(x - u - a, y - h, z - v - b),
-    project(x + u - a, y - h, z + v - b),
-    project(x + u + a, y - h, z + v + b),
-    project(x - u + a, y - h, z - v + b),
-    project(x - u - a, y + h, z - v - b),
-    project(x + u - a, y + h, z + v - b),
-    project(x + u + a, y + h, z + v + b),
-    project(x - u + a, y + h, z - v + b),
+    corner(-1,-1,-1),corner(1,-1,-1),corner(1,-1,1),corner(-1,-1,1),
+    corner(-1,1,-1),corner(1,1,-1),corner(1,1,1),corner(-1,1,1),
   ];
   if (p.some((v) => !v)) return;
   const points = p as Pixel[];

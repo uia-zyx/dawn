@@ -1,3 +1,5 @@
+import { peaceful } from "../config/episode";
+import { valleyLight } from "../config/valleyLight";
 import { lane, storey, progress } from "./stairs";
 import { sites, ruinKey } from "./region";
 import { localBunkerType } from "../systems/bunkers";
@@ -9,8 +11,11 @@ import { dynamic } from "./render";
 export function buildings() {
   const p = world.player;
   const seed = seedKey(world.seed);
+  const glow=valleyLight(world.dayTime,world.weatherIndex===4?1:0);
+  const quiet=peaceful(world.episode);
   for (const s of sites) {
     const { x, z, radius: r, floors: n, kind } = s;
+    const near=Math.hypot(p.x-x,p.z-z)<30;
     const dx = Math.abs(p.x - x),
       dz = p.z - z;
     if (dx > 42 || Math.abs(dz) > 48 || destroyed.has(ruinKey(s))) continue;
@@ -26,7 +31,8 @@ export function buildings() {
     const inside = dx < r + 0.7 && Math.abs(dz) < r + 0.7;
     if (!inside && dx < r + 1 && dz < 0 && -dz < r + 2.25 * n + 2) continue;
     const w = 2 * r + 1,
-      paint = wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
+      paint = s.urban ? [0x9a8f7e,0xb3a38b,0x897d6c,0xa27059,0x848582][Math.floor(sample(seed,x,z,860)*5)]
+        : wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
     for (
       let level = inside ? 0 : 1;
       level < (inside ? world.floor - 1 : n);
@@ -41,11 +47,20 @@ export function buildings() {
         }
       } else box(0, y + 1.4, 0, w, 2.7, w, paint);
       for (let i = -r + 2; i <= r - 2; i += 3) {
-        const light = (k: number) =>
-          Math.sin(k * 21 + level * 5 + x) > 0.79 ? 0xffc575 : 0x344454;
+        const light = (k: number) => {
+          const lit=sample(seed,x+k+level,z,861)>(quiet?.67:.91) && (glow.dark+glow.sunset>.34);
+          return lit ? [0xffc575,0xd99056,0xffd498][Math.floor(sample(seed,x+k,z+level,862)*3)]
+            : glow.sunset>.5?[0x463747,0x594050,0x564350][Math.floor(sample(seed,x+k,z+level,863)*3)]:0x394b59;
+        };
         box(i, y + 1.48, r + 0.54, 1.7, 1.46, 0.1, light(i));
         box(i, y + 1.48, r + 0.61, 0.09, 1.46, 0.12, 0xc9bd9e);
         box(i, y + 0.7, r + 0.65, 2, 0.12, 0.38, 0xd3c6b5);
+        if(near&&s.urban&&i%2===0&&level%2===0){
+          box(i-.65,y+1.48,r+.636,.10,1.31,.11,0xd4bea0);
+          box(i,y+1.17,r+.612,1.63,.085,.076,0xa99b86);
+          if(!quiet&&sample(seed,x+i,z+level,867)>.70)
+            box(i+.54,y+1.65,r+.62,.34,.38,.095,0x4e524e);
+        }
         if ((i + r) % 9 === 5) {
           box(i, y + 0.26, r + 1, 2.6, 0.19, 1.2, 0xbdb7a1);
           box(
@@ -136,6 +151,34 @@ export function buildings() {
       continue;
     }
     const y = n * storey;
+    if(near&&kind===13){
+      for(const side of [-1,1]){
+        const bx=side*(r*.54),bz=-r*.35;
+        for(let l=0;l<7;l++) box(bx,y+.77+l*.62,bz,1.65-Math.sin(l*.44)*.37,.64,1.60-Math.sin(l*.44)*.37,
+          l%3?0x65665d:0x858375);
+        box(bx,y+5.25,bz,1.72,.23,1.67,0x454947);
+        if(quiet||sample(seed,x,z,872)>.63)for(let l=0;l<7;l++){
+          const breath=(world.elapsed*.45+l*.37)%2.55;
+          box(bx-breath*.59,y+5.45+breath*1.53,bz+breath*.28,.35+breath*.64,.22+breath*.43,.37+breath*.59,
+            glow.sunset>.4?0xa48977:0x9fa19b);
+        }
+      }
+    }
+    if(near&&s.urban&&n>=4){
+      for(const side of [-1,1]){
+        box(side*(r-.06),y+.32,0,.28,.59,w-.15,0x756f62);
+        box(0,y+.32,side*(r-.06),w-.15,.59,.28,0x756f62);
+      }
+      const c=sample(seed,x,z,870)>.49;
+      if(c){
+        box(r*.63,y+.8,-r*.48,1.1,1.20,.85,0x686b66);
+        box(r*.63,y+1.44,-r*.48,1.18,.13,.92,0xa6a094);
+      }
+      if(sample(seed,x,z,871)>.67){
+        box(-r*.53,y+1.65,-r*.55,.08,2.95,.08,0x434a47);
+        for(let j=0;j<3;j++)box(-r*.53,y+2.03+j*.35,-r*.55,.78-j*.14,.065,.09,0x57534c);
+      }
+    }
     if (n === 1 && ![0, 8, 12, 13].includes(kind)) {
       const metal = [0x834234, 0x445861, 0x466459][Math.abs(Math.floor(x)) % 3];
       for (let i = 0; i <= r; i++)
