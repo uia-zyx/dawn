@@ -1,3 +1,4 @@
+import { amenityGround } from "./cityAmenities";
 import { compoundNames, placeCompound, type CompoundKind } from "./compoundPlan";
 import { authoredPath } from "./authoredDistrict";
 import { cityBlockAt, cityClass, cityPark, cityStreetCrossing, localCityRoadDistance, planCity, roadBuckets, type CityPlan, type CityStreet, type Landmark, type UrbanClass } from "./urbanPlan";
@@ -240,7 +241,8 @@ export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDista
   }
   if(d.kind==="town"&&edge<19&&road>7&&noise(x/89+4,z/89)>.27)return;
   if(block.park&&(Math.abs(x-block.x)<1.5||Math.abs(z-block.z)<1.5))return "parkPath";
-  return block.use;
+  const yard=block.yard;
+  return (yard&&amenityGround(yard,x,z))??block.use;
 }
 // Set only after the legacy prologue has selected its saved coordinates.
 let prologueBasin:ReturnType<typeof campBasin>|undefined;

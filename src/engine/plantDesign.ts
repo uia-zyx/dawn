@@ -1,7 +1,7 @@
 import { sample } from "./scenery";
 
 // A tile of the shared RGBA atlas.
-export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5 } as const;
+export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5, flower:8 } as const;
 export type PlantTile=typeof plantTile[keyof typeof plantTile];
 export type Card = Readonly<{
   x:number; y:number; z:number; width:number; height:number;

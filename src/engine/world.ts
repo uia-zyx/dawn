@@ -264,10 +264,9 @@ export function createChunk(cx: number, cz: number) {
       if (camp>.48 || t.campPath || plot || t.surface==="park" || Math.hypot(x - 4, z - 4) < 8) continue;
       const field = arable(t) && containsField(chunkField,x,z);
       if (field) continue;
-      if (t.edge < 2 || t.wet) {
-        if (random() < 0.42)
-          ground(x, h + 0.4, z, 0.12, 0.8 + random() * 0.6, 0.1, 0x9b8d43);
-      }
+      // Preserve procedural prop/RNG sequence for old saves, but no
+      // solid grass stalks: the shared blade/reed shader draws these now.
+      if ((t.edge < 2 || t.wet) && random() < 0.42) random();
       const chance = random();
       const barren=t.massif && h>=t.snowline*.43;
       if (chance < (t.forest > 0.12 ? 0.038 : 0.003) && !barren && t.road > 5) {
@@ -275,26 +274,8 @@ export function createChunk(cx: number, cz: number) {
         add(pine ? "pine" : "tree", x, z, 0.66, 0.66, 60, 0xb85d24, 4);
       } else if (chance > 0.997 && !barren) add("rock", x, z, 1, 1, 110, 0x79716c, 0.68);
       else if (random() < 0.45 && h < 7) {
-        const size = 0.12 + random() * 0.37;
-        ground(
-          x,
-          h + size / 2,
-          z,
-          0.09,
-          size,
-          0.1,
-          random() < 0.5 ? 0xc99f41 : 0x606b31,
-        );
-        if (random() < 0.16)
-          ground(
-            x,
-            h + size,
-            z,
-            0.15,
-            0.13,
-            0.15,
-            random() < 0.6 ? 0xffdda1 : 0xdd7180,
-          );
+        random();random();
+        if(random()<.16)random();
       }
     }
   if(district&&!campClearing(x0+16,z0+16)) {
@@ -319,7 +300,52 @@ export function createChunk(cx: number, cz: number) {
       bx1=Math.floor((x0+44-district.hub.x)/district.step);
     const bz0=Math.floor((z0-12-district.hub.z)/district.step),
       bz1=Math.floor((z0+44-district.hub.z)/district.step);
+    function paving(x:number,z:number,w:number,d:number,color:number,h=.023){
+      const a=Math.max(x0,x-w/2),b=Math.min(x0+32,x+w/2),c=Math.max(z0,z-d/2),e=Math.min(z0+32,z+d/2);
+      if(b>a&&e>c)ground((a+b)/2,h,(c+e)/2,b-a,.017,e-c,color);
+    }
+    for(const stop of district.stops??[]){
+      const {x,z,side,vertical}=stop;
+      if(Math.abs(x0+16-x)>23||Math.abs(z0+16-z)>23)continue;
+      paving(x,z,vertical?2.16:6.42,vertical?6.42:2.16,0x95948c);
+      add("streetStop"+(vertical?"V":"H")+(side>0?"P":"N"),
+        x,z,vertical?1.64:5.74,vertical?5.74:1.64,125,0x46656b,2.77);
+      const kx=x+(vertical?0:3.85),kz=z+(vertical?3.85:0);
+      add("stopMarker",kx,kz,.18,.18,95,0x4a727d,2.65);
+      add("urbanBin",x+(vertical?0:-3.67),z+(vertical?-3.67:0),.46,.44,65,0x4c6261,.81);
+    }
     for(let bx=bx0;bx<=bx1;bx++)for(let bz=bz0;bz<=bz1;bz++){
+      const yard=district.yards?.[bx+","+bz];
+      if(yard){
+        const {x,z,wid,dep,use}=yard;
+        if(use==="sport"){
+          paving(x,z,wid*2,dep*2,0x637b70);
+          for(const j of [-1,1]){
+            paving(x+j*(wid-.49),z,.12,dep*2-.7,0xcdc0a3,.037);
+            paving(x,z+j*(dep-.37),wid*2-.85,.12,0xcdc0a3,.037);
+            paving(x+j*(wid-2.2),z,.095,3.8,0xc0b29f,.037);
+            add(j===1?"sportHoopP":"sportHoopN",x+j*(wid-1.08),z,.28,.31,115,0x49555a,3.35);
+          }
+          paving(x,z,.11,dep*2-.74,0xcabda6,.037);
+          for(const a of [-1,1]){
+            paving(x+a*.89,z,.092,1.58,0xc5b99f,.038);
+            paving(x,z+a*.78,1.8,.093,0xc5b99f,.038);
+          }
+        }else if(use==="play"){
+          paving(x,z,wid*2,dep*2,0x78667d);
+          paving(x-2.8,z+.4,4.0,6.2,0x978177,.032);
+          paving(x+2.35,z-.55,3.8,5.4,0x7d8f81,.032);
+          add("playTower",x-3.1,z+.2,2.54,2.46,105,0xad8752,3.15);
+          add("playSwing",x+2.7,z-.26,2.8,1.25,95,0x657d84,2.37);
+        }else{
+          for(const a of [-1,1]){
+            add("tree",x+a*4.55,z+1.85,.56,.58,80,0xa27348,4.55);
+            add("bench",x+a*3.1,z-.23,1.5,.58,65,0x745a42,.58);
+            add("urbanPlanter",x+a*4.56,z-2.49,2.42,1.30,70,0x8b8576,.65);
+          }
+        }
+        add("urbanBin",x+wid-1.01,z-dep+.47,.46,.44,65,0x5d6e63,.81);
+      }
       const plaza=district.blocks[bx+","+bz];
       if(plaza?.use!=="plaza")continue;
       for(const side of [-1,1]){
@@ -940,6 +966,50 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x,5.13,z,.91,.34,.86,0xbbb2a1);
       batch.box(x,.98,z+d*.3,1.52,.46,.12,0x6a6860);
       for(let i=0;i<4;i++)batch.box(x,.87+i*.1,z+d*.33,1.12,.025,.02,0xc0ad85);
+    } else if(o.type.startsWith("streetStop")){
+      const vertical=o.type[10]==="V", side=o.type.endsWith("P")?1:-1;
+      const t=(u:number,y:number,v:number,ww:number,hh:number,dd:number,c:number)=>{
+        if(vertical)batch.box(x+v*side,y,z+u,dd,hh,ww,c);
+        else batch.box(x+u,y,z+v*side,ww,hh,dd,c);
+      };
+      t(0,.085,0,6.04,.17,1.94,0x92908a);
+      for(const a of [-1,1])for(const v of [-.65,.64])t(a*2.61,1.38,v,.15,2.62,.15,color);
+      t(0,2.67,0,6.1,.18,1.96,color);
+      t(0,1.53,.71,5.51,1.70,.09,0x688d91);
+      t(0,.61,.41,4.55,.14,.56,0xa6906f);
+      t(-2.51,1.53,.67,.67,.94,.13,0xc3bca7);
+      for(let j=0;j<4;j++)t(-2.51,1.23+j*.169,.581,.48,.038,.045,j===3?0x566d74:0x84836a);
+    } else if(o.type==="stopMarker"){
+      batch.box(x,1.3,z,.11,2.6,.11,color);
+      batch.box(x,2.62,z,.58,.48,.105,0x496b7c);
+      batch.box(x,2.61,z+.066,.37,.22,.025,0xdedbc3);
+      for(const a of [-1,1])batch.box(x+a*.093,2.61,z+.09,.07,.07,.015,0x465b63);
+    } else if(o.type==="urbanBin"){
+      batch.box(x,.42,z,w,.73,d,color);
+      batch.box(x,.80,z,w+.075,.12,d+.068,0x777e70);
+      batch.box(x,.81,z,w*.63,.12,d*.65,0x4b514c);
+    } else if(o.type==="sportHoopP"||o.type==="sportHoopN"){
+      const a=o.type.endsWith("P")?-1:1;
+      batch.box(x,1.55,z,.19,3.12,.19,color);
+      batch.box(x+a*.46,2.99,z,.98,.145,.12,color);
+      batch.box(x+a*.97,2.94,z,.10,.55,.91,0xd1c4a3);
+      batch.box(x+a*1.16,2.67,z,.41,.068,.07,0xa36146);
+      for(const side of [-1,1])batch.box(x+a*1.36,2.61,z+side*.12,.07,.089,.25,0xa36146);
+    } else if(o.type==="playTower"){
+      for(const a of [-1,1])for(const b of [-1,1])
+        batch.box(x+a*.82,1.14,z+b*.73,.15,2.20,.15,0x8d7160);
+      batch.box(x,1.26,z,1.87,.17,1.78,color);
+      for(let j=0;j<5;j++)batch.box(x+.96+(.23*j),1.16-.212*j,z,.29,.12,.58,0xbe8a51);
+      for(let j=0;j<4;j++)batch.box(x,2.22+j*.195,z,2.27-j*.4,.26,2.18,0x9b624c);
+      batch.box(x-.93,1.54,z,.15,.48,1.66,0x628386);
+    } else if(o.type==="playSwing"){
+      for(const a of [-1,1])for(const b of [-1,1])
+        batch.box(x+a*1.19,1.08,z+b*.49,.105,2.15,.105,color);
+      batch.box(x,2.23,z,2.58,.12,1.06,0x739290);
+      for(const a of [-1,1]){
+        batch.box(x+a*.56,.83,z,.66,.095,.34,0xab7b56);
+        for(const b of [-1,1])batch.box(x+a*.56+b*.23,1.53,z,.026,1.37,.024,0x535e5c);
+      }
     } else if(o.type==="transitShelter"){
       batch.box(x,.12,z,w,.24,d,0x99978c);
       for(const a of [-1,1])batch.box(x+a*(w*.45),1.46,z-d*.38,.15,2.65,.15,color);

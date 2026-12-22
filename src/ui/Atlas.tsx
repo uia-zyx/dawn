@@ -285,6 +285,22 @@ export function Atlas() {
         ctx.strokeText(district.name, x + 5, y - 7);
         ctx.fillText(district.name, x + 5, y - 7);
       }
+      if(scale<=1.5){
+        for(const stop of district.stops??[]){
+          const sx=px(stop.x),sy=pz(stop.z);
+          if(sx<0||sx>width||sy<0||sy>600)continue;
+          ctx.fillStyle="#a9d8d1";
+          ctx.fillRect(sx-3,sy-3,7,6);
+          ctx.fillStyle="#33576a";
+          ctx.fillRect(sx-2,sy-2,5,3);
+        }
+        for(const yard of Object.values(district.yards??{})){
+          const sx=px(yard.x),sy=pz(yard.z);
+          if(sx<0||sx>width||sy<0||sy>600)continue;
+          ctx.strokeStyle=yard.use==="garden"?"#a8c788":yard.use==="sport"?"#84bfb2":"#d6a5bd";
+          ctx.strokeRect(sx-yard.wid/scale,sy-yard.dep/scale,2*yard.wid/scale,2*yard.dep/scale);
+        }
+      }
       for (const park of district.parks) {
         const x = px(park.x),
           y = pz(park.z),
@@ -422,6 +438,10 @@ export function Atlas() {
             z: center.z + (e.clientY / innerHeight - 0.5) * 600 * scale,
           };
           const district = townDistrictAt(pos.x, pos.z);
+          const stop=district?.stops?.find(s=>dist(s,pos)<5.4&&scale<=1.5);
+          const yard=Object.values(district?.yards??{}).find(y=>Math.abs(pos.x-y.x)<y.wid&&Math.abs(pos.z-y.z)<y.dep);
+          if(stop){setLabel("Остановка «"+stop.name+"» · Маршрут № "+stop.route);return;}
+          if(yard){setLabel(yard.name+" · "+district?.name);return;}
           const park = district && cityPark(district, pos.x, pos.z);
           if (park) {
             setLabel(park.name + " · " + district.name);

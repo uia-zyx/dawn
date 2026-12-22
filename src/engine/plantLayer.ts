@@ -1,3 +1,5 @@
+import { EnvironmentSurface } from "./environmentSurface";
+import { tintSurface } from "./surfacePalette";
 import { grassAtlasSlot, grassBlades } from "./grassTexture";
 import { collected } from "./world";
 import { grassMark } from "./grassMarks";
@@ -16,7 +18,7 @@ import { sample, seedKey } from "./scenery";
 import type { Chunk } from "./types";
 import { world } from "./state";
 
-const tileSize=128, atlasSlots=8;
+const tileSize=128, atlasSlots=16;
 function makeAtlas() {
   const atlas=new DynamicTexture("seeded-leaves-and-grass", {width:tileSize*atlasSlots,height:tileSize},scene,
     true,Texture.TRILINEAR_SAMPLINGMODE);
@@ -116,9 +118,25 @@ function makeAtlas() {
     }
     ctx.restore();
   }
+  // Wildflowers: textured petals and a fine bent stem, not little cubes.
+  ctx.save();ctx.translate(8*tileSize,0);
+  for(let i=0;i<5;i++){
+    const x=22+i*21,y=112,h=36+r(i,116)*52,tip=x+(r(i,122)-.5)*22;
+    line(x,y,tip,y-h,1.8,170);
+    ctx.strokeStyle=gray(187);ctx.lineWidth=2.3;ctx.beginPath();
+    ctx.moveTo(x,y-14);ctx.quadraticCurveTo(x-9,y-27,x-19,y-31);ctx.stroke();
+    ctx.moveTo(x,y-25);ctx.quadraticCurveTo(x+10,y-35,x+17,y-38);ctx.stroke();
+    for(let n=0;n<6;n++){
+      const a=n*Math.PI/3,px=tip+Math.cos(a)*4.3,py=y-h+Math.sin(a)*4.3;
+      ctx.fillStyle=gray(240);ctx.beginPath();ctx.ellipse(px,py,3.8,2.4,a,0,Math.PI*2);ctx.fill();
+    }
+    ctx.fillStyle=gray(177);ctx.beginPath();ctx.arc(tip,y-h,2.9,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
   atlas.update(false);return atlas;
 }
 const material=new StandardMaterial("plants-cutout",scene);
+new EnvironmentSurface(material,"plant",lowPower);
 material.diffuseTexture=makeAtlas();
 material.transparencyMode=Material.MATERIAL_ALPHATEST;
 material.useAlphaFromDiffuseTexture=true;
@@ -127,7 +145,7 @@ material.backFaceCulling=false;
 material.twoSidedLighting=true;
 material.specularColor=Color3.Black();
 material.ambientColor=new Color3(.13,.13,.13);
-material.emissiveColor=new Color3(.075,.075,.075);
+material.emissiveColor=new Color3(.020,.020,.020);
 material.maxSimultaneousLights=4;
 
 interface Layer { grass:Card[]; edit:number; built:number; crownCount:number; mesh?:Mesh; }
@@ -148,7 +166,7 @@ export function rebuildPlants(c:Chunk) {
   if(l.built===l.edit&&l.crownCount===crowns.length) return;
   l.built=l.edit;
   l.crownCount=crowns.length;
-  const pos:number[]=[], uv:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[];
+  const pos:number[]=[], uv:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[], attributes:number[]=[];
   const seed=seedKey(world.seed);
   const card=(p:Card)=>{
     const a=Math.sin(p.rotation), b=Math.cos(p.rotation);
@@ -159,7 +177,11 @@ export function rebuildPlants(c:Chunk) {
     for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
       pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up,p.z+sx*u*a+sy*along*b);
       uv.push((texture+(sx<0?edge:1-edge))*sheet,sy>0?edge:1-edge);
-      colors.push(((p.tint>>16)&255)/255,((p.tint>>8)&255)/255,(p.tint&255)/255,1);
+      const grass=p.tile>=2, standing=p.tile===2||p.tile===3||p.tile===8, crown=p.tile<2;
+      const tint=tintSurface(p.tint,standing?(sy<0?.84:1.04):1);
+      colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
+      attributes.push(Number(grass),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
+        Number(grass&&!standing),0);
       const ny=Math.max(.35,Math.cos(p.tilt)),side=Math.sin(p.tilt)*.30;
       normals.push(-a*side,ny,b*side);
     }
@@ -168,7 +190,7 @@ export function rebuildPlants(c:Chunk) {
   for(const p of l.grass) {
     const current=grassMark(collected,cell(p.x,p.z));
     if(current==="ash")continue;
-    if(current==="flat"&&p.tile===2) {
+    if(current==="flat"&&(p.tile===2||p.tile===3||p.tile===8)) {
       card({...p,y:p.y-p.height*.31,tilt:.19,width:p.width*1.08,tint:scaleColor(p.tint,.80)});
     } else card(current==="flat" ? {...p,tint:scaleColor(p.tint,.89)} : p);
   }
@@ -182,6 +204,7 @@ export function rebuildPlants(c:Chunk) {
   const data=new VertexData();
   data.positions=pos;data.normals=normals;data.uvs=uv;data.colors=colors;data.indices=indices;
   data.applyToMesh(mesh,true);
+  mesh.setVerticesData("dawnSurface",attributes,false,4);
   mesh.material=material;
   mesh.isPickable=false;
   mesh.receiveShadows=true;

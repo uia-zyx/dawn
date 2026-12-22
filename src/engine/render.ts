@@ -1,3 +1,4 @@
+import { EnvironmentSurface } from "./environmentSurface";
 import { Material } from "@babylonjs/core/Materials/material";
 import { playerHeight } from "./state";
 import { elevation } from "../engine/region";
@@ -98,6 +99,7 @@ function anchorSun(x:number,y:number,z:number){
   anchor.z -= sun.direction.z*37;
 }
 const material = new StandardMaterial("blocks", scene);
+new EnvironmentSurface(material,"blocks",lowPower);
 material.specularColor = Color3.Black();
 material.transparencyMode = Material.MATERIAL_OPAQUE;
 material.maxSimultaneousLights = 6;
