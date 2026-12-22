@@ -1,6 +1,6 @@
 import {cityLifeBudget,createActivityIndex,localCityActivities,type CityActivity} from "../engine/cityActivityPlan";
 import { atBuilding } from "../engine/region";
-import { obstacleAt } from "../engine/collision";
+import { obstacleAt, moveEntity } from "../engine/collision";
 import { dachaTrafficLane } from "../config/dachaDrive";
 import { episodeMap } from "../engine/episodeLayout";
 import { peaceful } from "../config/episode";
@@ -49,7 +49,21 @@ function pick(path:Traveler,ped:boolean) {
   const straight=options.find(r=>r.x===path.road.x&&r.z===path.road.z);
   return straight&&roll<.51?straight:options[Math.floor(roll*options.length)];
 }
+// Civilians leave a burning vehicle's immediate vicinity, without changing
+// their regular route or crowd budget. Resume ordinary activity afterwards.
+function escapeFire(p:Person,dt:number){
+  const c=world.cars.find(c=>(c.fire??0)>0&&square(c,p)<5.4**2);
+  if(!c||!dt)return false;
+  const dx=p.x-c.x,dz=p.z-c.z,n=Math.hypot(dx,dz)||1;
+  p.angle=Math.atan2(dx,dz);
+  const x=p.x,z=p.z;
+  moveEntity(p,dx/n*dt*2.7,dz/n*dt*2.7,.34,1);
+  p.moving=square(p,{x,z})>1e-8;
+  if(p.moving)p.step+=dt*13;
+  return true;
+}
 function move(path:Traveler,actor:Car|Person,dt:number,ped:boolean){
+  if(ped && !("fuel" in actor) && escapeFire(actor,dt))return;
   const radius=ped?5.2:4.7;
   const limit=path.road.length-laneRadius(path.road,radius);
   const turn=path.choice;
@@ -66,6 +80,11 @@ function move(path:Traveler,actor:Car|Person,dt:number,ped:boolean){
   let meter=Math.min(stop,before+distance);
   if(ped&&world.floor===1&&square(world.player,actor)<.57**2)meter=before;
   const pos=turn?joinLanes(path.road,turn,pivot,path.offset,radius):laneAt(path.road,Math.max(before,meter),path.offset);
+  if(ped&&square(actor,pos)>(dt*2.1)**2){
+    const dx=pos.x-actor.x,dz=pos.z-actor.z,n=Math.hypot(dx,dz);
+    pos.x=actor.x+dx/n*dt*2.1;
+    pos.z=actor.z+dz/n*dt*2.1;
+  }
   const moved=square(actor,pos)>1e-10;
   const angle=moved?Math.atan2(pos.x-actor.x,pos.z-actor.z):actor.angle;
   const allowed=ped ? validSide(pos) && !cityDrivers.some(({car})=>carOverlaps(car,pos.x,pos.z,.46))
@@ -197,6 +216,7 @@ function replenishActivity(center:Point,kind:"metro"|"town",initial:boolean){
 function moveActivity(a:ActivityActor,dt:number){
   const {person:p,spot}=a;
   p.moving=false;
+  if(escapeFire(p,dt)){a.seated=false;return;}
   if(a.seated||!dt)return;
   const cycle=(world.elapsed+a.phase)%24;
   if(!spot.start||spot.kind!=="park"&&spot.kind!=="work"||cycle<2.8&&square(p,spot)<.22){

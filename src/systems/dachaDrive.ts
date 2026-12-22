@@ -18,6 +18,11 @@ import { resumeGame } from "./session";
 const active = () => w.episode?.step === 1 && episodeMap;
 const tripCar = () => w.cars.find((c) => c.episodeRole === "dacha");
 const crossCar = () => w.cars.find((c) => c.episodeRole === "cross-traffic");
+const unsafeCar = (car:Car) => car.hp<=0 || (car.fire??0)>0 || (car.waterlog??0)>.86;
+// Legacy saves can contain a burned car after the player left it. The
+// genuine collision/fire already happened; don't demand boarding the wreck.
+const crashWreck = (car:Car) => (car.fire??0)>0 ||
+  (car.hp<=0 && car.wreckKind==="burned");
 const ice = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, v));
 const dotVelocity = (car: Car): Point => ({ x: car.vx, z: car.vz });
@@ -40,7 +45,7 @@ export function dachaGoal() {
     ...(seated ? map.drive.exit : (car ?? map.drive.park)),
     place: seated ? "Дорога на дачу" : "Машина у обочины",
     title: "Поездка на дачу",
-    hint: seated
+    hint: car && unsafeCar(car) ? "Машина повреждена. Отойдите от огня; если поездка остановилась, воспользуйтесь журналом [J]." : seated
       ? "Езжайте по полосе к выезду: [W] газ, [A/D] руль, [Пробел] тормоз. Следите за перекрёстком."
       : "Подойдите к синей машине и сядьте за руль [E].",
   };
@@ -57,6 +62,7 @@ export function dachaPrompt() {
   if (!active() || w.episode?.driveImpact !== undefined) return "";
   const car = tripCar();
   if (!car) return "";
+  if (unsafeCar(car)) return w.player.car===car ? "[E] ПОКИНУТЬ МАШИНУ" : "[J] МАШИНА НЕ НА ХОДУ";
   if (w.player.car === car)
     return "[WASD] ЕХАТЬ НА ДАЧУ · [ПРОБЕЛ] ТОРМОЗ · [E] ВЫЙТИ";
   return w.floor === 1 && !w.lift && dist(w.player, car) < 3.7
@@ -76,7 +82,7 @@ export function dachaInteract() {
   }
   if (w.floor !== 1 || w.lift || w.player.car || dist(w.player, car) >= 3.7)
     return false;
-  if (car.hp <= 0 || (car.waterlog ?? 0) > 0.86) {
+  if (unsafeCar(car)) {
     notify("Машина не на ходу. Верните её на парковку через журнал [J].");
     return true;
   }
@@ -135,17 +141,11 @@ function stop(car: Car) {
   car.speed = car.vx = car.vz = 0;
   car.braking = true;
 }
-function collide(driver: Car, van: Car) {
-  if (!w.episode) return;
-  const delta = { x: van.x - driver.x, z: van.z - driver.z };
-  driver.panels ??= emptyPanels();
-  van.panels ??= emptyPanels();
-  driver.panels[impactPanel(driver.angle, delta.x, delta.z)] = 0.76;
-  van.panels[impactPanel(van.angle, -delta.x, -delta.z)] = 0.67;
-  driver.hp = Math.max(8, driver.hp * 0.48);
-  van.hp = Math.max(10, van.hp * 0.57);
+// Shared impact state preserves the actual accident on save/reload.
+export function registerDachaImpact(driver:Car, pedestrianRecovery=false){
+  if (!active() || !w.episode || w.episode.driveImpact!==undefined ||
+      driver.episodeRole!=="dacha" || !pedestrianRecovery && w.player.car!==driver) return;
   stop(driver);
-  stop(van);
   w.player.hp = Math.max(12, Math.min(w.player.hp, 43));
   w.damageFlash = 0.78;
   w.shake = 0.62;
@@ -154,20 +154,38 @@ function collide(driver: Car, van: Car) {
   for (const k in keys) keys[k] = false;
   sound(73, 0.48, 0.22, "triangle");
   noise(0.38, 0.16);
-  notify("УДАР · СЕВЕРОРЕЧЬЕ");
+  notify("АВАРИЯ · СЕВЕРОРЕЧЬЕ");
   save();
+}
+export function collideDachaVan(driver: Car, van: Car) {
+  if (!active() || !w.episode || w.episode.driveImpact!==undefined || driver.episodeRole!=="dacha" || van.episodeRole!=="cross-traffic") return;
+  const delta = { x: van.x - driver.x, z: van.z - driver.z };
+  driver.panels ??= emptyPanels();
+  van.panels ??= emptyPanels();
+  driver.panels[impactPanel(driver.angle, delta.x, delta.z)] = 0.76;
+  van.panels[impactPanel(van.angle, -delta.x, -delta.z)] = 0.67;
+  driver.hp = Math.max(8, driver.hp * 0.48);
+  van.hp = Math.max(10, van.hp * 0.57);
+  stop(van);
+  registerDachaImpact(driver);
 }
 
 // True freezes controls only once an actual moving vehicle contact happened.
-export function updateDachaDrive(dt: number, after: () => void): boolean {
+export function updateDachaDrive(dt: number, after: (scripted:boolean) => void): boolean {
   const map = active();
   if (!map || !w.episode) return false;
   const driver = tripCar();
   if (w.episode.driveImpact !== undefined) {
-    if (w.elapsed - w.episode.driveImpact >= 0.68) after();
+    const van=crossCar();
+    const scripted=!!van?.panels&&Object.values(van.panels).some(n=>n>=.67);
+    if (w.elapsed - w.episode.driveImpact >= 0.68) after(scripted);
     return true;
   }
   if (!driver) return false;
+  if (crashWreck(driver) && (w.player.car===driver || w.floor===1 && !w.lift && dist(w.player,driver)<6)) {
+    registerDachaImpact(driver,true);
+    return true;
+  }
   const { drive } = map;
   const { road, cross, junction } = drive;
   let van = crossCar();
@@ -217,7 +235,7 @@ export function updateDachaDrive(dt: number, after: () => void): boolean {
   van.z += van.vz * dt;
   van.wheel = (van.wheel ?? 0) + van.speed * dt * 2.5;
   if (speeding && roadCrashContact(driver, van)) {
-    collide(driver, van);
+    collideDachaVan(driver, van);
     return true;
   }
   return false;

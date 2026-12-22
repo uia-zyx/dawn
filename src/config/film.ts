@@ -78,6 +78,10 @@ export function sequence(
           "Дежурный лагеря / Всем оставаться за оградой. У старой дороги замечены заражённые. На вечернюю перекличку отвечайте только после позывного.",
         ],
       ];
+    case 32:
+      return sequence(30,c,ending).slice(1).map(([set,title,subtitle])=>[
+        set,title,set==="ward"?subtitle.replace("тебя сбил фургон","ты попал в автомобильную аварию"):subtitle,
+      ]);
     case 31:
       return sequence(30,c,ending).slice(1).map(([set,title,subtitle])=>[
         set,title,set==="ward"?subtitle.replace("тебя сбил фургон","в твою машину врезался фургон"):subtitle,

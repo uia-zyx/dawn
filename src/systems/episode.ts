@@ -136,6 +136,16 @@ export function updateEpisodePeople(dt: number) {
     if (!isScriptActor(s) || dist(s, w.player) > 36) continue;
     const a = cast.find((p) => p.id === s.id);
     s.moving = false;
+    const fire=w.cars.find(c=>(c.fire??0)>0&&dist(c,s)<5.4);
+    if(fire){
+      const dx=s.x-fire.x,dz=s.z-fire.z,d=Math.hypot(dx,dz)||1;
+      const x=s.x,z=s.z;
+      s.angle=Math.atan2(dx,dz);
+      moveEntity(s, dx/d*dt*2.7,dz/d*dt*2.7,.34,1);
+      s.moving=Math.hypot(s.x-x,s.z-z)>0.002;
+      if(s.moving)s.step+=dt*13;
+      continue;
+    }
     if (!a?.walk) continue;
     const next =
       Math.floor((w.elapsed + (a.id % 9) * 1.3) / 10) % 2 ? a.walk : a;
@@ -210,9 +220,9 @@ function arriveInCamp() {
   notify("ДВА МЕСЯЦА СПУСТЯ · ЛАГЕРЬ «СОСНЫ»");
 }
 export function updateEpisodeDrive(dt:number) {
-  return updateDachaDrive(dt,()=>{
+  return updateDachaDrive(dt,(scripted)=>{
     arriveInCamp();
-    playFilm(31,resumeGame);
+    playFilm(scripted?31:32,resumeGame);
   });
 }
 // Short local walks stay playable; rides compress only the long city links.

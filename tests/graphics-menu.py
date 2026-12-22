@@ -10,7 +10,7 @@ with sync_playwright() as api:
  p.on("pageerror",lambda e:errors.append(str(e)))
  p.route("http://localhost/",lambda r:r.fulfill(path=html,content_type="text/html"))
  p.goto("http://localhost/")
- p.get_by_text("ALPHA　/　0.10.4",exact=True).wait_for()
+ p.get_by_text("ALPHA　/　0.10.5",exact=True).wait_for()
  p.locator("#settings").click()
  p.get_by_role("button",name="Качество · Авто",exact=True).click()
  p.get_by_role("button",name="Среднее",exact=True).click()

@@ -1,5 +1,6 @@
 import {roadAxleDefects} from "../engine/vehicleSupport";
 import {tireSupports} from "../config/suspension";
+import { collideDachaVan, registerDachaImpact } from "./dachaDrive";
 import { cityDrivers } from "./cityLife";
 import {drivingFuelLiters,spendFuel,tankLiters} from "../config/fuelTransfer";
 import { sky } from "./weather";
@@ -50,7 +51,7 @@ export function nearestCar() {
   for (const car of world.cars) {
     let d = dist(world.player, car);
 
-    if (car.hp > 0 && d < distance) {
+    if (car.hp > 0 && !(car.fire && car.fire>0) && d < distance) {
       best = car;
       distance = d;
     }
@@ -60,7 +61,7 @@ export function nearestCar() {
 }
 
 function leaveCar(car:Car) {
-  for(const clear of [2.1,2.7,3.3])for(let i=0;i<12;i++){
+  for(const clear of [2.1,2.7,3.3,4.1,5.2])for(let i=0;i<12;i++){
     const a=car.angle+Math.PI/2+i*Math.PI/6;
     const x=car.x+Math.sin(a)*clear,z=car.z+Math.cos(a)*clear;
     if(obstacleAt(x,z,.4,1)||vehicleObstacleAt(x,z,.4,1))continue;
@@ -210,6 +211,10 @@ export function updateDriving(dt: number) {
   workMud(car,oldX,oldZ,wet.stalled?0:throttle,dt);
   car.heightOffset = -Math.min(1.9,water*.76)-Math.min(.37,car.bog.sink*.37);
   if(other&&car.hitCD<=0&&impactSpeed>1){
+    if(world.episode?.step===1&&car.episodeRole==="dacha"&&other.episodeRole==="cross-traffic"){
+      collideDachaVan(car,other);
+      return;
+    }
     const dx=other.x-car.x,dz=other.z-car.z;
     damageCar(car,impactSpeed,dx,dz);
     if(other.hp>0&&world.cars.includes(other))damageCar(other,impactSpeed*.66,-dx,-dz);
@@ -309,6 +314,10 @@ export function damageCar(car:Car,speed:number,dx:number,dz:number) {
     car.wreckKind="burned";
     if(world.player.car===car)notify("АВТОМОБИЛЬ ГОРИТ · E — ВЫЙТИ");
   }
+  if(world.episode?.step===1 && car.episodeRole==="dacha" && world.player.car===car &&
+    (speed>=13 || car.hp<=0 || (car.fire??0)>0)){
+    registerDachaImpact(car);
+  }
   if(car.hp<=0)explodeCar(car);
 }
 export function repairCar(car:Car,hp:number,fraction:number) {
@@ -337,13 +346,23 @@ export function explodeCar(car: Car) {
     burst(car.x,.13,car.z,0xa4c6cf,11,.85);
     sound(120,.18,.07,"sine");
   } else {
-    car.wreckKind=car.wreckKind??"crushed";
+    const burning=(car.fire??0)>0;
+    car.wreckKind=burning?"burned":car.wreckKind??"crushed";
     burst(car.x,.76,car.z,0x535550,12,1.3);
-    noise(.24,.16);
+    if(burning){
+      burst(car.x,1.1,car.z,0xf5a34d,13,2.4);
+      noise(.42,.3);
+      if(dist(world.player,car)<14)world.shake=Math.max(world.shake,.32);
+    }else noise(.24,.16);
   }
   if(world.player.car===car){
     const escaped=leaveCar(car);
-    if(escaped&&!wet){
+    if(!escaped){
+      // A blocked door must not strand the player inside a destroyed car.
+      // Keep the car selected until an exit opens; no dead-car propulsion.
+      notify("НЕТ МЕСТА ДЛЯ ВЫХОДА · E");
+    }
+    if(escaped&&!wet && world.episode?.driveImpact===undefined){
       world.player.invincible=0;
       hurtPlayer(12);
       world.player.invincible=1;
@@ -354,21 +373,26 @@ export function explodeCar(car: Car) {
 
 export function updateVehicleDebris(dt:number) {
   for(const car of world.cars){
-    if(dist(car,world.player)>62)continue;
+    const nearby=dist(car,world.player)<=62;
+    if(!nearby&&!(car.fire&&car.fire>0))continue;
     const fire=car.fire??0;
     if(fire>0){
       const water=waterDepth(car);
       car.fire=advanceVehicleFire(fire,water,sky.rain,dt);
       if(car.fire>0){
         car.fuel=spendFuel(vehicleSpec(car.style).liters,car.fuel,dt*.35);
-        car.hp=Math.max(0,car.hp-dt*4.9);
+        car.hp=Math.max(0,car.hp-dt*Math.max(4.9,car.maxHp/16));
         if(car.hp<=0)explodeCar(car);
-        if(Math.random()<dt*11&&world.particles.length<449){
+        if(nearby && world.floor===1 && !world.lift && world.episode?.driveImpact===undefined &&
+          (world.player.car===car || !world.player.car&&dist(car,world.player)<3.15) &&
+          Math.floor(world.elapsed)!==Math.floor(world.elapsed-dt))hurtPlayer(world.player.car===car?8:4);
+        if(nearby&&Math.random()<dt*11&&world.particles.length<449){
           const x=car.x+Math.sin(car.angle)*1.13,z=car.z+Math.cos(car.angle)*1.13;
           world.particles.push({x,z,y:elevation(x,z)+1.08,vx:.32,vz:-.18,vy:4.7,
             color:0x414440,size:.23+Math.random()*.15,life:.45});
         }
       } else if(water>.10&&car.hp<=0)car.wreckKind="flooded";
+      else if(nearby)notify("ПОЖАР ПОГАС");
     }
     for(const t of car.looseWheels??[]){
       if(t.life<=0)continue;
