@@ -1,8 +1,11 @@
+import { peaceful } from "../config/episode";
+import { potholeSeverity } from "../engine/roadDecay";
+import { seedKey } from "../engine/scenery";
 import { cityDrivers } from "./cityLife";
 import { expeditionFuelPerMeter } from "../config/expedition";
 import { sky } from "./weather";
 import { bogStep, mudDepth, tireSoil, combineWheelSoil, vehicleSpec, type VehicleStyle } from "../config/offroad";
-import { elevation, roadDistance, terrain } from "../engine/region";
+import { campClearing, elevation, roadDistance, shore, terrain, townDistrictAt } from "../engine/region";
 import { waterDepth } from "../engine/river";
 import {
   advanceVehicleFire, crush, detachesWheel, emptyPanels, fireCanStart, impactPanel,
@@ -114,12 +117,16 @@ export function updateDriving(dt: number) {
   car.flooded=water>.16;
   const panels=car.panels??emptyPanels();
   const wheelState=wheelHandling(car.wheelsLost??0);
+  const ruins=!peaceful(world.episode)&&!campClearing(car.x,car.z)?townDistrictAt(car.x,car.z):undefined;
+  const roadSeed=ruins?seedKey(world.seed):0;
   const contact=(side:number,axle:number)=>{
     const x=car.x+side*c+axle*s,z=car.z-side*s+axle*c;
-    const rut=rutAt(x,z), ground=mudDepth(terrain(x,z),world.groundWetness);
-    return {rut,depth:tireSoil(ground,rut)};
+    const at=terrain(x,z),rut=rutAt(x,z), ground=mudDepth(at,world.groundWetness);
+    const broken=ruins&&at.street<=3.65&&at.edge>3.2?potholeSeverity(roadSeed,ruins,x,z,shore):0;
+    return {rut,depth:tireSoil(ground,rut),broken};
   };
   const tires=[contact(-.88,-1.25),contact(-.88,1.25),contact(.88,-1.25),contact(.88,1.25)];
+  const brokenRoad=tires.reduce((n,t)=>n+t.broken,0)*.25;
   const leftRut=(tires[0].rut+tires[1].rut)*.5,rightRut=(tires[2].rut+tires[3].rut)*.5;
   const wheelTrack=(leftRut+rightRut)*.5;
   steer+= (panels.right-panels.left)*.22 + (rightRut-leftRut)*.36 + wheelState.pull;
@@ -156,7 +163,7 @@ export function updateDriving(dt: number) {
   car.speed +=
     (throttle * (throttle * car.speed < 0 ? 22 : spec.power) * power -
       grade * 6 -
-      car.speed * ((rough ? 0.83 : 0.16)+depth*1.1+car.bog.sink*depth*.85+wet.drag+wheelState.drag)) *
+      car.speed * ((rough ? 0.83 : 0.16)+brokenRoad*1.28+depth*1.1+car.bog.sink*depth*.85+wet.drag+wheelState.drag)) *
     dt;
   car.braking = keys.Space || throttle * car.speed < 0;
   car.wheel = ((car.wheel ?? 0) + ((car.speed+(throttle&&!wet.stalled?throttle*car.bog.sink*4:0))*dt)/.38) % (Math.PI * 2);
@@ -182,7 +189,7 @@ export function updateDriving(dt: number) {
   const grip = (keys.Space
     ? 2.1
     : (8 - 3 * sky.rain - 4.2 * sky.snow - 0.5 * sky.storm) *
-      (rough ? 0.69 : 1) * (1-depth*.5)*wet.traction*(1-wheelTrack*.75-Math.max(panels.left,panels.right)*.18))*wheelState.grip;
+      (rough ? 0.69 : 1) * (1-depth*.5)*(1-brokenRoad*.28)*wet.traction*(1-wheelTrack*.75-Math.max(panels.left,panels.right)*.18))*wheelState.grip;
 
   const targetVX = Math.sin(car.angle) * car.speed;
   const targetVZ = Math.cos(car.angle) * car.speed;

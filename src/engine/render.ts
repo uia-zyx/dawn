@@ -37,8 +37,11 @@ scene.fogMode = Scene.FOGMODE_EXP2;
 export const camera = new FreeCamera("overhead", new Vector3(0, cameraHeight, cameraDepth), scene);
 camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 camera.setTarget(Vector3.Zero());
-camera.minZ = 0.1;
-camera.maxZ = 160;
+// Orthographic near plane must cover high neighboring terrain above
+// the player's camera, otherwise the mountain is sliced into sky-colored holes.
+// Keep the field of view, aiming and camera-to-player distance unchanged.
+camera.minZ = -120;
+camera.maxZ = 210;
 export const ambient = new HemisphericLight("sky", Vector3.Up(), scene);
 ambient.diffuse = Color3.FromHexString("#fff2d6");
 ambient.groundColor = Color3.FromHexString("#758091");
@@ -55,8 +58,8 @@ const shadows = new ShadowGenerator(shadowSize, sun);
 shadows.usePercentageCloserFiltering = true;
 shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
 // Reduce self-shadow speckling and fade the existing PCF map at its bounds.
-shadows.bias = .00051;
-shadows.normalBias = .026;
+shadows.bias = .00135;
+shadows.normalBias = .045;
 shadows.frustumEdgeFalloff = .20;
 shadows.setDarkness(.34);
 const shadowSide = new Vector3(), shadowUp = new Vector3();

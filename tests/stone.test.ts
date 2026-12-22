@@ -1,20 +1,7 @@
 import {expect,test} from "vitest";
 import {VertexData} from "@babylonjs/core/Meshes/mesh.vertexData";
-import {cliffStone,mineralGrain,stoneGeometry} from "../src/engine/stone";
+import {cliffStone,stoneGeometry} from "../src/engine/stone";
 
-test("the mineral albedo tiles consistently and retains useful contrast",()=>{
-  const values=new Set<number>();
-  for(let i=0;i<32;i++)for(let j=0;j<32;j++){
-    const u=i/32,v=j/32;
-    const value=mineralGrain(u,v);
-    values.add(value);
-    expect(mineralGrain(u+1,v)).toBe(value);
-    expect(mineralGrain(u,v-1)).toBe(value);
-  }
-  expect(values.size).toBeGreaterThan(30);
-  expect(Math.min(...values)).toBeGreaterThan(155);
-  expect(Math.max(...values)).toBeLessThanOrEqual(255);
-});
 test("seeded boulders are not copies, cap normals face up, and both mesh budgets are bounded",()=>{
   const full=stoneGeometry(515,19,21,.58,.57,.68,"meadow");
   const tiny=stoneGeometry(515,19,21,.58,.57,.68,"meadow",true);

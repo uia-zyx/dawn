@@ -165,17 +165,13 @@ export function cityPark(plan:CityPlan,x:number,z:number){
   const park=cityBlockAt(plan,x,z)?.park;
   return park&&Math.max(Math.abs(x-park.x),Math.abs(z-park.z))<=park.radius?park:undefined;
 }
-/** Stone slab tones aligned to the city grid, baked into the terrain vertices. */
+/** Material colour, without a second large baked tile grid in the vertices. */
 export function civicPaver(x:number,z:number,surface:"courtyard"|"plaza"|"promenade") {
-  const xi=Math.floor(x),zi=Math.floor(z);
-  if(surface==="plaza") {
-    const row=Math.floor(zi/3);
-    if(zi%3===0||(xi+row*2)%4===0)return 0x918a7f;
-    return (Math.floor(xi/4)+row)%2===0 ? 0xa39b8d : 0x9f9689;
-  }
-  if(surface==="promenade")return xi%5===0||zi%5===0 ? 0x837d70 : 0xa59c88;
-  const row=Math.floor(zi/4);
-  return zi%4===0||(xi+row*2)%6===0 ? 0x78797a : 0x8c8d8a;
+  const base=surface==="plaza"?0x9d9587:surface==="promenade"?0xa19886:0x85878a;
+  // Fine joint/grain geometry belongs to the material shader; continuous
+  // small tint variation makes the same stone look weathered, not checkerboard.
+  const value=(sample(0x619c,Math.floor(x),Math.floor(z),12)-.5)*5;
+  return [16,8,0].reduce((n,k)=>n|(Math.round(((base>>k)&255)+value)<<k),0);
 }
 export function cityStreetCrossing(plan:CityPlan,x:number,z:number){
   const dx=x-plan.hub.x-Math.round((x-plan.hub.x)/plan.step)*plan.step;

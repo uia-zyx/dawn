@@ -1,3 +1,4 @@
+import { chopRoadMark, drawRoadDamage } from "./roadDecay";
 import { peaceful } from "../config/episode";
 import { blendTone, reclaimCity } from "./urbanDecay";
 import {qualityProfiles} from "../config/qualityProfiles";
@@ -13,8 +14,6 @@ import { rutAt } from "./ruts";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { scene, lowPower } from "./render";
 import { terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
@@ -30,7 +29,7 @@ import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
 import { streetPatches } from "./streetSurfaces";
 import { citySurface, citySurfaceSubtype, streetMaterial, urbanSurfaceWeights } from "./urbanMaterials";
-import { cliffStone, mineralGrain, stoneGeometry, type StoneKind } from "./stone";
+import { cliffStone, stoneGeometry, type StoneKind } from "./stone";
 const earth = new StandardMaterial("earth", scene);
 new EnvironmentSurface(earth,"earth",lowPower);
 new WetTerrain(earth);
@@ -38,20 +37,6 @@ earth.maxSimultaneousLights = 6;
 earth.transparencyMode=Material.MATERIAL_OPAQUE;
 earth.backFaceCulling = false;
 earth.specularColor = Color3.Black();
-const detail = new DynamicTexture("shared-mineral-grain", 256, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
-detail.wrapU=detail.wrapV=Texture.WRAP_ADDRESSMODE;
-detail.anisotropicFilteringLevel=4;
-const textureCtx=detail.getContext();
-const textureSize=256;
-const pixels=textureCtx.getImageData(0,0,textureSize,textureSize);
-for(let z=0;z<textureSize;z++)for(let x=0;x<textureSize;x++){
-  const index=(z*textureSize+x)*4;
-  pixels.data[index]=pixels.data[index+1]=pixels.data[index+2]=mineralGrain(x/textureSize,z/textureSize);
-  pixels.data[index+3]=255;
-}
-textureCtx.putImageData(pixels,0,0);
-detail.update();
-earth.diffuseTexture=detail;
 const stoneCounts = new WeakMap<Chunk,number>();
 export function syncStoneMeshes(c:Chunk) {
   const count=c.objects.reduce((n,prop)=>n+Number(prop.type==="rock"),0);
@@ -148,7 +133,7 @@ export function landscape(c: Chunk) {
                 ? 0x726963
                 : ordinary ? green.ground : t.forest>.12?0x626044:0x85724d;
 
-      const urbanKind=t.surface==="park"?0:citySurfaceSubtype(t.surface)||(urbanYard?citySurface.paving:0);
+      const urbanKind=t.surface==="park"?0:citySurfaceSubtype(t.surface)||(road||strip?citySurface.asphalt:complex?citySurface.slab:urbanYard?citySurface.slab:0);
       const reclaim=decay&&urbanKind&&near>7.5&&!ash&&camp<.28&&!t.campPath
         ?reclaimCity(seed,decay,t,x,z):0;
       const reclaimedColor=reclaim>0?blendTone(color,blendTone(0x736e4f,0x596c43,reclaim),reclaim*.52):color;
@@ -173,7 +158,8 @@ export function landscape(c: Chunk) {
   if(district) {
     // All pavers and paint are part of the existing terrain draw call. Bridge
     // decks are uninterrupted dry surfaces over the independent water plane.
-    const patches=streetPatches(district.streets,bounds,shore);
+    const intact=streetPatches(district.streets,bounds,shore);
+    const patches=decay?intact.flatMap(p=>shore((p.x0+p.x1)*.5,(p.z0+p.z1)*.5)>3.2?chopRoadMark(p,seed):[p]):intact;
     for(const {x0,x1,z0,z1,kind} of patches){
       if(campClearing((x0+x1)/2,(z0+z1)/2))continue;
       const floor=kind==="bridgeEdge"?.17:kind==="deck"?.006:kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
@@ -193,6 +179,23 @@ export function landscape(c: Chunk) {
         for(const [a,b] of [[0,1],[1,3],[3,2],[2,0]])
           indices.push(start+a,start+b,start+a+4,start+b,start+b+4,start+a+4);
       }
+    }
+    if(decay)for(const layer of drawRoadDamage(seed,district,bounds,intact,shore)){
+      if(layer.scrub){
+        const {x,z}=layer.scrub;
+        if(!campClearing(x,z)&&!excavated.has(cell(x,z))&&grassMark(collected,cell(x,z))!=="ash"){
+          const q=sample(seed,x,z,10134),h=.21+q*.22;
+          accents.push({card:{x,z,y:.036+h*.45,width:.46+q*.17,height:h,rotation:q*Math.PI*2,
+            tilt:1.28,tile:plantTile.grass,tint:q>.44?0x758253:0x656840},rank:q*.73});
+        }
+        continue;
+      }
+      if(layer.vertices.some(p=>campClearing(p.x,p.z)))continue;
+      const start=positions.length/3;
+      for(const {x,z} of layer.vertices)
+        vertex(x,layer.height-(excavated.get(cell(x,z))??0),z,layer.color,
+          .96+.096*sample(seed,x,z,10124),urbanSurfaceWeights(layer.cover));
+      for(let j=1;j+1<layer.vertices.length;j++)indices.push(start,start+j,start+j+1);
     }
   }
   // Large stones reuse their old collision/HP object, but geometry joins

@@ -28,27 +28,31 @@ export function citySurfaceSubtype(surface:UrbanSurface|undefined) {
   }
 }
 export const urbanGroundGLSL=/* glsl */`
-  // Both pore and broad noise are supplied by the existing shared
-  // environment texture; no extra texture reads or object draw calls.
-  float dawnUrbanToning(vec2 p,float type,float pore,float broad,float wet){
-    float asphalt = smoothstep(.025,.12,type)*(1.-smoothstep(.24,.38,type));
-    float stone = smoothstep(.40,.54,type)*(1.-smoothstep(.84,.91,type));
-    float deck = smoothstep(.23,.335,type)*(1.-smoothstep(.39,.50,type));
-    float paint = smoothstep(.89,.96,type);
-    float plaza = smoothstep(.60,.72,type);
-    vec2 grid = p / mix(vec2(1.81,1.81),vec2(.73,.48),plaza);
-    if(plaza>.5) grid.x += mod(floor(grid.y),2.)*.5;
-    vec2 edges = min(fract(grid),1.-fract(grid));
-    vec2 aa = clamp(fwidth(grid),vec2(.014),vec2(.20));
-    float joints = max(1.-smoothstep(.019,.019+aa.x,edges.x),
-                       1.-smoothstep(.019,.019+aa.y,edges.y));
-    float concrete = (pore-.5)*.11 + (broad-.5)*.11 - joints*.10;
-    float road = (pore-.5)*.25 + (broad-.5)*.14 - wet*.11;
-    float painted = (pore-.5)*.095;
-    return asphalt*road + stone*concrete + deck*((pore-.5)*.15+(broad-.5)*.07)
-           + paint*painted;
+  // Distinct mineral atlas channels. The second sample is rotated and
+  // differently scaled, breaking periodic motifs at gameplay zoom.
+  float dawnUrbanToning(vec2 p,float type,float wet){
+    vec3 fine=texture2D(dawnMineralMap,dawnRotate(p)*.89).rgb;
+    vec3 coarse=texture2D(dawnMineralMap,dawnRotate(p)*.19+vec2(.19,.67)).rgb;
+    float asphalt=smoothstep(.025,.12,type)*(1.-smoothstep(.24,.38,type));
+    float stone=smoothstep(.40,.54,type)*(1.-smoothstep(.84,.91,type));
+    float deck=smoothstep(.23,.335,type)*(1.-smoothstep(.39,.50,type));
+    float paint=smoothstep(.89,.96,type);
+    float plaza=smoothstep(.65,.74,type);
+    // Only actual small paving stones have joints. Large cast concrete
+    // slabs and asphalt never inherit a grid. Existing curb/slab joints
+    // are modeled by streetPatches and do not need a second shader grid.
+    vec2 grid=p/vec2(.76,.49);
+    grid.x+=mod(floor(grid.y),2.)*.5;
+    vec2 edges=min(fract(grid),1.-fract(grid));
+    vec2 aa=clamp(fwidth(grid),vec2(.009),vec2(.14));
+    float joints=max(1.-smoothstep(.012,.012+aa.x,edges.x),
+                     1.-smoothstep(.012,.012+aa.y,edges.y));
+    float concrete=(fine.g-.5)*.36+(coarse.g-.5)*.26-joints*plaza*.075;
+    float road=(fine.b-.5)*.53+(coarse.b-.5)*.25-wet*.11;
+    return asphalt*road+stone*concrete+deck*((fine.g-.5)*.31+(coarse.g-.5)*.20)
+      +paint*((fine.b-.5)*.22);
   }
 `;
 export const urbanGroundDiffuseGLSL=/* glsl */`
-  baseColor.rgb *= 1. + sealed*dawnUrbanToning(point,cover.y,grain.b,dawnMottle,dawnSurfaceParams.y);
+  if(sealed>.015)baseColor.rgb*=1.+sealed*dawnUrbanToning(point,cover.y,dawnSurfaceParams.y);
 `;

@@ -7,43 +7,28 @@ const color=(r:number,g:number,b:number)=>Math.round(r)*65536+Math.round(g)*256+
 const palette=(a:number,b:number,t:number)=>color(
   mix((a>>16)&255,(b>>16)&255,t),mix((a>>8)&255,(b>>8)&255,t),mix(a&255,b&255,t),
 );
-const mod=(n:number,p:number)=>((n%p)+p)%p;
-function periodic(seed:number,u:number,v:number,p:number,lane=0){
-  const x=u*p,z=v*p, i=Math.floor(x),j=Math.floor(z);
-  const a=mod(i,p),b=mod(j,p),c=(a+1)%p,d=(b+1)%p;
-  return mix(mix(sample(seed,a,b,lane),sample(seed,c,b,lane),smooth(x-i)),
-    mix(sample(seed,a,d,lane),sample(seed,c,d,lane),smooth(x-i)),smooth(z-j));
-}
-
-// Grayscale albedo only: no painted-in light direction, so the sun still
-// shades the material correctly throughout the day. All frequencies loop.
-export function mineralGrain(u:number,v:number){
-  const seed=0x5ca381;
-  const foundation=periodic(seed,u,v,5);
-  const mottles=periodic(seed,u,v,14,1);
-  const crystals=periodic(seed,u,v,43,2);
-  const pores=periodic(seed,u,v,97,5);
-  const s=Math.sin((u*7-v*4+(foundation-.5)*.81+.14*mottles)*Math.PI*2);
-  const cleft=smooth((s-.78)/.22);
-  const quartz=smooth((crystals-.68)/.31)*(1-cleft);
-  return Math.round(Math.max(159,Math.min(255,
-    236+17*(foundation-.5)+15*(mottles-.5)+18*(crystals-.5)+20*(pores-.5)
-    -16*cleft+19*quartz-12*smooth((.27-pores)/.27))));
+// A smooth seed-dependent tone field across the world, not a directional
+// painted shadow. Height and slope still control natural snow deposits.
+function stoneNoise(seed:number,x:number,z:number,scale:number,lane:number) {
+  const u=x/scale,v=z/scale,i=Math.floor(u),j=Math.floor(v),a=smooth(u-i),b=smooth(v-j);
+  return mix(mix(sample(seed,i,j,lane),sample(seed,i+1,j,lane),a),
+    mix(sample(seed,i,j+1,lane),sample(seed,i+1,j+1,lane),a),b);
 }
 
 export function cliffStone(seed:number,x:number,y:number,z:number,up:number,patch:number,snow:boolean){
-  const direction=x*.218+z*.134;
-  const bedding=y*.41+direction+Math.sin(z*.068)*.65+Math.sin(x*.087)*.7;
-  const strata=Math.sin(bedding*3.1)*.52+Math.sin(bedding*7.9)*.26+
-    Math.sin(x*.59-y*.27-z*.43)*.17;
-  const depth=smooth((strata+.75)/1.5);
-  const warmth=sat(.49+patch*.47+.23*Math.sin(x*.059+z*.035));
-  const stone=palette(palette(0x515860,0x7b7c77,depth),
-    palette(0x645f56,0xa29583,depth),warmth);
-  const fissure=sat((strata-.54)*3)*.52;
-  const quartz=smooth((.21-Math.abs(strata+.48))/.21)*.28;
-  const band=palette(palette(stone,0x43474b,fissure),0xb5aa98,quartz);
-  const grain=sample(seed,x,z,211);
+  const warp=stoneNoise(seed,x+y*.37,z-y*.43,5.1,81);
+  const local=stoneNoise(seed,x+warp*2.7,z-warp*3.1,2.4,82);
+  const mass=stoneNoise(seed,x+y*.79,z-y*.58,14,83);
+  const bedding=y*.12+x*.083+z*.051+warp*.9;
+  const strata=Math.sin(bedding*3.1)*.21+(mass-.5)*.62+(local-.5)*.28;
+  const depth=smooth((strata+.58)/1.16);
+  const warmth=sat(.49+patch*.47+(mass-.5)*.42);
+  const stone=palette(palette(0x596167,0x93948c,depth),
+    palette(0x615d55,0xa69b85,depth),warmth);
+  const fissure=sat((local-.72)*3)*.14;
+  const quartz=smooth((.18-Math.abs(strata+.29))/.18)*.12;
+  const band=palette(palette(stone,0x45484b,fissure),0xb5aa98,quartz);
+  const grain=stoneNoise(seed,x,z,2.1,211);
   if(!snow)return palette(band,0x758264,smooth((up-.8)/.2)*smooth((patch-.27)/.6)*(.35+grain*.25));
   // Wind strips exposed faces, while flatter pockets collect snow.
   const deposit=smooth((up-.46)/.51+(patch-.22)*.42+strata*.065);
