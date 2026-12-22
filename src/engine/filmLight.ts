@@ -1,9 +1,12 @@
+import { Light } from "@babylonjs/core/Lights/light";
+import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Shot } from "../config/film";
-import { ambient, dynamic, lowPower, scene, sun } from "./render";
+import { ambient, bodyVolumes, dynamic, lowPower, scene, sun } from "./render";
 
 type Triple = [number, number, number];
 type Lighting = {
@@ -23,9 +26,10 @@ const interiors: Record<"ward" | "lab" | "receiver", Lighting> = {
     fog: [0.077, 0.106, 0.102],
     density: 0.014,
     key: [1, 0.79, 0.51],
-    source: [0, 3.55, 0.12],
-    target: [0, 0.59, 0.12],
-    bounce: [0.39, 0.66, 0.83],
+    // The light hangs below the canvas ceiling/rafters, not above the tent roof.
+    source: [0.55, 3.12, 0.35],
+    target: [0, 0.92, -0.75],
+    bounce: [0.56, 0.72, 0.92],
     bounceAt: [-2, 1.9, 1.7],
     fill: 0.58,
     sun: 0.1,
@@ -97,35 +101,70 @@ export const filmAltitude = 600;
 const processing = scene.imageProcessingConfiguration;
 let spot: SpotLight | undefined,
   bounce: PointLight | undefined,
+  rim: PointLight | undefined,
   shadow: ShadowGenerator;
+let registeredSkin: AbstractMesh | undefined;
+
+function stagePBR() {
+  const name = dynamic.mesh.material?.getClassName();
+  return name === "PBRMaterial" || name === "PBRMetallicRoughnessMaterial";
+}
+
+function syncStageMeshes(skin?: AbstractMesh) {
+  if (!spot || !bounce || !rim) return;
+  const meshes = [dynamic.mesh, bodyVolumes.mesh, ...(skin ? [skin] : [])];
+  for (const light of [spot, bounce, rim])
+    light.includedOnlyMeshes = meshes.slice();
+  if (registeredSkin && registeredSkin !== skin)
+    shadow.removeShadowCaster(registeredSkin);
+  if (skin && registeredSkin !== skin) shadow.addShadowCaster(skin, false);
+  registeredSkin = skin;
+}
 
 function stageLights() {
-  if (spot && bounce) return [spot, bounce] as const;
+  if (spot && bounce && rim) return [spot, bounce, rim] as const;
   spot = new SpotLight(
     "film-practical",
     Vector3.Zero(),
     Vector3.Down(),
-    1.58,
+    1.93,
     2,
     scene,
   );
-  bounce = new PointLight("film-bounce", Vector3.Zero(), scene);
-  for (const light of [spot, bounce]) {
-    light.includedOnlyMeshes = [dynamic.mesh];
-    light.specular.set(0, 0, 0);
+  // The scene's gameplay material uses legacy spot ranges. Override the
+  // cinematic practical only so its large pool feathers at the edges.
+  if (stagePBR()) {
+    spot.falloffType = Light.FALLOFF_GLTF;
+    spot.innerAngle = 0.84;
   }
-  spot.shadowMinZ = 0.4;
+  bounce = new PointLight("film-bounce", Vector3.Zero(), scene);
+  rim = new PointLight("film-rim", Vector3.Zero(), scene);
+  bounce.specular.set(0, 0, 0);
+  rim.specular.set(0.15, 0.16, 0.19);
+  spot.shadowMinZ = 0.25;
   spot.shadowMaxZ = 32;
-  // A fixed stage map: world chunks are never added to this light's caster list.
-  shadow = new ShadowGenerator(lowPower ? 256 : 512, spot);
-  shadow.bias = 0.001;
-  shadow.normalBias = 0.018;
-  shadow.usePoissonSampling = !lowPower;
-  shadow.addShadowCaster(dynamic.mesh);
-  return [spot, bounce] as const;
+  // A fixed stage map covers only these cinematics meshes. The regular
+  // sun map is suspended, so there is still only one shadow-rendering light.
+  shadow = new ShadowGenerator(lowPower ? 512 : 1024, spot);
+  shadow.bias = 0.00105;
+  shadow.normalBias = 0.026;
+  shadow.usePercentageCloserFiltering = true;
+  shadow.filteringQuality = lowPower
+    ? ShadowGenerator.QUALITY_LOW
+    : ShadowGenerator.QUALITY_MEDIUM;
+  shadow.frustumEdgeFalloff = 0.16;
+  shadow.setDarkness(0.27);
+  shadow.addShadowCaster(dynamic.mesh, false);
+  shadow.addShadowCaster(bodyVolumes.mesh, false);
+  syncStageMeshes();
+  return [spot, bounce, rim] as const;
 }
 
 export function enterFilmLight(useShadows: boolean) {
+  // The skin batch is optional on older builds. Thin-instance transforms are
+  // local to their source mesh, so shifting its root lifts all film instances
+  // without changing the gameplay renderer or its normal instance buffers.
+  const skin = scene.getMeshByName("subsurface-skin-volumes") ?? undefined;
   const saved = {
     fogColor: scene.fogColor.clone(),
     clearColor: scene.clearColor.clone(),
@@ -141,17 +180,37 @@ export function enterFilmLight(useShadows: boolean) {
     exposure: processing.exposure,
     contrast: processing.contrast,
     gameplayGrade: processing.colorCurvesEnabled,
+    environmentIntensity: scene.environmentIntensity,
+    toneMapping: processing.toneMappingEnabled,
+    toneMappingType: processing.toneMappingType,
+    actorOffset: bodyVolumes.offset,
+    skinHeight: skin?.position.y,
   };
-  const [key, fill] = stageLights();
+  const [key, fill, back] = stageLights();
+  if (skin !== registeredSkin) syncStageMeshes(skin);
+  bodyVolumes.offset = filmAltitude;
+  if (skin) skin.position.y += filmAltitude;
   key.setEnabled(true);
   fill.setEnabled(true);
+  back.setEnabled(true);
   key.shadowEnabled = useShadows;
   sun.shadowEnabled = false;
   processing.colorCurvesEnabled = false;
+  if (stagePBR()) {
+    processing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    processing.toneMappingEnabled = true;
+  }
   scene.shadowsEnabled = useShadows;
   return () => {
     key.setEnabled(false);
     fill.setEnabled(false);
+    back.setEnabled(false);
+    bodyVolumes.offset = saved.actorOffset;
+    if (skin && saved.skinHeight !== undefined)
+      skin.position.y = saved.skinHeight;
+    scene.environmentIntensity = saved.environmentIntensity;
+    processing.toneMappingType = saved.toneMappingType;
+    processing.toneMappingEnabled = saved.toneMapping;
     scene.fogColor.copyFrom(saved.fogColor);
     scene.clearColor.copyFrom(saved.clearColor);
     scene.fogDensity = saved.density;
@@ -178,21 +237,39 @@ export function filmLight(set: Shot[0], t: number, reduced: boolean) {
         : set === "dawn" || set === "bus"
           ? sunrise
           : twilight;
-  const [key, fill] = stageLights();
+  const [key, fill, back] = stageLights();
+  const pbr = stagePBR();
+  const interior = set === "ward" || set === "lab" || set === "receiver";
   const [sx, sy, sz] = p.source;
   key.position.set(sx, filmAltitude + sy, sz);
   key.direction
     .set(p.target[0] - sx, p.target[1] - sy, p.target[2] - sz)
     .normalize();
   key.diffuse.set(...p.key);
-  key.range = p === sunrise || p === twilight || p === cityEvening ? 22 : 13;
-  key.intensity = p === twilight ? 9 : 12;
+  key.specular.set(p.key[0] * 0.7, p.key[1] * 0.7, p.key[2] * 0.7);
+  key.range = interior ? 12 : 22;
+  key.intensity = pbr ? (interior ? 20 : 32) : set === "ward" ? 7.8 : 10.4;
   if (set === "ward" && !reduced)
     key.intensity *= 1 - 0.05 * Math.max(0, Math.sin(t * 4)) ** 6;
   fill.position.set(p.bounceAt[0], filmAltitude + p.bounceAt[1], p.bounceAt[2]);
   fill.diffuse.set(...p.bounce);
-  fill.range = p === twilight || p === sunrise ? 11 : 5;
-  fill.intensity = set === "lab" ? 4.7 : 3.4;
+  fill.range = interior ? 6.5 : 12;
+  fill.intensity = pbr
+    ? set === "lab"
+      ? 7.4
+      : 5.2
+    : set === "lab"
+      ? 4.1
+      : 2.8;
+  back.position.set(
+    interior ? -1.65 : -4.5,
+    filmAltitude + (interior ? 2.23 : 5.4),
+    interior ? -1.9 : -5.2,
+  );
+  back.diffuse.set(0.62, 0.77, 1);
+  back.range = interior ? 4.6 : 9.5;
+  back.intensity = pbr ? 3.3 : 1.65;
+  scene.environmentIntensity = interior ? 0.24 : 0.35;
   scene.fogColor.set(...p.fog);
   scene.fogDensity = p.density;
   scene.clearColor.set(...p.fog, 1);
@@ -203,7 +280,7 @@ export function filmLight(set: Shot[0], t: number, reduced: boolean) {
   sun.intensity = p.sun;
   ambient.diffuse.set(0.75, 0.82, 1);
   ambient.groundColor.set(0.36, 0.34, 0.33);
-  ambient.intensity = p.fill;
-  processing.exposure = p.exposure;
-  processing.contrast = 1.15;
+  ambient.intensity = p.fill * (pbr ? 0.77 : 0.83);
+  processing.exposure = p.exposure + (pbr ? 0.12 : 0.035);
+  processing.contrast = pbr ? 1.06 : 1.11;
 }

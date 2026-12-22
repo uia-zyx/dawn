@@ -1,3 +1,4 @@
+import { inferSurface,type SurfaceFamily } from "../config/pbrSurfaces";
 import { blendTone, type CityIdentity } from "./urbanDecay";
 import { sample } from "./scenery";
 
@@ -41,6 +42,18 @@ function view(box:BuildingFace,r:number,side:number,south:boolean) {
 }
 const evening=[0xffbf74,0xe99d65,0xffd49a,0xd39359];
 const dusk=[0x675464,0x514b63,0x6a5960];
+/** The palette is merely the albedo; explicitly assign building materials
+ * independently so a glass pane cannot inherit the roughness of a wall. */
+export function urbanSurfaceFamily(s:UrbanSkin,col:number,w:number,h:number,d:number):SurfaceFamily {
+  if([s.glass,s.sky,0x466775,0x394857,0x8d8281,0x687d79,0x465d59,...evening,...dusk].includes(col))return "glass";
+  if(col===s.wall||col===s.course)return s.style==="brick"?"brick":"concrete";
+  if(col===s.frame)return "paintedMetal";
+  if(col===s.sill||col===s.cap)return "concrete";
+  if(col===s.roof||col===s.seam)return s.style==="glass"?"metal":"rubber";
+  if([0x856a50,0x75614b,0x927c60].includes(col))return "wood";
+  return inferSurface(col,w,h,d);
+}
+
 function glazing(s:UrbanSkin,roll:number,lit:boolean,warm:boolean,quiet:boolean){
   if(lit&&roll>(quiet?.74:.93))return {pane:evening[Math.floor(roll*41)%4],sky:0xcbb486,on:true};
   if(warm)return {pane:dusk[Math.floor(roll*41)%3],sky:0xb28a80,on:false};

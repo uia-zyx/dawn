@@ -1,3 +1,4 @@
+import { updateUrbanResidents } from "./urbanResidents";
 import { cancelObservationWhenAway } from "./fieldOperations";
 import { streamEntities } from "./entityStream";
 import { SimulationClock } from "../config/simulationClock";
@@ -77,6 +78,7 @@ function simulate(dt:number) {
       approachBunker();
       approachVillageCamp();
       approachTrailCamps();
+      updateUrbanResidents();
       updatePeople(dt);
     }
     if (world.state !== "playing") return false;

@@ -25,6 +25,7 @@ const vehicle = point.extend({
   exploded: flag.optional(),
   fuel: num.min(0).max(100).default(100),
   style: z.enum(["sedan","pickup","van"]).optional(),
+  urbanWreck:flag.optional(),
   episodeRole: z.enum(["dacha","cross-traffic"]).optional(),
   wheelsLost: z.int().min(0).max(15).optional(),
   looseWheels: z.array(point.extend({
@@ -135,6 +136,7 @@ export const schema = z.object({
           .int()
           .min(0)
           .max(Number.MAX_SAFE_INTEGER),
+        urban:z.enum(["resident","lookout"]).optional(),
         bunker: flag.optional(),
         camp: flag.optional(),
         dwelling: point.extend({kind:z.enum(["hearth","outlaws"]),id:z.string(),seated:flag}).optional(),

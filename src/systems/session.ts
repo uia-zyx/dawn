@@ -1,3 +1,4 @@
+import { recoverInfillRestore } from "./infillRestore";
 import { resetEntityStream, streamEntities } from "./entityStream";
 import { ensureDachaCar } from "./dachaDrive";
 import { clearSeat } from "./seat";
@@ -171,6 +172,7 @@ export function launch(load: boolean, free = false) {
     meet();
   }
   updateWorld();
+  if(load&&recoverInfillRestore())updateWorld();
   streamEntities(true);
   initializeWeatherView();
   updateCamera(0, true);

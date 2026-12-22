@@ -1,3 +1,10 @@
+import { updateSkyEnvironment } from "./skyIBL";
+import { BlockPbr } from "./blockPbr";
+import {inferSurface,surfaceSpecs,type SurfaceFamily} from "../config/pbrSurfaces";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import "@babylonjs/core/Shaders/pbr.vertex";
+import "@babylonjs/core/Shaders/pbr.fragment";
+import { subsurfaceMaterial } from "./subsurfaceMaterials";
 import { graphicsProfile, parseGraphicsPreset, nextResolution, frameSummary } from "../config/graphicsPresets";
 import { cameraHeight, cameraDepth, screenToGroundZ, aimGround } from "../config/cameraView";
 import { EnvironmentSurface } from "./environmentSurface";
@@ -15,7 +22,6 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { bodyGeometry } from "./bodyGeometry";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 // Register the WebGL shaders before the first effect. Vite's SPA fallback
@@ -33,6 +39,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#game")!;
 export const engine = new Engine(canvas, true, { stencil: true });
 export const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
+updateSkyEnvironment(scene,world.dayTime,0);
 scene.fogDensity = 0.006;
 scene.fogMode = Scene.FOGMODE_EXP2;
 export const camera = new FreeCamera("overhead", new Vector3(0, cameraHeight, cameraDepth), scene);
@@ -111,9 +118,17 @@ function anchorSun(x:number,y:number,z:number){
   anchor.y -= sun.direction.y*37;
   anchor.z -= sun.direction.z*37;
 }
-const material = new StandardMaterial("blocks", scene);
+const material = new PBRMaterial("blocks", scene);
+material.albedoColor=Color3.White();
+material.metallic=0;
+material.roughness=.82;
+material.directIntensity=1;
+material.environmentIntensity=.85;
+material.specularIntensity=.82;
+// Retain the game's light source ranges for point lamps and cinematic stage.
+material.usePhysicalLightFalloff=false;
 new EnvironmentSurface(material,"blocks",lowPower);
-material.specularColor = Color3.Black();
+new BlockPbr(material);
 material.transparencyMode = Material.MATERIAL_OPAQUE;
 material.maxSimultaneousLights = 6;
 let zoom = 1,
@@ -178,11 +193,13 @@ export class VoxelBatch {
   count = 0;
   matrices: Float32Array;
   colors: Float32Array;
+  readonly pbrParams:Float32Array;
   private readonly restored = engine.onContextRestoredObservable.add(()=>{
     // ThinInstance matrix buffers upload only used vertices; rebuild their
     // full backing storage after losing the device, including cached chunks.
     this.mesh.thinInstanceSetBuffer("matrix",this.matrices,16,false);
     this.mesh.thinInstanceSetBuffer("color",this.colors,4,false);
+    this.mesh.thinInstanceSetBuffer("dawnPbr",this.pbrParams,4,false);
     this.mesh.thinInstanceCount=this.count;
     this.mesh.thinInstanceBufferUpdated("matrix");
   });
@@ -195,8 +212,10 @@ export class VoxelBatch {
     shadows.addShadowCaster(this.mesh);
     this.matrices = new Float32Array(16 * capacity);
     this.colors = new Float32Array(4 * capacity);
+    this.pbrParams=new Float32Array(4*capacity);
     this.mesh.thinInstanceSetBuffer("matrix", this.matrices, 16, false);
     this.mesh.thinInstanceSetBuffer("color", this.colors, 4, false);
+    this.mesh.thinInstanceSetBuffer("dawnPbr",this.pbrParams,4,false);
   }
   begin() {
     this.count = 0;
@@ -212,6 +231,7 @@ export class VoxelBatch {
     angle = 0,
     pitch = 0,
     roll = 0,
+    surface?:SurfaceFamily,
   ) {
     if (this.count >= this.capacity) return;
     const c = Math.cos(angle),
@@ -237,6 +257,8 @@ export class VoxelBatch {
     this.colors[j + 1] = ((color >> 8) & 255) / 255;
     this.colors[j + 2] = (color & 255) / 255;
     this.colors[j + 3] = 1;
+    const spec=surfaceSpecs[surface??inferSurface(color,w,h,d)];
+    this.pbrParams.set(spec,j);
   }
   end() {
     this.mesh.setEnabled(this.count > 0);
@@ -245,6 +267,9 @@ export class VoxelBatch {
     const colors=this.mesh.getVertexBuffer("instanceColor")?.getBuffer();
     if(colors&&this.count)
       engine.updateDynamicVertexBuffer(colors,this.colors,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
+    const pbr=this.mesh.getVertexBuffer("dawnPbr")?.getBuffer();
+    if(pbr&&this.count)
+      engine.updateDynamicVertexBuffer(pbr,this.pbrParams,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
   }
   dispose() {
     engine.onContextRestoredObservable.remove(this.restored);
@@ -263,9 +288,16 @@ export const bodyVolumes=new VoxelBatch(2400,shapeMesh);
 // their own cascade shadow. They still cast to the floor and scenery.
 bodyVolumes.mesh.receiveShadows=false;
 bodyVolumes.mesh.setEnabled(false);
+const skinMesh=new Mesh("subsurface-skin-volumes",scene);
+shapeData.applyToMesh(skinMesh);
+export const skinVolumes=new VoxelBatch(400,skinMesh);
+skinVolumes.mesh.material=subsurfaceMaterial(scene,"skin",lowPower,graphicsPreset==="high");
+skinVolumes.mesh.receiveShadows=false;
+skinVolumes.mesh.setEnabled(false);
+
 export const dynamic = new class extends VoxelBatch {
-  override begin(){super.begin();bodyVolumes.begin();}
-  override end(){super.end();bodyVolumes.end();}
+  override begin(){super.begin();bodyVolumes.begin();skinVolumes.begin();}
+  override end(){super.end();bodyVolumes.end();skinVolumes.end();}
 }(6000);
 export const structures = new VoxelBatch(6000);
 structures.mesh.setEnabled(false);

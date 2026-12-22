@@ -1,3 +1,4 @@
+import { vehicleSurface,type SurfaceFamily } from "../config/pbrSurfaces";
 import { paintSwings, seatPose } from "../systems/seat";
 import { humanPose, meleePoseDuration, poseState } from "./humanPose";
 import { contactRig,footContact,fromTerrain,kneeJoint,localFoot,treadOffset } from "./footRig";
@@ -5,7 +6,8 @@ import { humanLook } from "../config/humanLook";
 import { stairLane } from "./stairPlan";
 import { cameraDepth, screenToGroundZ } from "../config/cameraView";
 import { drawRain } from "./rainVisual";
-import { cityDrivers, cityPedestrians } from "../systems/cityLife";
+import {drawUrbanSeat} from "./cityPeopleModels";
+import { cityDrivers, cityPedestrians, cityActivityActors } from "../systems/cityLife";
 import { junctionPhase } from "./cityRoutes";
 import { chunks } from "./world";
 import { infectedLook, infectedSeed } from "../config/infectedLook";
@@ -30,7 +32,7 @@ import { drawAnimals } from "./animalModels";
 import { paintSeated } from "./campPeople";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
-import { bodyVolumes, camera, dynamic, lowPower } from "../engine/render";
+import { bodyVolumes, skinVolumes, camera, dynamic, lowPower } from "../engine/render";
 import type { Car, Person, Point } from "../engine/types";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
@@ -52,6 +54,8 @@ export function localBox(
   pitch = 0,
   roll = 0,
   articulated = false,
+  skinSurface = false,
+  surface?:SurfaceFamily,
 ) {
   let a = entity.angle || 0;
   let c = Math.cos(a);
@@ -64,7 +68,8 @@ export function localBox(
       + elevation(entity.x, entity.z) + (!("vehicleVisual" in entity) && !("fuel" in entity) && swimming(entity) ? -.64 : 0);
     elevations.set(entity,base);
   }
-  const batch=rounded&&bodyVolumes.count<bodyVolumes.capacity?bodyVolumes:dynamic;
+  const batch=skinSurface&&rounded&&skinVolumes.count<skinVolumes.capacity
+    ?skinVolumes:rounded&&bodyVolumes.count<bodyVolumes.capacity?bodyVolumes:dynamic;
   const heightScale=!articulated && entity === world.player && world.crouching ? .68 : 1;
   batch.box(
     entity.x + (lx * c + lz * s) * scale,
@@ -74,7 +79,7 @@ export function localBox(
     h * scale * heightScale,
     d * scale,
     color,
-    a,pitch,roll,
+    a,pitch,roll,surface,
   );
 }
 
@@ -100,13 +105,13 @@ function drawInfected(e: Person, fall=0) {
   const bend=fall*fall*Math.PI/2, cosine=Math.cos(bend), sine=Math.sin(bend);
   const lilt=fall?0:Math.sin(phase*.5)*.045*v.side;
   const detail=near && (fall<.7 || !lowPower);
-  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>{
+  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number,skinSurface=false)=>{
     const y0=y*v.height, z0=z+(y>.75 ? .045+v.reach*.10 : 0), h0=h*v.height;
-    const put=Math.min(w,h,d)>.075 ? localBody : localBox;
-    put(e,x*v.build+lilt*y,
+    localBox(e,x*v.build+lilt*y,
       Math.max(.045,(h0*cosine+d*sine)*.49,.025+y0*cosine-z0*sine+.15*sine+rise),
       z0*cosine+y0*sine,
-      w*v.build,h0*cosine+d*sine,d*cosine+h0*sine,col);
+      w*v.build,h0*cosine+d*sine,d*cosine+h0*sine,col,1,
+      Math.min(w,h,d)>.075&&near,0,0,false,skinSurface);
   };
   if(world.state!=="film"&&!fall)localBox(e,0,.045,.02,.72,.027,.58,0x3e4638);
   const skin=(e.flash??0)>.02?0xeed2bd:v.skin;
@@ -118,7 +123,7 @@ function drawInfected(e: Person, fall=0) {
   }
   const short=v.outfit==="denim"||v.outfit==="hoodie"||v.outfit==="plaid";
   b(0,short?.98:.89,0,.68,short?.60:.76,.435,v.coat);
-  b(0,1.30,.025,.225,.205,.23,skin);
+  b(0,1.30,.025,.225,.205,.23,skin,true);
   if(detail){
     const seam=v.outfit==="mechanic"||v.outfit==="roadwork" ? v.marks : scaleColor(v.coat,.79);
     b(0,1.02,.224,.059,.43,.018,seam);
@@ -150,10 +155,10 @@ function drawInfected(e: Person, fall=0) {
     const forward=v.reach*(s===v.side?1:.53)+s*swing;
     const armY=s===v.side?1.014:.893;
     b(s*.409,armY,forward*.55,.184,.324,.36,v.coat);
-    b(s*.422,armY-.089,forward+.090,.166,.223,.275,s===v.side&&v.wear>.55?skin:v.coat);
-    b(s*.429,armY-.124,forward+.232,.132,.153,.175,skin);
+    b(s*.422,armY-.089,forward+.090,.166,.223,.275,s===v.side&&v.wear>.55?skin:v.coat,s===v.side&&v.wear>.55);
+    b(s*.429,armY-.124,forward+.232,.132,.153,.175,skin,true);
   }
-  b(v.side*.032,1.576,.068,.51,.475,.454,skin);
+  b(v.side*.032,1.576,.068,.51,.475,.454,skin,true);
   // Hair silhouette reads from the normal top-down game camera.
   if(v.cut!==4){
     b(v.side*.025,1.812,.015,.52,v.cut===2?.117:.088,.466,v.hair);
@@ -224,8 +229,8 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     }
     return Math.max(-.27,Math.min(.29,elevation(p.x,p.z)-baseGround));
   };
-  const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0)=>
-    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true);
+  const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0,skinSurface=false)=>
+    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true,skinSurface);
   const rotate=(p:Joint,pitch:number,center:Joint)=>{
     const y=p.y-center.y,z=p.z-center.z,c=Math.cos(pitch),s=Math.sin(pitch);
     return joint(p.x,center.y+y*c-z*s,center.z+y*s+z*c);
@@ -234,8 +239,8 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     const p=rotate(joint(x,y,z),seat ? -.08+seat.swing*.38 : pose.lean,joint(0,.71,0));
     return seat?joint(p.x,p.y+pose.bob*.35,p.z):joint(p.x+pose.sway,p.y+pose.bob-pose.drop,p.z);
   };
-  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>
-    put(chest(x,y,z),w,h,d,col,seat?-.08+seat.swing*.38:pose.lean);
+  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number,skinSurface=false)=>
+    put(chest(x,y,z),w,h,d,col,seat?-.08+seat.swing*.38:pose.lean,0,skinSurface);
   const bone=(a:Joint,b:Joint,w:number,d:number,col:number)=>{
     if(a.y>b.y)[a,b]=[b,a];
     const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,length=Math.hypot(x,y,z);
@@ -295,13 +300,13 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
   // Two overlapping rounded volumes soften the formerly single box torso.
   b(0,.82,0,.49*look.build,.27,.39,scaleColor(shirt,.90));
   b(0,1.055,0,.61*look.build,.48,.41,shirt);
-  b(0,1.31,.025,.201,.19,.201,skin);
-  b(0,1.535,.023,.397*look.face,.438,.399,skin);
-  b(0,1.421,.019,.329*look.face,.188,.35,scaleColor(skin,.95));
+  b(0,1.31,.025,.201,.19,.201,skin,true);
+  b(0,1.535,.023,.397*look.face,.438,.399,skin,true);
+  b(0,1.421,.019,.329*look.face,.188,.35,scaleColor(skin,.95),true);
   if(near){
     for(const s of [-1,1]){
       b(s*.084*look.face,1.551,.215,.045,.039,.023,0x292c2c);
-      b(s*.197*look.face,1.505,.025,.072,.126,.100,scaleColor(skin,.92));
+      b(s*.197*look.face,1.505,.025,.072,.126,.100,scaleColor(skin,.92),true);
       b(s*.083*look.face,1.585,.214,.063,.023,.024,scaleColor(look.hair,.91));
     }
     b(0,1.497,.226,.069,.085,.068,scaleColor(skin,1.04));
@@ -386,7 +391,7 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     elbow.x+=s*.10;elbow.y-=.13;
     if(near){bone(shoulder,elbow,.172,.191,shirt);bone(elbow,hand,.135,.158,shirt);}
     else bone(shoulder,hand,.18,.21,shirt);
-    put(hand,.121,.149,.146,skin,pose.lean);
+    put(hand,.121,.149,.146,skin,pose.lean,0,true);
   }
 
   if(held){
@@ -435,13 +440,13 @@ export function drawCar(car: Car) {
   const detailed=!lowPower&&detailDistance<17;
   const roundShapes=detailDistance<(lowPower?22:34);
   const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number,
-    round=false,partPitch=0,partRoll=0)=>{
+    round=false,partPitch=0,partRoll=0,surface?:SurfaceFamily)=>{
     const p=chassisLocal(x,y,z,pitch,roll);
-    localBox(car,p.x,p.y,p.z,w,h,d,col,1,round&&roundShapes,pitch+partPitch,roll+partRoll,true);
+    localBox(car,p.x,p.y,p.z,w,h,d,col,1,round&&roundShapes,pitch+partPitch,roll+partRoll,true,false,surface);
   };
   if(wet<.12)b(0,0.07,0,2.2,0.04,4.23,0x303637);
   for(const part of cachedVehicleHull(car,wet,world.dayTime<6||world.dayTime>18.6,detailed)){
-    b(part.x,part.y,part.z,part.w,part.h,part.d,part.color,part.round,part.pitch,part.roll);
+    b(part.x,part.y,part.z,part.w,part.h,part.d,part.color,part.round,part.pitch,part.roll,vehicleSurface(part.tag));
   }
 
   // Колёса
@@ -471,15 +476,15 @@ export function drawCar(car: Car) {
       wheel.heightOffset=world.state==="film"?0:support.base+support.supports[slot]-elevation(wheel.x,wheel.z)+lift;
       const tireY=.43, radius=.34;
       if(!detailed){
-        localBox(wheel,0,tireY,0,.39,radius*2,radius*2,rubber(0x222522),1,roundShapes);
+        localBox(wheel,0,tireY,0,.39,radius*2,radius*2,rubber(0x222522),1,roundShapes,0,0,false,false,"rubber");
       } else {
         for(let j=0;j<10;j++){
           const phase=(car.wheel??0)+j*Math.PI/5;
           localBox(wheel,0,tireY+.275*Math.cos(phase),.275*Math.sin(phase),.38,.19,.22,
-            rubber(j%3?0x222522:0x353934),1,true,phase,0,true);
+            rubber(j%3?0x222522:0x353934),1,true,phase,0,true,false,"rubber");
         }
       }
-      localBox(wheel,x*.19,tireY,0,.085,.38,.38,rubber(0x777e81),1,roundShapes);
+      localBox(wheel,x*.19,tireY,0,.085,.38,.38,rubber(0x777e81),1,roundShapes,0,0,false,false,"metal");
       localBox(wheel,x*.239,tireY,0,.035,.14,.14,0xb8b8b1,1,true);
       if(detailed)for(let j=0;j<4;j++){
         const a=(car.wheel??0)+j*Math.PI/2;
@@ -557,7 +562,7 @@ export function renderModels() {
     }
   }
 
-  if(disarmed() && (cityDrivers.length || cityPedestrians.length)){
+  if(disarmed() && (cityDrivers.length || cityPedestrians.length || cityActivityActors.length)){
     // Nearby traffic still simulates offscreen. Draw only the camera span
     // plus a shadow margin, rather than a full circle of moving models.
     const viewX=camera.orthoRight!+8,viewZ=camera.orthoTop!*screenToGroundZ+10;
@@ -565,6 +570,8 @@ export function renderModels() {
       &&Math.abs(p.z-(camera.position.z-cameraDepth))<viewZ;
     for(const {person} of cityPedestrians)
       if(onScreen(person))drawPerson(person);
+    for(const {person,seated} of cityActivityActors)
+      if(onScreen(person)){if(seated)drawUrbanSeat(person,localBody);else drawPerson(person);}
     for(const {car} of cityDrivers)
       if(onScreen(car))drawCar(car);
     for(const chunk of chunks.values()){

@@ -5,7 +5,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { engine, lowPower, scene } from "./render";
 import { world } from "./state";
 import { atBuilding, elevation } from "./region";
-import { sky } from "../systems/weather";
+import { sky } from "./skyState";
 import { rainVisualProfile } from "../config/rainSurface";
 
 const vertexSource = `precision highp float;

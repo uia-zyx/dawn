@@ -1,7 +1,9 @@
+import { dawnFogTransmittance } from "./shaderHooks";
 import { urbanGroundGLSL, urbanGroundDiffuseGLSL } from "./urbanMaterials";
 import { materialGrain, mineralSamplingGLSL } from "./materialGrain";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
-import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { sky } from "./skyState";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -10,7 +12,7 @@ import { world } from "./state";
 type Kind="earth"|"plant"|"blocks";
 const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
 let detail:DynamicTexture|undefined, mineral:DynamicTexture|undefined;
-function mineralTexture(material:StandardMaterial) {
+function mineralTexture(material:Material) {
   if(mineral)return mineral;
   const size=256;
   mineral=new DynamicTexture("shared-stone-concrete-asphalt",size,material.getScene(),true,Texture.TRILINEAR_SAMPLINGMODE);
@@ -24,7 +26,7 @@ function mineralTexture(material:StandardMaterial) {
   ctx.putImageData(image,0,0);mineral.update(false);
   return mineral;
 }
-function detailTexture(material:StandardMaterial) {
+function detailTexture(material:Material) {
   if(detail)return detail;
   const size=128;
   detail=new DynamicTexture("shared-environment-detail",size,material.getScene(),true,Texture.TRILINEAR_SAMPLINGMODE);
@@ -37,39 +39,72 @@ function detailTexture(material:StandardMaterial) {
   ctx.putImageData(image,0,0);detail.update(false);
   return detail;
 }
-// StandardMaterial integration preserves Babylon lighting, shadow, fog,
-// transparency and post-processing. One shared sampler, single draw path.
+// Native Standard and PBR hooks retain Babylon lighting, shadow, fog and transparency.
 export class EnvironmentSurface extends MaterialPluginBase{
   private readonly detailMap:Texture;
   private readonly mineralMap?:Texture;
-  constructor(material:StandardMaterial,private readonly kind:Kind,private readonly low=false){
+  private readonly physical:boolean;
+  constructor(material:Material,private readonly kind:Kind,private readonly low=false){
     super(material,"DawnEnvironmentSurface_"+kind,108,{},false,false);
     this.doNotSerialize=true;
+    this.physical=material.getClassName()==="PBRMaterial";
     this.detailMap=detailTexture(material);
     if(kind!=="plant")this.mineralMap=mineralTexture(material);
     this._pluginManager._addPlugin(this);
     this._enable(true);
   }
   getClassName(){return "DawnEnvironmentSurface_"+this.kind;}
-  getAttributes(a:string[]){if(this.kind!=="blocks")a.push("dawnSurface");}
+  getAttributes(a:string[]){
+    if(this.kind!=="blocks")a.push("dawnSurface");
+    if(this.kind==="earth"&&this.physical)a.push("dawnWinter");
+  }
   getSamplers(a:string[]){a.push("dawnSurfaceDetail");if(this.mineralMap)a.push("dawnMineralMap");}
   getUniforms(){
-    return {ubo:[{name:"dawnSurfaceParams",size:4,type:"vec4"}],
-      vertex:"uniform vec4 dawnSurfaceParams;",fragment:"uniform vec4 dawnSurfaceParams;"};
+    return {ubo:[{name:"dawnSurfaceParams",size:4,type:"vec4"},
+      ...(this.kind==="earth"&&this.physical?[{name:"dawnWeatherFrost",size:1,type:"float"}]:[])],
+      vertex:"uniform vec4 dawnSurfaceParams;",
+      fragment:"uniform vec4 dawnSurfaceParams;"+(this.kind==="earth"&&this.physical?"uniform float dawnWeatherFrost;":"")};
   }
   bindForSubMesh(b:UniformBuffer){
     const active=world.state==="playing";
     b.updateFloat4("dawnSurfaceParams",active?world.elapsed%4096:0,
       active?world.groundWetness:0,reduced.matches||!active?0:1,this.low?0:1);
+    if(this.kind==="earth"&&this.physical)
+      b.updateFloat("dawnWeatherFrost",active?sky.snow*Math.max(0,Math.min(1,(2-world.air)/6)):0);
     b.setTexture("dawnSurfaceDetail",this.detailMap);
     if(this.mineralMap)b.setTexture("dawnMineralMap",this.mineralMap);
+  }
+  private diffuse(definitions:string,code:string):Record<string,string>{
+    if(!this.physical)return {CUSTOM_FRAGMENT_DEFINITIONS:definitions,CUSTOM_FRAGMENT_UPDATE_DIFFUSE:code};
+    // World, plant atlas and instance vertex tints were authored sRGB.
+    // Decode after applying those textures, before Babylon BRDF lighting.
+    return {...dawnFogTransmittance,CUSTOM_FRAGMENT_DEFINITIONS:definitions,CUSTOM_FRAGMENT_BEFORE_LIGHTS:`
+      {
+        #ifdef ALBEDO
+          // The PBR shader already decoded an albedo texture; preserve that
+          // conversion and independently decode the authored vertex tint.
+          vec3 nativeAlbedo=surfaceAlbedo;
+          #if defined(VERTEXCOLOR) || (defined(INSTANCESCOLOR) && defined(INSTANCES))
+            vec3 tint=max(vColor.rgb,vec3(.001));
+            nativeAlbedo=(nativeAlbedo/tint)*toLinearSpace(tint);
+          #endif
+          vec4 baseColor=vec4(toGammaSpace(nativeAlbedo),alpha);
+        #else
+          vec4 baseColor=vec4(surfaceAlbedo,alpha);
+        #endif
+        ${code}
+        surfaceAlbedo=toLinearSpace(clamp(baseColor.rgb,0.,1.));
+      }
+    `};
   }
   getCustomCode(stage:string):Record<string,string>|null{
     const tag="// DAWN_SURFACE_"+this.kind+"\n";
     if(stage==="vertex"){
       if(this.kind==="blocks")return null;
+      const winter=this.kind==="earth"&&this.physical;
       return {
-        CUSTOM_VERTEX_DEFINITIONS:tag+"attribute vec4 dawnSurface; varying vec4 dawnSurfaceV;",
+        CUSTOM_VERTEX_DEFINITIONS:tag+"attribute vec4 dawnSurface; varying vec4 dawnSurfaceV;"+
+          (winter?"attribute vec2 dawnWinter; varying vec2 dawnWinterV;":""),
         CUSTOM_VERTEX_UPDATE_POSITION:this.kind==="plant"?`
           dawnSurfaceV=dawnSurface;
           // anchored bases and horizontal mats stay on the ground; only
@@ -79,15 +114,25 @@ export class EnvironmentSurface extends MaterialPluginBase{
           float bend=dawnSurface.y*dawnSurfaceParams.z*(.08+dawnSurfaceParams.y*.045);
           positionUpdated.x+=gust*bend;
           positionUpdated.z+=cos(phase*.82)*bend*.65;
-        `:"dawnSurfaceV=dawnSurface;",
+        `:"dawnSurfaceV=dawnSurface;"+(winter?"dawnWinterV=dawnWinter;":""),
       };
     }
     if(stage!=="fragment")return null;
     const varying=this.kind==="blocks"?"":"varying vec4 dawnSurfaceV;";
     const common=tag+"uniform sampler2D dawnSurfaceDetail; "+varying;
-    if(this.kind==="earth")return {
-      CUSTOM_FRAGMENT_DEFINITIONS:common+mineralSamplingGLSL+urbanGroundGLSL,
-      CUSTOM_FRAGMENT_UPDATE_DIFFUSE:`
+    if(this.kind==="earth"){
+      const features=this.physical?`
+        varying vec2 dawnWinterV;
+        float dawnTerrainRoughness;
+        vec3 dawnGroundNormal(vec3 n,vec3 p,float h){
+          vec3 a=dFdx(p),b=dFdy(p);
+          vec3 u=cross(b,n),v=cross(n,a);
+          float det=dot(a,u);
+          vec3 gradient=sign(det)*(dFdx(h)*u+dFdy(h)*v);
+          return normalize(max(abs(det),.00001)*n-gradient);
+        }
+      `:"";
+      const code=this.diffuse(common+mineralSamplingGLSL+urbanGroundGLSL+features,`
         // The extra vertex mask interpolates across cell edges, preserving
         // asphalt, rock, snow, ash, cut lines and field boundaries.
         vec4 cover=clamp(dawnSurfaceV,0.,1.);
@@ -115,22 +160,39 @@ export class EnvironmentSurface extends MaterialPluginBase{
         // or harsh repeated checkerboards.
         baseColor.rgb*=1.-dirt*dawnSurfaceParams.y*.12;
         ${urbanGroundDiffuseGLSL}
-      `,
-    };
-    if(this.kind==="plant")return {
-      CUSTOM_FRAGMENT_DEFINITIONS:common,
-      CUSTOM_FRAGMENT_UPDATE_DIFFUSE:`
+        ${this.physical?`
+          float snowShelf=smoothstep(.34,.80,normalW.y);
+          float drift=smoothstep(.22,.74,dawnMottle*.70+grain.r*.30);
+          float snow=clamp(snowShelf*(dawnWinterV.x*(.72+drift*.28)
+            +dawnWinterV.y*dawnWeatherFrost*drift*.59)*(1.-sealed*.85),0.,1.);
+          baseColor.rgb=mix(baseColor.rgb,vec3(.86,.91,.94)*(1.+stone*.09),snow);
+          float concrete=smoothstep(.32,.54,cover.y)*(1.-smoothstep(.88,.96,cover.y));
+          float roadRough=mix(.82,.67,concrete);
+          float roughDry=clamp(.94*dirt+.87*turf+.73*rough+roadRough*sealed,.53,.98);
+          float wet=clamp(dawnSurfaceParams.y,0.,1.)*(1.-snow);
+          dawnTerrainRoughness=clamp(mix(roughDry-wet*(.16+.26*sealed)+stone*.09,.91,snow),.23,.99);
+          // Surface-gradient normals are inexpensive: reuse the existing
+          // texture fetches and keep lower quality on the geometric normal.
+          if(dawnSurfaceParams.w>.5){
+            float detail=stone*(.009*dirt+.012*turf+.022*rough+.012*sealed)*(1.-snow*.65);
+            normalW=dawnGroundNormal(normalW,vPositionW,detail);
+          }
+        `:""}
+      `);
+      if(this.physical)code.CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS=`
+        metallicRoughness=vec2(0.,dawnTerrainRoughness);
+      `;
+      return code;
+    }
+    if(this.kind==="plant")return this.diffuse(common,`
         float grass=dawnSurfaceV.x;
         float dawnMottle=texture2D(dawnSurfaceDetail,vPositionW.xz*.067).r;
         vec3 green=vec3(.91,1.058,.93), straw=vec3(1.055,1.018,.92);
         baseColor.rgb*=mix(vec3(1.),mix(green,straw,smoothstep(.15,.83,dawnMottle)),grass*.48);
         baseColor.rgb*=1.+(dawnMottle-.5)*.11;
         baseColor.rgb*=1.-dawnSurfaceParams.y*(.08+.05*grass);
-      `,
-    };
-    return {
-      CUSTOM_FRAGMENT_DEFINITIONS:common+mineralSamplingGLSL,
-      CUSTOM_FRAGMENT_UPDATE_DIFFUSE:`
+      `);
+    return this.diffuse(common+mineralSamplingGLSL,`
         vec3 norm=abs(normalW);
         // world-space masonry, wood, car and clothing grain; restrained on
         // animated models so skin and costumes keep their intended colours.
@@ -144,7 +206,6 @@ export class EnvironmentSurface extends MaterialPluginBase{
         float rough=(grain.b-.5)*.09+(broad-.5)*.06+(materials.g-.5)*.33*cement;
         baseColor.rgb*=1.+rough;
         baseColor.rgb*=1.-dawnSurfaceParams.y*.065*smoothstep(.42,.88,norm.y);
-      `,
-    };
+      `);
   }
 }

@@ -1,5 +1,6 @@
+import { dawnBeforeFog } from "./shaderHooks";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -13,7 +14,7 @@ let suspended = false;
 
 class CloudReceiver extends MaterialPluginBase {
   constructor(
-    material: StandardMaterial,
+    material: Material,
     private readonly mask: Texture,
   ) {
     super(material, "DawnCloudReceiver", 115, {}, true, true);
@@ -45,25 +46,25 @@ class CloudReceiver extends MaterialPluginBase {
     return shaderType === "fragment"
       ? {
           CUSTOM_FRAGMENT_DEFINITIONS: "uniform sampler2D dawnCloudMask;",
-          CUSTOM_FRAGMENT_BEFORE_FOG: `
+          CUSTOM_FRAGMENT_BEFORE_FOG: dawnBeforeFog(`
         if (dawnCloudLight.z > 0.001) {
           vec2 dawnCloudUV = (vPositionW.xz + vPositionW.y * vec2(.37, -.23))
             * vec2(.005208333, .00609756) + dawnCloudLight.xy;
           float cloudBody = smoothstep(dawnCloudLight.w, .88, texture2D(dawnCloudMask, dawnCloudUV).r);
           color.rgb *= vec3(1.0) - cloudBody * dawnCloudLight.z * vec3(1.0, .93, .78);
         }
-      `,
+      `),
         }
       : null;
   }
 }
 
 function install(scene: Scene) {
-  const receivers = ["earth", "blocks", "plants-cutout"]
+  const receivers = ["earth", "blocks", "plants-cutout", "character-skin"]
     .map((name) => scene.getMaterialByName(name))
     .filter(
-      (material): material is StandardMaterial =>
-        material instanceof StandardMaterial,
+      (material): material is Material => !!material &&
+        ["StandardMaterial","PBRMaterial"].includes(material.getClassName()),
     );
   if (!receivers.length) return;
   const width = 128;

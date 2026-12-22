@@ -1,3 +1,6 @@
+import {cityLifeBudget,createActivityIndex,localCityActivities,type CityActivity} from "../engine/cityActivityPlan";
+import { atBuilding } from "../engine/region";
+import { obstacleAt } from "../engine/collision";
 import { dachaTrafficLane } from "../config/dachaDrive";
 import { episodeMap } from "../engine/episodeLayout";
 import { peaceful } from "../config/episode";
@@ -14,6 +17,9 @@ type Driver={ path:Traveler; car:Car };
 type Pedestrian={ path:Traveler; person:Person };
 export const cityDrivers:Driver[]=[];
 export const cityPedestrians:Pedestrian[]=[];
+type ActivityActor={spot:CityActivity;person:Person;seated:boolean;phase:number};
+export const cityActivityActors:ActivityActor[]=[];
+let activityIndex:ReturnType<typeof createActivityIndex>|undefined;
 const paint=[0x9a4f38,0xc0ad8e,0x346181,0x6a7955,0xb0904c,0x738091,0xd4cdba,0x598079,0x5d4652];
 let district:ReturnType<typeof townDistrictAt>, network:ReturnType<typeof avenues>|undefined,
   seed=-1, nextScan=0,lastTime=-1;
@@ -32,7 +38,8 @@ function clearDriving(at:Point,angle:number,actor?:Car){
     (carOverlaps(car,front.x,front.z,.74)||carOverlaps(car,probe.x,probe.z,.67)
     ||carOverlaps(car,at.x,at.z,.78));
   return !cars.some(blocks)&&!cityDrivers.some(({car})=>blocks(car))
-    && !cityPedestrians.some(({person})=>square(person,front)<1.03**2);
+    && !cityPedestrians.some(({person})=>square(person,front)<1.03**2)
+    && !cityActivityActors.some(({person})=>square(person,front)<1.03**2);
 }
 function pick(path:Traveler,ped:boolean) {
   const exits=network?.byNode.get(nodeId(path.road.to))??[];
@@ -89,7 +96,8 @@ function move(path:Traveler,actor:Car|Person,dt:number,ped:boolean){
   }
 }
 function replenish(center:Point,initial:boolean){
-  if(!network)return;
+  if(!network||!district)return;
+  const budget=cityLifeBudget[district.kind];
   const seen=new Set(cityDrivers.map(a=>a.path.index).concat(cityPedestrians.map(a=>a.path.index)));
   const eligible=network.all.filter(r=>Math.abs(center.x-(r.from.x+r.to.x)/2)<82&&Math.abs(center.z-(r.from.z+r.to.z)/2)<82);
   type Slot={path:Traveler;pos:Point;angle:number;ped:boolean;rank:number};
@@ -101,7 +109,7 @@ function replenish(center:Point,initial:boolean){
       cap=laneRadius(road,ped?5.2:4.7), distance=Math.max(cap,Math.min(road.length-cap,raw)),
       offset=ped?4.6+sample(seed,index,0,7150)*.62:1.75;
     const pos=laneAt(road,distance,offset), d2=square(pos,center);
-    if(d2<(initial?7:29)**2||d2>65**2||ped&&!validSide(pos))continue;
+    if(d2<(initial?4.8:24)**2||d2>65**2||ped&&!validSide(pos))continue;
     candidates.push({path:{road,distance,index,offset,hops:0,idle:0,turn:0,
       pace:ped?1.35:3.0,cruise:ped?1.06+sample(seed,index,0,7151)*.54:4.8+sample(seed,index,0,7151)*2.5},
       pos,angle:Math.atan2(road.x,road.z),ped,rank:d2+(n*170)+sample(seed,index,0,7152)*840});
@@ -109,12 +117,12 @@ function replenish(center:Point,initial:boolean){
   candidates.sort((a,b)=>a.rank-b.rank);
   for(const {path,pos,angle,ped} of candidates){
     if(ped){
-      if(cityPedestrians.length>=24||cityPedestrians.some(a=>square(a.person,pos)<2.3**2))continue;
+      if(cityPedestrians.length>=budget.walk||(cityPedestrians.some(a=>square(a.person,pos)<2.1**2)||cityActivityActors.some(a=>square(a.person,pos)<1.5**2)))continue;
       if(world.cars.some(car=>carOverlaps(car,pos.x,pos.z,.6)))continue;
       cityPedestrians.push({path,person:{...pos,angle,hp:100,step:path.index%9,moving:true,
         type:"civilian",outfit:path.index%24}});
     } else {
-      if(cityDrivers.length>=13 || !clearDriving(pos,angle)||cityDrivers.some(a=>
+      if(cityDrivers.length>=budget.traffic || !clearDriving(pos,angle)||cityDrivers.some(a=>
         following(a.path.road,path.road)&&Math.abs(a.path.distance-path.distance)<6.1
         ||square(a.car,pos)<2.6**2))continue;
       cityDrivers.push({path,car:{...pos,angle,speed:0,vx:0,vz:0,hp:100,maxHp:100,hitCD:0,
@@ -128,10 +136,11 @@ export function updateCityLife(dt:number){
   const area=peaceful(world.episode)?townDistrictAt(center.x,center.z):undefined;
   const active=area && Math.max(Math.abs(center.x-area.hub.x),Math.abs(center.z-area.hub.z))<=area.extent+30 ? area : undefined;
   if(!active||active!==district||world.elapsed<lastTime){
-    cityDrivers.length=cityPedestrians.length=0;
+    cityDrivers.length=cityPedestrians.length=cityActivityActors.length=0;
     district=active;
     network=active&&avenues(active.streets);
     seed=seedKey(world.seed);
+    activityIndex=active&&createActivityIndex(seed,active);
     nextScan=0;
   }
   lastTime=world.elapsed;
@@ -147,8 +156,68 @@ export function updateCityLife(dt:number){
     if(square(center,person)>75**2||path.idle>16&&square(center,person)>23**2)cityPedestrians.splice(i,1);
     else move(path,person,dt,true);
   }
+  for(let i=cityActivityActors.length-1;i>=0;i--){
+    const a=cityActivityActors[i];
+    if(square(center,a.person)>69**2)cityActivityActors.splice(i,1);
+    else moveActivity(a,dt);
+  }
   if(world.elapsed>=nextScan){
+    replenishActivity(center,active.kind,nextScan===0);
     replenish(center,nextScan===0);
     nextScan=world.elapsed+1.6;
   }
+}
+
+function safeActivity(at:Point,allowSeat=false){
+  return validSide(at)&&!atBuilding(at,-.25)&&
+    (allowSeat||!obstacleAt(at.x,at.z,.32,1))&&
+    !world.cars.some(c=>carOverlaps(c,at.x,at.z,.43));
+}
+function replenishActivity(center:Point,kind:"metro"|"town",initial:boolean){
+  if(!activityIndex)return;
+  const budget=cityLifeBudget[kind].activities;
+  const slots=new Set(cityActivityActors.map(a=>a.spot.id));
+  const candidates=localCityActivities(activityIndex,center,53);
+  candidates.sort((a,b)=>square(a,center)-square(b,center)||
+    sample(seed,a.x,a.z,7271)-sample(seed,b.x,b.z,7271));
+  for(const spot of candidates){
+    if(cityActivityActors.length>=budget)break;
+    const d=square(spot,center);
+    if(slots.has(spot.id)||d<(initial?2.45:13)**2||!safeActivity(spot,spot.kind==="bench"))continue;
+    if(cityActivityActors.some(a=>square(a.person,spot)<1.12**2)||
+       world.people.some(s=>square(s,spot)<.9**2)||
+       cityPedestrians.some(s=>square(s.person,spot)<1.2**2))continue;
+    const seated=spot.kind==="bench";
+    const p=!seated&&spot.start&&spot.id%3===0&&safeActivity(spot.start)?spot.start:spot;
+    cityActivityActors.push({spot,seated,phase:spot.id%19,person:{x:p.x,z:p.z,angle:spot.angle,
+      hp:100,step:spot.id%7,type:"civilian",outfit:spot.id%67}});
+    slots.add(spot.id);
+  }
+}
+function moveActivity(a:ActivityActor,dt:number){
+  const {person:p,spot}=a;
+  p.moving=false;
+  if(a.seated||!dt)return;
+  const cycle=(world.elapsed+a.phase)%24;
+  if(!spot.start||spot.kind!=="park"&&spot.kind!=="work"||cycle<2.8&&square(p,spot)<.22){
+    p.angle=spot.angle+Math.sin((world.elapsed+a.phase)*.24)*.27;
+    return;
+  }
+  const to=cycle<15?spot:spot.start,dx=to.x-p.x,dz=to.z-p.z,n=Math.hypot(dx,dz);
+  if(n<.24){p.angle=spot.angle;return;}
+  if(world.floor===1&&square(world.player,p)<.64**2)return;
+  const step=Math.min(n,dt*(.82+(a.phase%5)*.11)),next={x:p.x+dx/n*step,z:p.z+dz/n*step};
+  // This local radius is only used by actors in the budgeted visible group.
+  if(!safeActivity(next)||cityDrivers.some(({car})=>carOverlaps(car,next.x,next.z,.35)))return;
+  p.x=next.x;p.z=next.z;p.angle=Math.atan2(dx,dz);p.step+=step*6.8;p.moving=true;
+}
+export function nearbyCityChatter(){
+  if(!peaceful(world.episode)||world.player.car||world.floor!==1||world.lift)return;
+  const person=cityActivityActors.filter(a=>square(a.person,world.player)<2.1**2)
+    .sort((a,b)=>square(a.person,world.player)-square(b.person,world.player))[0];
+  if(!person)return;
+  const lines={park:"Ещё немного погуляю перед работой.",bench:"В сквере тихо, можно передохнуть.",
+    work:"На работу? Вход с этой стороны.",market:"У прилавков оживлённо с самого утра.",
+    transit:"Подожду следующего автобуса.",street:"Утром здесь всегда людно."};
+  return person.spot.label+" · "+lines[person.spot.kind];
 }

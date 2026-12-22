@@ -8,11 +8,17 @@ import { nearestCar, repairCar } from "./vehicles";
 import { save } from "./save";
 import {fuelCanisterLiters,fuelReserveLimit} from "../config/fuelTransfer";
 import { drainFuel, nearbyFuel, refuel, refuelTarget } from "./fuel";
-import { atBuilding, ruinKey } from "../engine/region";
-import { destroyed } from "../engine/world";
+import { atBuilding, ruinKey, townDistrictAt } from "../engine/region";
+import { destroyed, presentInfill } from "../engine/world";
+import { isInfillBuilding, localInfill } from "../engine/urbanInfill";
 export function sheltered() {
   const site = atBuilding(w.player, -0.5);
-  return !!site && ![0, 8, 12, 13].includes(site.kind) && !destroyed.has(ruinKey(site));
+  if(site)return ![0, 8, 12, 13].includes(site.kind) && !destroyed.has(ruinKey(site));
+  const {x,z}=w.player,district=townDistrictAt(x,z);
+  const infill=district&&Math.max(Math.abs(x-district.hub.x),Math.abs(z-district.hub.z))<district.extent
+    ?district.infill:undefined;
+  return !!infill&&localInfill(infill,x,z).some(p=>isInfillBuilding(p.kind)&&
+    Math.abs(x-p.x)<p.w*.5-.48&&Math.abs(z-p.z)<p.d*.5-.48&&presentInfill(p));
 }
 export function updateVitals(dt: number) {
   const v = w.vitals,

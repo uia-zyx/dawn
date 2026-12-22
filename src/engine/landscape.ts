@@ -14,8 +14,11 @@ import { introCampGround } from "./episodeLayout";
 import { rutAt } from "./ruts";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
+// Pre-register native GLSL before the first-frame WebGL readiness probe.
+import "@babylonjs/core/Shaders/pbr.vertex";
+import "@babylonjs/core/Shaders/pbr.fragment";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { winterSurface } from "../config/surfaceWinter";
 import { scene, lowPower } from "./render";
 import { authoredGroundHeight } from "./groundSurface";
 import { groundNormal, groundTriangle } from "./groundProfile";
@@ -33,13 +36,18 @@ import type { Chunk } from "./types";
 import { streetPatches } from "./streetSurfaces";
 import { citySurface, citySurfaceSubtype, streetMaterial, urbanSurfaceWeights } from "./urbanMaterials";
 import { cliffStone, stoneGeometry, type StoneKind } from "./stone";
-const earth = new StandardMaterial("earth", scene);
+const earth = new PBRMaterial("earth", scene);
 new EnvironmentSurface(earth,"earth",lowPower);
 new WetTerrain(earth);
 earth.maxSimultaneousLights = 6;
 earth.transparencyMode=Material.MATERIAL_OPAQUE;
 earth.backFaceCulling = false;
-earth.specularColor = Color3.Black();
+earth.metallic = 0;
+earth.roughness = .86;
+earth.directIntensity = 1.15;
+earth.specularIntensity = .85;
+earth.environmentIntensity = .72;
+earth.enableSpecularAntiAliasing = !lowPower;
 const stoneCounts = new WeakMap<Chunk,number>();
 export function syncStoneMeshes(c:Chunk) {
   const count=c.objects.reduce((n,prop)=>n+Number(prop.type==="rock"),0);
@@ -65,9 +73,12 @@ export function landscape(c: Chunk) {
     normals: number[] = [],
     indices: number[] = [],
     uvs: number[] = [], surface: number[] = [];
-  const vertex = (x: number, y: number, z: number, col: number, l: number, masks:SurfaceWeights=surfaceWeights()) => {
+  const winter:number[]=[];
+  const vertex = (x: number, y: number, z: number, col: number, l: number,
+    masks:SurfaceWeights=surfaceWeights(), frost:readonly [number,number]=[0,0]) => {
     positions.push(x, y, z);
     surface.push(...masks);
+    winter.push(...frost);
     uvs.push((x+y*.52)/6.5,(z+y*.34)/6.5);
     colors.push(
       (((col >> 16) & 255) * l) / 255,
@@ -148,6 +159,7 @@ export function landscape(c: Chunk) {
           (t.edge>=0&&t.edge<.8&&!road ? .85 : 1),
         urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
           road||strip||civic||urbanYard||t.surface&&t.surface!=="park"&&t.surface!=="parkPath"?1:0),
+        winterSurface(y,t.snowline,!!t.massif),
       );
       if (i < 32 && j < 32 && !cutCell(cuts,x,z)) {
         const n = i * 33 + j;
@@ -243,11 +255,13 @@ export function landscape(c: Chunk) {
   const groundVertices=positions.length;
   const boulder=(x:number,z:number,rx:number,rz:number,h:number,kind:StoneKind)=>{
     const at=positions.length/3, base=groundY(x,z);
-    const rock=stoneGeometry(seed,x,z,rx,rz,h,kind,lowPower);
+    const t=terrain(x,z), snow=winterSurface(base,t.snowline,!!t.massif);
+    const rock=stoneGeometry(seed,x,z,rx,rz,h,kind==="snow"?"scree":kind,lowPower);
     for(let i=0;i<rock.vertices.length;i++){
       const [dx,dy,dz,col]=rock.vertices[i];
       const y=dy<0?Math.min(base,groundY(x+dx,z+dz)):base;
-      vertex(x+dx,y+dy,z+dz,col,1,surfaceWeights(0,1,0));
+      const upper=clamp((dy/h-.33)/.49,0,1);
+      vertex(x+dx,y+dy,z+dz,col,1,surfaceWeights(0,1,0),[snow[0]*upper,snow[1]*upper]);
       const uv=2*(at+i);
       uvs[uv]=rock.uvs[i*2];uvs[uv+1]=rock.uvs[i*2+1];
     }
@@ -421,6 +435,7 @@ export function landscape(c: Chunk) {
   data.uvs = uvs;
   data.applyToMesh(mesh, true);
   mesh.setVerticesData("dawnSurface",surface,false,4);
+  mesh.setVerticesData("dawnWinter",winter,false,2);
   mesh.material = earth;
   mesh.receiveShadows = true;
   supplyGrass(c,budgetGrass(mats,accents,lowPower,understory));

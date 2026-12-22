@@ -1,3 +1,4 @@
+import { cityActivityActors } from "./cityLife";
 import { keyLabel } from "../config/controls";
 import { blocked, elevation } from "../engine/region";
 import { obstacleAt } from "../engine/collision";
@@ -50,7 +51,7 @@ export function nearbySeat() {
       if (r > range || r < 0.45) continue;
       const occupied = w.people.some(
         (p) => p.hp > 0 && (p.floor ?? 1) === 1 && dist(p, o) < 0.57,
-      );
+      )||cityActivityActors.some(p=>p.seated&&dist(p.person,o)<.61);
       const approach = [0.2, 0.4, 0.6, 0.8].every((t) => {
         const x = w.player.x + (o.x - w.player.x) * t,
           z = w.player.z + (o.z - w.player.z) * t;

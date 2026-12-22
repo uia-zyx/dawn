@@ -1,3 +1,4 @@
+import { isInfillBuilding } from "../engine/urbanInfill";
 import { routeRemainingDistance } from "../config/routeGuide";
 import { routeFuelMinimumLiters,tankLiters } from "../config/fuelTransfer";
 import { vehicleSpec } from "../config/offroad";
@@ -310,6 +311,15 @@ export function Atlas() {
           ctx.strokeRect(sx-r,sy-r,r*2,r*2);
         }
         ctx.globalAlpha=1;
+      }
+      const reach=(district.extent+17)/scale;
+      const nearby=scale<=2.1&&x+reach>=0&&x-reach<=width&&y+reach>=0&&y-reach<=600;
+      if(nearby)for(const plot of district.infill??[]){
+        if(!isInfillBuilding(plot.kind))continue;
+        const x=px(plot.x),y=pz(plot.z),w=plot.w/scale,d=plot.d/scale;
+        if(x+w*.5<0||x-w*.5>width||y+d*.5<0||y-d*.5>600)continue;
+        ctx.fillStyle=plot.kind==="shop"?"#af9b80":plot.kind==="workshop"?"#8e8677":"#a59d89";
+        ctx.fillRect(x-w*.5,y-d*.5,w,d);
       }
       if(district.signature&&scale<=2.1){
         const sx=px(district.signature.x),sy=pz(district.signature.z);

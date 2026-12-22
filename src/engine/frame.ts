@@ -12,6 +12,7 @@ let compatible = false,
   checking = false,
   sequence = 0,
   ready = false;
+let armedAt=0;
 let blackFrames = 0,
   retried = false,
   nextCheck = 0,
@@ -28,6 +29,7 @@ function useFallback(active: boolean) {
 }
 export function armFrameCheck() {
   sequence++;
+  armedAt=performance.now();
   blackFrames = 0;
   nextCheck = 0;
   checking = false;
@@ -122,6 +124,11 @@ async function check(now: number, stamp: number) {
     nextCheck = now + 160;
     if (blackFrames < 3) return; // Allow startup shader compilation.
     if (!retried && scene.shadowsEnabled) {
+      // The first native PBR receiver has more variants to link than the old
+      // StandardMaterial. Don't mistake asynchronous first compilation for
+      // a broken shadow device. Recovery still runs after this bounded grace.
+      if(world.state==="playing"&&now-armedAt<4800&&scene.getMaterialByName("earth")?.getClassName()==="PBRMaterial")
+        return;
       retried = true;
       scene.shadowsEnabled = false;
       blackFrames = 0;

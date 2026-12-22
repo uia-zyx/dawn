@@ -1,5 +1,5 @@
 import { valleyLight, sunlightDirection } from "../config/valleyLight";
-import { sky } from "../systems/weather";
+import { sky } from "./skyState";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";

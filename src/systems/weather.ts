@@ -10,15 +10,8 @@ import { rand, clamp } from "../engine/math";
 import { sound, noise } from "../systems/audio";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
-export const sky = {
-  light: 1,
-  rgb: [0.57, 0.75, 0.83],
-  rain: 0,
-  wetness: 0,
-  snow: 0,
-  storm: 0,
-  cold: 0,
-};
+import { sky } from "../engine/skyState";
+export { sky } from "../engine/skyState";
 export const weatherParticles: (Point & { y: number })[] = [];
 
 for (let i = 0; i < 650; i++) {

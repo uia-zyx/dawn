@@ -1,7 +1,8 @@
+import { dawnBeforeFog } from "./shaderHooks";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
-import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
-import { sky } from "../systems/weather";
+import { sky } from "./skyState";
 import { world } from "./state";
 import { sunlightDirection } from "../config/valleyLight";
 import { terrain } from "./region";
@@ -10,7 +11,7 @@ let cachedSnowline=1e5,cacheTime=-Infinity;
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export class WetTerrain extends MaterialPluginBase {
-  constructor(material: StandardMaterial) {
+  constructor(material: Material) {
     super(material, "DawnWetTerrain", 118, {}, true, true);
     this.doNotSerialize = true;
   }
@@ -56,7 +57,7 @@ export class WetTerrain extends MaterialPluginBase {
           return fract((q.xx+q.yz)*q.zy);
         }
       `,
-      CUSTOM_FRAGMENT_BEFORE_FOG: `
+      CUSTOM_FRAGMENT_BEFORE_FOG: dawnBeforeFog(`
         if(dawnWet.x>.012||dawnWetSky.w>.015){
           float flatGround=smoothstep(.71,.97,normalW.y);
           #ifdef VERTEXCOLOR
@@ -86,6 +87,9 @@ export class WetTerrain extends MaterialPluginBase {
           vec3 normalView=normalize(normalW);
           float grazing=pow(1.-clamp(dot(normalView,viewDirectionW),0.,1.),4.);
           vec3 reflected=mix(vec3(.07,.10,.14),dawnWetSky.rgb*.78,.18+.82*dawnWet.w);
+          #ifdef PBR
+            reflected=toLinearSpace(reflected);
+          #endif
           float alignment=max(0.,dot(normalView,normalize(dawnWetLight.xyz+viewDirectionW)));
           float sunlightGlint=pow(alignment,24.)*dawnWet.w*(1.-dawnWet.y*.82);
 
@@ -96,12 +100,16 @@ export class WetTerrain extends MaterialPluginBase {
           color.rgb*=1.-groundWet*mix(.09,.17,sealed)*(.55+.55*wetPatch);
           color.rgb=mix(color.rgb,reflected*(.68+.21*sheen),wetPatch*groundWet*sealed*(.10+.17*grazing));
           color.rgb=mix(color.rgb,max(color.rgb*.70,reflected*(.53+.22*grazing)),puddle*.66);
+          #ifndef PBR
           color.rgb+=vec3(.85,.76,.58)*sunlightGlint*groundWet*(sealed*.16+puddle*.23);
+          #endif
+          #ifndef PBR
           if(frost>.015){
             float dust=smoothstep(.12,.77,wetPatch* .65+.35*rnd.y);
             vec3 snowy=mix(vec3(.17,.21,.25),vec3(.74,.80,.83),dawnWet.w);
             color.rgb=mix(color.rgb,snowy,frost*dust*mix(.36,.58,sealed));
           }
+          #endif
           if(puddle>.035 && dawnWet.y>.035){
             vec2 spread=pos*2.7;
             vec2 hit=wetSeed(floor(spread));
@@ -111,7 +119,7 @@ export class WetTerrain extends MaterialPluginBase {
             color.rgb+=reflected*puddle*dawnWet.y*ripple*(1.-age)*.21;
           }
         }
-      `,
+      `),
     };
   }
 }

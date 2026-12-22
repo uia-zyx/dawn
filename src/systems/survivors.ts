@@ -36,7 +36,9 @@ import { save } from "./save";
 import { resumeGame } from "./session";
 
 const voiceFor = (s: Survivor): readonly [string, string] =>
-  (s.dwelling ? campVoice(s.dwelling.kind,s.id) : voices[s.id]) ??
+  (s.urban==="lookout"?["Дозорный квартала","Эту дверь мы держим. На площади слышно заражённых, а дворами ещё можно пройти."]:
+   s.urban==="resident"?["Житель квартала","Я остаюсь возле дома. По проспекту уже не хожу."]:
+   s.dwelling ? campVoice(s.dwelling.kind,s.id) : voices[s.id]) ??
   (s.camp
     ? [
         "Сторож у костра",
@@ -47,6 +49,7 @@ const voiceFor = (s: Survivor): readonly [string, string] =>
         "У нас есть укрытие, но за людьми никто не пришёл. На северной линии радио ещё ловит ответы.",
       ]);
 export const roleOf = (s: Survivor) =>
+  s.urban==="lookout"?"guard":s.urban==="resident"?"civilian":
   s.dwelling?.kind==="hearth" && s.dwelling.seated ? "civilian" : residentRole(s.id, s.camp, s.bunker, scriptActor(s.id));
 const habits = new WeakMap<
   Survivor,

@@ -1,6 +1,7 @@
+import { dawnBeforeFog } from "./shaderHooks";
 import {qualityProfiles} from "../config/qualityProfiles";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
-import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -11,7 +12,7 @@ import { world } from "./state";
 import { sites,elevation,terrain,ruinKey } from "./region";
 import { chunks,destroyed } from "./world";
 import {sample,seedKey} from "./scenery";
-import { sky } from "../systems/weather";
+import { sky } from "./skyState";
 const size=128,span=72;
 const contact=new Float32Array(size*size), shaded=new Float32Array(size*size),
   pixels=new Uint8Array(size*size*4);
@@ -19,7 +20,7 @@ let texture:RawTexture|undefined, installed=false, last=-Infinity, lastProbe=-In
   lastHour=-999,seed="",stamp="",suspended=false;
 const saturate=(n:number)=>Math.max(0,Math.min(1,n));
 class ContactShade extends MaterialPluginBase{
-  constructor(material:StandardMaterial,private readonly field:RawTexture){
+  constructor(material:Material,private readonly field:RawTexture){
     super(material,"DawnLocalContact",111,{},true,true);
     this.doNotSerialize=true;
   }
@@ -41,7 +42,7 @@ class ContactShade extends MaterialPluginBase{
   getCustomCode(stage:string){
     return stage!=="fragment"?null:{
       CUSTOM_FRAGMENT_DEFINITIONS:"uniform sampler2D dawnContactMap;",
-      CUSTOM_FRAGMENT_BEFORE_FOG:`
+      CUSTOM_FRAGMENT_BEFORE_FOG: dawnBeforeFog(`
       // DAWN_CONTACT_LIGHT
       if(dawnContactGains.x>.001){
         vec2 contactUv=(vPositionW.xz-dawnContactParams.xy)*dawnContactParams.z;
@@ -55,7 +56,7 @@ class ContactShade extends MaterialPluginBase{
           float crownAmount=aocc.g*dawnContactGains.y*canopy;
           color.rgb*=vec3(1.)-edgeFade*(shadeAmount*vec3(.39,.36,.29)+crownAmount*vec3(.42,.38,.32));
         }
-      }`,
+      }`),
     };
   }
 }
@@ -63,8 +64,8 @@ function install(scene:Scene){
   texture=RawTexture.CreateRGBATexture(pixels,size,size,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);
   texture.wrapU=texture.wrapV=Texture.CLAMP_ADDRESSMODE;
   texture.name="local-contact-and-canopy";
-  for(const name of ["earth","plants-cutout","blocks"]){
-    const mat=scene.getMaterialByName(name) as StandardMaterial|undefined;
+  for(const name of ["earth","plants-cutout","blocks","character-skin"]){
+    const mat=scene.getMaterialByName(name) as Material|undefined;
     if(mat)new ContactShade(mat,texture);
   }
   installed=true;

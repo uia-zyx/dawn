@@ -1,3 +1,5 @@
+import { updateSkyEnvironment } from "./skyIBL";
+import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { updateContactShadows, suspendContactShadows } from "./contactShade";
 import { cloudLighting } from "../config/cloudCover";
 import { suspendCloudShadows, updateCloudShadows } from "./cloudShadows";
@@ -8,7 +10,7 @@ import { terrainLight } from "../config/terrainLight";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
-import { sky } from "../systems/weather";
+import { sky } from "./skyState";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -43,9 +45,9 @@ const reduceCloudMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const grade = new ColorCurves();
 grade.globalSaturation = 20;
 grade.shadowsHue = 210;
-grade.shadowsDensity = 26;
+grade.shadowsDensity = 10;
 grade.highlightsHue = 43;
-grade.highlightsDensity = 24;
+grade.highlightsDensity = 16;
 grade.highlightsSaturation = 3;
 let gradingInitialized = false;
 function gradeGameplay(exposure: number, contrast: number, vibrance: number) {
@@ -53,6 +55,8 @@ function gradeGameplay(exposure: number, contrast: number, vibrance: number) {
   if (!gradingInitialized) {
     processing.colorCurves = grade;
     processing.colorCurvesEnabled = true;
+    processing.toneMappingEnabled = true;
+    processing.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;
     gradingInitialized = true;
   }
   if (grade.globalSaturation !== vibrance) grade.globalSaturation = vibrance;
@@ -73,8 +77,13 @@ export function lighting() {
   sun.diffuse.set(...palette.key);
   const direction = sunlightDirection(w.dayTime);
   setSunAnchor(p.x, elevation(p.x,p.z)+Math.min(9,playerHeight()*.6), p.z, direction.x, direction.y, direction.z);
-  ambient.intensity = palette.fill + w.lightning * 1.4;
-  sun.intensity = palette.direct + w.lightning * 3;
+  // Physically based energy balance: use diffuse sky irradiance and
+  // reflected environment, rather than washing the direct sun out with
+  // another bright flat fill source. Strong key + soft cool bounce.
+  updateSkyEnvironment(scene,w.dayTime,Math.max(sky.storm,sky.rain*.83,sky.snow*.60));
+  scene.environmentIntensity=.95;
+  ambient.intensity=palette.fill*(night>.5?.68:.47)+w.lightning*1.3;
+  sun.intensity=palette.direct*2.75+w.lightning*3.1;
   const blend = palette.haze;
   scene.fogColor.set(
     scene.fogColor.r*(1-blend)+palette.hazeTint[0]*blend,
@@ -82,7 +91,7 @@ export function lighting() {
     scene.fogColor.b*(1-blend)+palette.hazeTint[2]*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
-  gradeGameplay(palette.exposure, palette.contrast, palette.vibrance);
+  gradeGameplay(palette.exposure*.95, palette.contrast*1.035, palette.vibrance);
   const sources = w.fires
     .filter((f) => f.until>t&&(f.start===undefined||f.start<=t)&&dist(f,p)<32)
     .flatMap(f=>{

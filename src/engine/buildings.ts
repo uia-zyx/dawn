@@ -1,5 +1,7 @@
+import { visibleInfill } from "./urbanInfill";
+import { drawInfill } from "./urbanInfillView";
 import { buildingDecay } from "./urbanDecay";
-import { urbanSkin, drawUrbanRoof, drawUrbanStorey } from "./urbanArchitecture";
+import { urbanSkin, drawUrbanRoof, drawUrbanStorey, urbanSurfaceFamily } from "./urbanArchitecture";
 import { peaceful } from "../config/episode";
 import { valleyLight } from "../config/valleyLight";
 import { lane, storey, progress } from "./stairs";
@@ -7,8 +9,8 @@ import { sites, ruinKey, townDistrictAt } from "./region";
 import { localBunkerType } from "../systems/bunkers";
 import { sample, seedKey } from "./scenery";
 import { world } from "./state";
-import { destroyed, wallColors } from "./world";
-import { structures } from "./render";
+import { destroyed, presentInfill, wallColors } from "./world";
+import { lowPower, structures } from "./render";
 
 let layout = "";
 export function buildings() {
@@ -32,6 +34,16 @@ export function buildings() {
     stamp+="|"+x+","+z+","+r+","+n+","+kind+","+Number(inside)+","+Number(near)+","+side;
     nearby.push({site,near,inside,side});
   }
+  const local=townDistrictAt(p.x,p.z);
+  const pieces=local&&Math.max(Math.abs(p.x-local.hub.x),Math.abs(p.z-local.hub.z))<=local.extent+46 ?local.infill:undefined;
+  const infill=pieces?visibleInfill(pieces,p,lowPower?14:27).filter(q=>{
+    if(!presentInfill(q))return false;
+    const dx=Math.abs(p.x-q.x),dz=p.z-q.z;
+    const inside=dx<q.w*.5+.55&&Math.abs(dz)<q.d*.5+.67;
+    const hidden=dx<q.w*.5+.8&&dz<0&&-dz<q.d*.5+q.height+1.25;
+    stamp+="|infill:"+q.id+":"+Number(inside||hidden)+":"+Number(Math.hypot(p.x-q.x,p.z-q.z)<30);
+    return !inside&&!hidden;
+  }):[];
   structures.mesh.setEnabled(structures.count>0);
   if(stamp===layout)return;
   layout=stamp;
@@ -54,7 +66,7 @@ export function buildings() {
       y: number,
       d: number,
       c: number,
-    ) => structures.box(x + a, h, z + b, w, y, d, c);
+    ) => structures.box(x + a, h, z + b, w, y, d, c,0,0,0,skin?urbanSurfaceFamily(skin,c,w,y,d):undefined);
     const w = 2 * r + 1,
       paint = s.urban ? [0x9a8f7e,0xb3a38b,0x897d6c,0xa27059,0x848582][Math.floor(sample(seed,x,z,860)*5)]
         : wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
@@ -225,6 +237,10 @@ export function buildings() {
     box(-3, y + 2, -2, 0.09, 4, 0.09, 0x353535);
     for (let i = 0; i < 3; i++)
       box(-3, y + 3 + i * 0.4, -2, 2 - i * 0.4, 0.07, 0.07, 0x333333);
+  }
+  for(const q of infill){
+    const lod=Math.hypot(p.x-q.x,p.z-q.z)<30;
+    drawInfill(q,(x,y,z,w,h,d,c)=>structures.box(q.x+x,y,q.z+z,w,h,d,c),!quiet,lod,warm);
   }
   structures.end();
 }

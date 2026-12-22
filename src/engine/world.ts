@@ -1,3 +1,4 @@
+import { infillWalls, isInfillBuilding, localInfill, type Infill } from "./urbanInfill";
 import { buildingDecay, reclaimCity, blendTone } from "./urbanDecay";
 import { urbanSkin, drawUrbanGroundFace, type UrbanSkin } from "./urbanArchitecture";
 import { campClearing } from "./region";
@@ -28,7 +29,7 @@ import {
 } from "./region";
 import { surface } from "./water";
 import { VoxelBatch, camera, lowPower } from "../engine/render";
-import type { Chunk } from "../engine/types";
+import type { Chunk, Prop } from "../engine/types";
 import { dist, seeded } from "../engine/math";
 import { createCar } from "../systems/vehicles";
 import { world } from "../engine/state";
@@ -36,6 +37,17 @@ import { powerAt } from "./region";
 import { poleHeight, poleWidth } from "./infrastructurePlan";
 import { drawCable, drawInfrastructure } from "./infrastructureView";
 export const CHUNK = 32;
+const infillModelClear=new WeakMap<Infill,boolean>();
+export const newCityObstacles=new WeakSet<Prop>();
+export function presentInfill(p:Infill){
+  let clear=infillModelClear.get(p);
+  if(clear===undefined){
+    clear=[-p.w*.49,0,p.w*.49].every(dx=>[-p.d*.49,0,p.d*.49].every(dz=>!atBuilding({x:p.x+dx,z:p.z+dz},.95)));
+    infillModelClear.set(p,clear);
+  }
+  return clear&&!campClearing(p.x,p.z);
+}
+
 export const chunks = new Map<string, Chunk>();
 export const damage = new Map<string, number>();
 export const destroyed = new Set<string>();
@@ -105,22 +117,11 @@ export function createChunk(cx: number, cz: number) {
           );
       return;
     }
-    if (!destroyed.has(id))
-      chunk.objects.push({
-        id,
-        type,
-        x,
-        z,
-        w,
-        d,
-        hp: damage.get(id) ?? hp,
-        maxHp: hp,
-        floor,
-        facade,
-        color,
-        height,
-        chunk,
-      });
+    const prop:Prop={
+      id,type,x,z,w,d,hp:damage.get(id)??hp,maxHp:hp,floor,facade,color,height,chunk,
+    };
+    chunk.objects.push(prop);
+    return prop;
   }
   // Populate the actual ground vertices before colliders, decor and meshes.
   // Allow enough context for the widest high-elevation building-pad feather.
@@ -317,6 +318,58 @@ export function createChunk(cx: number, cz: number) {
     function paving(x:number,z:number,w:number,d:number,color:number,h=.023){
       const a=Math.max(x0,x-w/2),b=Math.min(x0+32,x+w/2),c=Math.max(z0,z-d/2),e=Math.min(z0+32,z+d/2);
       if(b>a&&e>c)ground((a+b)/2,h,(c+e)/2,b-a,.017,e-c,ruin?blendTone(color,0x645f52,.51):color);
+    }
+    function addNewCityProp(...args:Parameters<typeof add>){
+      const o=add(...args);
+      if(o)newCityObstacles.add(o);
+    }
+    const infill=Math.max(Math.abs(x0+16-district.hub.x),Math.abs(z0+16-district.hub.z))<=district.extent+29
+      ?district.infill:undefined;
+    if(infill)for(const plot of localInfill(infill,x0,z0)){
+      if(!presentInfill(plot))continue;
+      const {x,z,w,d,front,roll,kind}=plot;
+      if(isInfillBuilding(kind)){
+        const facade=kind==="garage"?undefined:urbanSkin(sceneSeed,x,z,kind==="shop"?16:14,kind==="shop",district.identity);
+        paving(x,z,w,d,kind==="shop"?0xa89b81:kind==="civic"?0x9e9a86:0x858476,.030);
+        for(const wall of infillWalls(plot))addNewCityProp(wall.type,wall.x,wall.z,wall.w,wall.d,
+          wall.type==="wall"?140:90,plot.color,wall.height,undefined,facade);
+        if(kind==="shop"||kind==="civic"){
+          addNewCityProp("officeDesk",x-w*.29,z-front*d*.25,1.72,.92,95,0x897d60,1.45);
+          addNewCityProp("supplyShelf",x+w*.31,z-front*d*.23,2.4,1.25,85,0x777055,1.9);
+          addNewCityProp("stopMarker",x-w*.34,z+front*(d*.5+1),.18,.18,95,0x576a63,2.65);
+        }else if(kind==="garage"||kind==="workshop"){
+          addNewCityProp("repairBench",x+w*.26,z-front*d*.27,2.4,1.1,70,0x7f725c,1.1);
+          if(roll>.56)addNewCityProp("crate",x-w*.27,z-front*d*.23,1.3,1.3,45,0x78643e,1);
+        }else {
+          addNewCityProp("table",x+w*.24,z-front*d*.20,1.6,.9,58,0x867758,1.04);
+          if(roll>.32)addNewCityProp("cabinet",x-w*.29,z-front*(d*.48-.5),1.3,.56,55,0x8c785f,1.63);
+        }
+      } else if(kind==="court"){
+        paving(x,z,w,d,0x727d55,.031);
+        paving(x,z,.94,d,0xaaa18a,.046);
+        for(const side of [-1,1]){
+          const tx=x+side*w*.32,tz=z+front*d*.19;
+          addNewCityProp("tree",tx,tz,.55,.55,75,0xa27348,4.24+roll*.81);
+          paving(tx,tz,2.24,2.36,0x5d6345,.050);
+          addNewCityProp("bench",x+side*w*.23,z-front*d*.22,1.48,.57,55,0x765d46,.57);
+        }
+        if(roll>.54)addNewCityProp("parkLamp",x+w*.36,z-front*d*.34,.16,.16,70,0x505751,3.8);
+      }else if(kind==="parking"){
+        paving(x,z,w,d,0x5c605d,.031);
+        for(const a of [-1.5,-.5,.5,1.5])paving(x+a*w*.257,z,.10,d*.73,ruin?0x8c8572:0xb6ac87,.053);
+        paving(x,z-front*d*.39,w*.79,.10,0xaaa488,.052);
+        // Static vehicles in bays are scenery with ordinary collision. They
+        // do not flood the save or become *traffic* agents while streaming.
+        const side=roll>.50?1:-1;
+        if(!ruin||roll>.18)
+          addNewCityProp(ruin?"wreck":"infillParked",x+side*w*.26,z,1.88,4.2,110,
+            ruin?0x745a47:carColors[Math.floor(roll*carColors.length)],1.74);
+      }else if(kind==="service"){
+        paving(x,z,w,d,0x818076,.031);
+        addNewCityProp("urbanPlanter",x+w*.18,z+front*.65,1.62,1.03,70,0x858072,.57);
+        addNewCityProp("urbanBin",x-w*.26,z-front*.57,.54,.50,60,0x57625a,.81);
+        if(ruin)addNewCityProp("bundle",x+.5,z-front*1.04,.89,.65,40,0x756048,.58);
+      }
     }
     for(const stop of district.stops??[]){
       const {x,z,side,vertical}=stop;
@@ -706,6 +759,17 @@ export function rebuildChunk(chunk: Chunk) {
         batch.box(x,3.11,z,1.11,.26,1.12,0xa7997d);
         if(!ruin)batch.box(x,3.49,z,.64,.59,.65,metal);
         batch.box(x,1.21,z+.52,.51,.49,.09,0x625747);
+      }
+    } else if(o.type==="infillParked"){
+      batch.box(x,.57,z,w,.73,d,color);
+      batch.box(x,1.06,z+.07,w*.93,.37,d*.53,0x415761);
+      batch.box(x,1.34,z+.09,w*.91,.19,d*.43,color);
+      batch.box(x,.61,z-d*.51,w*.93,.18,.15,0x827d70);
+      batch.box(x,.57,z+d*.51,w*.92,.17,.15,0x74776d);
+      for(const side of [-1,1]){
+        for(const a of [-1,1])batch.box(x+side*w*.47,.35,z+a*d*.29,.29,.56,.67,0x303636);
+        batch.box(x+side*w*.32,.72,z-d*.516,.31,.16,.07,0xd1c9a7);
+        batch.box(x+side*w*.32,.72,z+d*.515,.31,.15,.07,0x9b4537);
       }
     } else if (o.type==="factoryPress"){
       batch.box(x,.57,z,w,1.14,d,color);

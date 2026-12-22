@@ -4,6 +4,7 @@ export interface Point {
   z: number;
 }
 export interface Car extends Point {
+  urbanWreck?:boolean;
   episodeRole?: "dacha" | "cross-traffic";
   wheel?: number;
   steer?: number;
@@ -42,6 +43,7 @@ export interface Person extends Point {
 }
 export interface Survivor extends Person {
   id: number;
+  urban?: "resident"|"lookout";
   bunker?: boolean;
   camp?: boolean;
   dwelling?: import("../config/encounters").Dwelling;

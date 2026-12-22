@@ -1,3 +1,4 @@
+import { nearbyCityChatter } from "./cityLife";
 import { dachaInteract } from "./dachaDrive";
 import { seatPose, toggleSeat } from "./seat";
 import { poseState } from "../engine/humanPose";
@@ -31,6 +32,8 @@ export function interact() {
   const person = nearbyPerson();
   if (w.floor > 1) return person ? speak(person) : notify("Спуститесь на первый этаж по лестнице");
   if (!door && person) return speak(person);
+  const passerby=!door&&nearbyCityChatter();
+  if(passerby)return notify(passerby);
   if (!door && toggleSeat()) return;
   if (!door) return disarmed()?undefined:toggleCar();
   if (w.openDoors.has(door.id)) {

@@ -7,11 +7,9 @@ import { grassMark } from "./grassMarks";
 import { scaleColor } from "../config/polish";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { Material } from "@babylonjs/core/Materials/material";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { subsurfaceMaterial } from "./subsurfaceMaterials";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { lowPower, scene } from "./render";
 import { cell, elevation, terrain } from "./region";
 import { crownDesign, type Card } from "./plantDesign";
@@ -101,19 +99,12 @@ function makeAtlas() {
   ctx.restore();
   atlas.update(false);return atlas;
 }
-export const plantMaterial=new StandardMaterial("plants-cutout",scene);
+export const plantMaterial=subsurfaceMaterial(scene,"foliage",lowPower);
 const material=plantMaterial;
 new EnvironmentSurface(material,"plant",lowPower);
-material.diffuseTexture=makeAtlas();
-material.transparencyMode=Material.MATERIAL_ALPHATEST;
-material.useAlphaFromDiffuseTexture=true;
+material.albedoTexture=makeAtlas();
+material.useAlphaFromAlbedoTexture=true;
 material.alphaCutOff=.36;
-material.backFaceCulling=false;
-material.twoSidedLighting=true;
-material.specularColor=Color3.Black();
-material.ambientColor=new Color3(.13,.13,.13);
-material.emissiveColor=new Color3(.020,.020,.020);
-material.maxSimultaneousLights=4;
 
 interface Layer { grass:Card[]; edit:number; built:number; crownCount:number; litter:Omit<Card,"y">[]; mesh?:Mesh; }
 const layers=new WeakMap<Chunk,Layer>();

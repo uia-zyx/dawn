@@ -1,0 +1,30 @@
+import {expect,test} from "vitest";
+import {surfaceSpecs,vehicleSurface,inferSurface} from "../src/config/pbrSurfaces";
+import {urbanSkin,urbanSurfaceFamily} from "../src/engine/urbanArchitecture";
+import {skyFaces,skyRadianceProfile,skySample} from "../src/config/skyRadiance";
+test("different real BRDF families: rough concrete, polished metal, cool dielectric glass, fabric",()=>{
+ expect(surfaceSpecs.concrete[0]).toBeGreaterThan(surfaceSpecs.metal[0]);
+ expect(surfaceSpecs.metal[1]).toBeGreaterThan(.7);
+ expect(surfaceSpecs.glass[1]).toBe(0);
+ expect(surfaceSpecs.glass[0]).toBeLessThan(.2);
+ expect(surfaceSpecs.fabric[0]).toBeGreaterThan(.8);
+ expect(vehicleSurface("brokenGlassShard")).toBe("glass");
+ expect(vehicleSurface("engine")).toBe("metal");
+ expect(vehicleSurface("tire")).toBe("rubber");
+ expect(vehicleSurface("hood")).toBe("paintedMetal");
+ expect(inferSurface(0x345368,2,1,.08)).toBe("glass");
+ const b=urbanSkin(42,10,20,14);
+ expect(urbanSurfaceFamily(b,b.glass,2,1,.08)).toBe("glass");
+ expect(urbanSurfaceFamily(b,b.wall,9,3,7)).not.toBe("glass");
+});
+test("procedural IBL has six coherent cube faces, sky and ground differ, dusk warms and night darkens",()=>{
+ const a=skyFaces(32,13,0),b=skyFaces(32,18.3,0);
+ expect(a).toHaveLength(6);
+ expect(a.every(f=>f.length===32*32*4)).toBe(true);
+ expect(a[2]).not.toEqual(a[3]);
+ expect(a[0]).not.toEqual(b[0]);
+ const day=skyRadianceProfile(13,0),night=skyRadianceProfile(24,0),dusk=skyRadianceProfile(18.3,0);
+ expect(skySample(0,1,0,day)[2]).toBeGreaterThan(skySample(0,-1,0,day)[2]);
+ expect(night.sky[0]).toBeLessThan(day.sky[0]);
+ expect(dusk.horizon[0]).toBeGreaterThan(dusk.horizon[2]);
+});

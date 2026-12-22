@@ -9,7 +9,7 @@ import { world } from "./state";
 import { elevation, terrain } from "./region";
 import { seedKey } from "./scenery";
 import type { Prop } from "./types";
-import { sky } from "../systems/weather";
+import { sky } from "./skyState";
 
 const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
 const cap=lowPower?leafBudget.airborneLow:leafBudget.airborne;

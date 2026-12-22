@@ -1,6 +1,6 @@
 import { fireVisuals } from "./fireVisual";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { bodyVolumes, dynamic, structures, scene, type VoxelBatch } from "./render";
+import { bodyVolumes, skinVolumes, dynamic, structures, scene, type VoxelBatch } from "./render";
 import { chunks } from "./world";
 
 type Pixel = [x: number, y: number, d: number];
@@ -70,7 +70,7 @@ function drawBox(
   ];
   if (p.some((v) => !v)) return;
   const points = p as Pixel[];
-  if(box.source===bodyVolumes){
+  if(box.source===bodyVolumes||box.source===skinVolumes){
     const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
     const x=Math.min(...xs),y=Math.min(...ys);
     const w=Math.max(...xs)-x,h=Math.max(...ys)-y;
@@ -183,6 +183,7 @@ export function paintCompatibility(camera: Camera, film: boolean) {
   if (!film) add(structures);
   add(dynamic);
   add(bodyVolumes);
+  add(skinVolumes);
   boxes.sort((a, b) => b.depth - a.depth);
   for (const box of boxes) drawBox(ctx, project, box, film);
   if(!film)for(const f of fireVisuals){

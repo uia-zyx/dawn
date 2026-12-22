@@ -1,3 +1,4 @@
+import { planInfill, type Infill } from "./urbanInfill";
 import { shapeSecondaryStreets, type StreetRole, type SecondaryStreet } from "./secondaryStreets";
 import { settlementName } from "./settlementNames";
 import { cityIdentity, signaturePoint, type CityIdentity } from "./urbanDecay";
@@ -14,7 +15,7 @@ export type CityBlock = Point & { use:"courtyard"|"plaza"|"promenade"; park?:Cit
 export type CityStreet = { a:Point; b:Point; main:boolean; role?:StreetRole };
 export type CityPlan = {
   id:string; kind:UrbanClass; name:string; hub:Point; extent:number; step:number; identity:CityIdentity; signature?:Point;
-  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>; authored?:AuthoredDistrict; yards?:Record<string,NeighborhoodYard>; stops?:CityStop[]; secondary?:SecondaryStreet[]; openingStreets?:readonly CityStreet[];
+  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>; authored?:AuthoredDistrict; yards?:Record<string,NeighborhoodYard>; stops?:CityStop[]; secondary?:SecondaryStreet[]; openingStreets?:readonly CityStreet[]; infill?:readonly Infill[];
 };
 type ExistingSite = Point & { radius:number; kind:number;access?:Point[] };
 const taxicab=(a:Point,b:Point)=>Math.abs(a.x-b.x)+Math.abs(a.z-b.z);
@@ -149,6 +150,17 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
   }
   if(centre&&kind==="metro")plan.openingStreets=plan.streets.slice();
   plan.secondary=shapeSecondaryStreets(plan,seed,existing,shore,oldRoad);
+  // Presentation geometry is not needed to plan the expedition, build an
+  // offscreen sector or sample distant terrain. Compute it once only when
+  // a local chunk or a sufficiently zoomed map actually asks for it.
+  Object.defineProperty(plan,"infill",{
+    configurable:true,
+    get(){
+      const pieces=planInfill(seed,plan,existing,shore,oldRoad);
+      Object.defineProperty(plan,"infill",{value:pieces,enumerable:false});
+      return pieces;
+    },
+  });
   return plan;
 }
 
