@@ -62,11 +62,19 @@ with sync_playwright() as api:
     other.update(hp=80,fire=8,x=car["x"]+3.1,color=0x123456)
     ordinary["cars"].append(other)
     load(ordinary)
-    page.wait_for_timeout(3500)
-    assert not page.locator("#film").count()
-    page.keyboard.press("Escape")
-    ss=raw_save(page)
-    assert ss["episode"]["step"]==1 and next(c for c in ss["cars"] if c["color"]==0x123456)["hp"]<80
+    # Wait for measured simulation time; software WebGL may show HUD before
+    # its first frame is ready. Escape pauses and writes a real game save.
+    for attempt in range(12):
+        page.wait_for_timeout(750)
+        assert not page.locator("#film").count()
+        page.keyboard.press("Escape")
+        ss=raw_save(page)
+        damaged=next(c for c in ss["cars"] if c["color"]==0x123456)
+        assert ss["episode"]["step"]==1
+        if ss["elapsed"]-ordinary["elapsed"]>=.35: break
+        page.keyboard.press("Escape")
+    assert ss["elapsed"]-ordinary["elapsed"]>=.35 and damaged["hp"]<80, (
+        ss["episode"], damaged,ss["elapsed"],ordinary["elapsed"],ss["player"])
     print("PASS unrelated fire damages vehicle, does not jump story")
     assert not errors,errors
     browser.close()
