@@ -1,6 +1,8 @@
 import { cloudLighting } from "../config/cloudCover";
 import { suspendCloudShadows, updateCloudShadows } from "./cloudShadows";
-import { valleyLight, sunlightDirection } from "../config/valleyLight";
+import { sunlightDirection } from "../config/valleyLight";
+import { terrainLight } from "../config/terrainLight";
+import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
 import { sky } from "../systems/weather";
@@ -34,36 +36,58 @@ function keepLight(light:PointLight|SpotLight,active:boolean){
   if(light.isEnabled()!==active)light.setEnabled(active);
 }
 const reduceCloudMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const grade = new ColorCurves();
+grade.globalSaturation = 20;
+grade.shadowsHue = 210;
+grade.shadowsDensity = 26;
+grade.highlightsHue = 43;
+grade.highlightsDensity = 24;
+grade.highlightsSaturation = 3;
+let gradingInitialized = false;
+function gradeGameplay(exposure: number, contrast: number, vibrance: number) {
+  const processing = scene.imageProcessingConfiguration;
+  if (!gradingInitialized) {
+    processing.colorCurves = grade;
+    processing.colorCurvesEnabled = true;
+    gradingInitialized = true;
+  }
+  if (grade.globalSaturation !== vibrance) grade.globalSaturation = vibrance;
+  processing.exposure = exposure;
+  processing.contrast = contrast;
+}
+
 export function lighting() {
   const p = w.player,
     t = w.elapsed;
-  const palette=valleyLight(w.dayTime,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
-  const {sun:sunAbove,sunset,warmth:warm,dark:night}=palette;
+  const palette = terrainLight(w.dayTime, sky.light, Math.max(sky.storm, sky.rain * .83, sky.snow * .60));
+  const { sun: sunAbove, night } = palette;
   updateCloudShadows(scene, cloudLighting(t, sunAbove, sky.storm, sky.rain, sky.snow,
     w.lightning, w.shadows, reduceCloudMotion.matches));
-  ambient.diffuse.set(.90-night*.29+warm*.025, .94-night*.22, 1);
-  ambient.groundColor.set(.41+warm*.10,.43+warm*.025,.49-warm*.045);
-  sun.diffuse.set(1-night*.43,.96-night*.12-warm*.24,.84+night*.16-warm*.43);
-  const direction=sunlightDirection(w.dayTime);
-  setSunAnchor(p.x,elevation(p.x,p.z)+Math.min(9,playerHeight()*.6),p.z,direction.x,direction.y,direction.z);
-  const day=Math.max(.08+sunset*.44,Math.min(1,sunAbove*1.48));
-  ambient.intensity=(1-night)*(.42+day*sky.light*.40+sunset*.31)
-    +night*.36+w.lightning*1.4;
-  sun.intensity=night*.24+(1-night)*(day*sky.light*.98+warm*.45)+w.lightning*3;
-  // Real distant geometry and weather receive a warm valley haze.
-  // No image plane or background photograph is used in the playable world.
-  const blend=sunset*.39+warm*.08;
+  ambient.diffuse.set(...palette.sky);
+  ambient.groundColor.set(...palette.bounce);
+  sun.diffuse.set(...palette.key);
+  const direction = sunlightDirection(w.dayTime);
+  setSunAnchor(p.x, elevation(p.x,p.z)+Math.min(9,playerHeight()*.6), p.z, direction.x, direction.y, direction.z);
+  ambient.intensity = palette.fill + w.lightning * 1.4;
+  sun.intensity = palette.direct + w.lightning * 3;
+  const blend = palette.haze;
   scene.fogColor.set(
-    scene.fogColor.r*(1-blend)+.62*blend,
-    scene.fogColor.g*(1-blend)+.31*blend,
-    scene.fogColor.b*(1-blend)+.29*blend,
+    scene.fogColor.r*(1-blend)+palette.hazeTint[0]*blend,
+    scene.fogColor.g*(1-blend)+palette.hazeTint[1]*blend,
+    scene.fogColor.b*(1-blend)+palette.hazeTint[2]*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
-  scene.imageProcessingConfiguration.contrast=1.055+warm*.07;
-  scene.imageProcessingConfiguration.exposure=1.03+night*.10+sunset*.14;
+  gradeGameplay(palette.exposure, palette.contrast, palette.vibrance);
   const sources = w.fires
-    .filter((f) => (f.start===undefined||f.start<=t)&&dist(f, p) < 18)
-    .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));
+    .filter((f) => f.until>t&&(f.start===undefined||f.start<=t)&&dist(f,p)<32)
+    .flatMap(f=>{
+      // No per-frame sort: reduce directly to the nearest live tile.
+      const near=f.cells?.reduce<{x:number;z:number}|undefined>((best,c)=>
+        t-c.born<4&&(!best||dist(c,p)<dist(best,p))?c:best,undefined)??(f.cells?.length?undefined:f);
+      if(!near)return [];
+      if(dist(near,p)>=18)return [];
+      return [{...f,x:near.x,z:near.z,y:1.2,power:4+.45*Math.sin(t*19)}];
+    });
   for(const car of w.cars)
     if((car.fire??0)>0 && dist(car,p)<16 && waterDepth(car)<=.10)
       sources.push({x:car.x+Math.sin(car.angle)*1.13,z:car.z+Math.cos(car.angle)*1.13,

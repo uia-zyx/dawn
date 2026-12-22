@@ -57,7 +57,7 @@ export const schema = z.object({
   fish: num.default(0),
   fuelStock: num.min(0).max(60).default(0),
   fires: z.array(point.extend({ until: num, brush: flag.optional(),
-    start:num.optional(), origin:point.optional(), ignited:flag.optional() })).default([]),
+    start:num.optional(), origin:point.optional(), ignited:flag.optional(),cells:z.array(point.extend({born:num})).max(240).optional(),nextSpread:num.optional() })).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   ruts: z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),num.min(0).max(.42)])).max(45000).default([]),
   layout: z.int().default(3),

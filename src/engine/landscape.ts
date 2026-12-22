@@ -129,10 +129,10 @@ export function landscape(c: Chunk) {
             : kind==="rock"
                 ? 0x726963
                 : kind==="marsh"
-                  ? (t.edge<7&&t.patch<.16 ? 0x44493c : 0x405a47)
+                  ? (t.edge<7&&t.patch<.16 ? 0x44493c : 0x3c6149)
                   : t.forest > 0.12
-                    ? 0x526848
-                    : t.edge>2 && t.road>4.5 && y<5.6 ? 0x79834d : 0x8e794f;
+                    ? 0x46673f
+                    : t.edge>2 && t.road>4.5 && y<5.6 ? 0x71894c : 0x8e794f;
 
       const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road || t.surface && t.surface!=="park" ? .045 : .18;
       vertex(

@@ -36,12 +36,21 @@ with sync_playwright() as api:
     page.wait_for_function("document.querySelector('#message')?.innerText.includes('Коктейль брошен')")
     assert raw_save(page)["supplies"]["molotov"]==1
     page.wait_for_function("document.querySelector('#message')?.innerText.includes('трава обугливается')")
+    initial=raw_save(page)
+    first=[k for k in initial["collected"] if k.startswith("grass-ash:")]
+    assert len(first)>=1
+    page.wait_for_function("n=>JSON.parse(localStorage.getItem('ds.save.2')).collected.filter(x=>x.startsWith('grass-ash:')).length>n+4",arg=len(first))
     burned=raw_save(page)
     ash=[k for k in burned["collected"] if k.startswith("grass-ash:")]
-    assert len(ash)>=4
+    assert len(ash)>len(first)+4
     assert burned["fires"][0]["ignited"]
     if os.environ.get("DAWN_FIRE_SHOT"):
         page.screenshot(path=os.environ["DAWN_FIRE_SHOT"])
+    if os.environ.get("DAWN_FIRE_GROWN_SHOT"):
+        page.wait_for_function("n=>JSON.parse(localStorage.getItem('ds.save.2')).collected.filter(x=>x.startsWith('grass-ash:')).length>=n",arg=45)
+        page.screenshot(path=os.environ["DAWN_FIRE_GROWN_SHOT"])
+        burned=raw_save(page)
+        ash=[k for k in burned["collected"] if k.startswith("grass-ash:")]
     load(burned)
     assert raw_save(page)["supplies"]["molotov"]==1
     assert set(ash)<=set(raw_save(page)["collected"])

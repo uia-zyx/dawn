@@ -4,7 +4,7 @@ import { obstacleAt } from "../engine/collision";
 import { shore } from "../engine/region";
 import { dist } from "../engine/math";
 import { disarmed } from "./episode";
-import { scorchGrass } from "./grassAction";
+import { startBrush } from "./grassAction";
 import { notify } from "./hud";
 import { save } from "./save";
 import { noise } from "./audio";
@@ -41,17 +41,19 @@ export function updateIncendiary(dt:number){
     if(!f.origin||f.start===undefined||w.elapsed<f.start||w.elapsed>=f.until)continue;
     if(!f.ignited){
       f.ignited=true;
-      scorchGrass(f.x,f.z,2.7);
+      startBrush(f);
       noise(.33,.11);
       notify("Огонь · трава обугливается");save();
     }
     if(!tick)continue;
     const wet=shore(f.x,f.z)<0;
     if(wet)continue;
-    if(w.floor===1&&!w.player.car&&dist(f,w.player)<2.1)hurtPlayer(5);
-    for(const z of w.zombies)if(z.hp>0&&dist(f,z)<2.3){
+    const onFire=(q:{x:number;z:number})=>
+      f.cells?.length ? f.cells.some(c=>w.elapsed-c.born<4&&dist(c,q)<.85) : dist(f,q)<1.9;
+    if(w.floor===1&&!w.player.car&&onFire(w.player))hurtPlayer(5);
+    for(const z of w.zombies)if(z.hp>0&&onFire(z)){
       z.hp-=11; if(z.hp<=0)killZombie(z);
     }
-    for(const s of w.people)if(s.hp>0&&survivorFloor(s)===1&&dist(f,s)<2.3)wound(s,7,!s.hostile);
+    for(const s of w.people)if(s.hp>0&&survivorFloor(s)===1&&onFire(s))wound(s,7,!s.hostile);
   }
 }

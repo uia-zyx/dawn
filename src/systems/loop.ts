@@ -9,7 +9,7 @@ import { updatePeople } from "./survivors";
 import { approachBunker } from "./bunkers";
 import { approachTrailCamps } from "./encounterCamps";
 import { approachVillageCamp } from "./villageCamp";
-import { trampleGrass, flushTrampledGrass } from "./grassAction";
+import { trampleGrass, flushTrampledGrass, updateBrushes } from "./grassAction";
 import { lighting } from "../engine/lighting";
 import { updateZone } from "./anomalies";
 import { gamepad } from "./gamepad";
@@ -81,6 +81,7 @@ export function loop(now: number) {
     flushTrampledGrass();
     refreshRuts();
     updateIncendiary(dt);
+    updateBrushes();
     if(world.state!=="playing")return;
     if(episodeActive(world.episode)){
       updateEpisodePeople(dt);

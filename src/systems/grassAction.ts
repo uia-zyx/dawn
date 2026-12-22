@@ -1,3 +1,4 @@
+import { brushInterval, brushLife, frontier, type BrushCell } from "../config/brushSpread";
 import { world as w } from "../engine/state";
 import { atBuilding,cell,excavated,terrain } from "../engine/region";
 import { landscape } from "../engine/landscape";
@@ -14,7 +15,7 @@ let touched="",lastRefresh=-10,flatQueue:string[]=[];
 const chunkAt=(x:number,z:number)=>chunks.get(Math.floor(x/32)+","+Math.floor(z/32));
 function hasGrass(x:number,z:number){
   const t=terrain(x,z),kind=habitat(t);
-  return t.edge>=.35&&(!t.surface||t.surface==="park")&&t.road>=4.6&&kind!=="snow"&&kind!=="rock"&&
+  return t.edge>=.35&&!t.campPath&&(!t.surface||t.surface==="park")&&t.road>=4.6&&kind!=="snow"&&kind!=="rock"&&
     !atBuilding({x,z},.45)&&!excavated.has(cell(x,z));
 }
 export function trampleGrass(dx:number,dz:number){
@@ -49,19 +50,51 @@ export function igniteGrass(){
   const x=Math.floor(p.x+Math.sin(p.angle)*2.4)+.5,z=Math.floor(p.z+Math.cos(p.angle)*2.4)+.5;
   if(!hasGrass(x,z)||atBuilding({x,z},1.6)||grassMark(collected,cell(x,z))==="ash")
     return notify("Здесь нет травы для поджога");
-  if(!scorchGrass(x,z,1.5))return;
-  w.supplies.wood--;w.fires.push({x,z,until:w.elapsed+9,brush:true});
-  notify("Трава горит · огонь погаснет сам");save();
+  const f={x,z,until:w.elapsed+brushLife+.5,brush:true,cells:[],nextSpread:w.elapsed+brushInterval};
+  if(!startBrush(f))return;
+  w.supplies.wood--;w.fires.push(f);
+  notify("Трава горит · огонь распространяется");save();
 }
-// One bounded material update per chunk, persisted via existing grass marks.
-export function scorchGrass(x:number,z:number,radius:number){
+type Brush=typeof w.fires[number];
+const available=(x:number,z:number)=>!!chunkAt(x,z)&&hasGrass(x,z)&&grassMark(collected,cell(x,z))!=="ash";
+function paintCells(cells:readonly BrushCell[]){
   const touchedChunks=new Set<Chunk>();
-  const r=Math.ceil(radius);
-  for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){
-    const px=Math.floor(x)+.5+dx,pz=Math.floor(z)+.5+dz,c=chunkAt(px,pz);
-    if(Math.hypot(px-x,pz-z)>radius+.18*Math.sin(px*13+pz*7))continue;
-    if(c&&hasGrass(px,pz)&&markGrass(collected,cell(px,pz),"ash"))touchedChunks.add(c);
+  for(const {x,z} of cells){
+    const c=chunkAt(x,z);
+    if(c&&hasGrass(x,z)&&markGrass(collected,cell(x,z),"ash"))touchedChunks.add(c);
   }
   for(const c of touchedChunks){landscape(c);c.dirty=true;}
   return touchedChunks.size>0;
+}
+export function startBrush(f:Brush){
+  const x=Math.floor(f.x)+.5,z=Math.floor(f.z)+.5;
+  const initial:BrushCell[]=[];
+  // A single ignition (or its immediate grassy neighbors if on pavement).
+  for(const [dx,dz] of [[0,0],[1,0],[0,1],[-1,0],[0,-1]]){
+    if(available(x+dx,z+dz)){initial.push({x:x+dx,z:z+dz,born:w.elapsed});break;}
+  }
+  f.cells=initial;
+  f.nextSpread=w.elapsed+brushInterval;
+  if(initial.length) {
+    f.until=w.elapsed+brushLife+.5;
+    paintCells(initial);
+  }
+  return initial.length>0;
+}
+let lastBurnSave=-Infinity;
+export function updateBrushes(){
+  let changed=false;
+  for(const f of w.fires){
+    if(!f.brush||!f.cells?.length||f.until<=w.elapsed||w.elapsed<(f.nextSpread??0))continue;
+    f.nextSpread=w.elapsed+brushInterval;
+    const wave=frontier(f.cells,available,w.elapsed);
+    if(!wave.length)continue;
+    paintCells(wave);
+    f.cells.push(...wave);
+    f.until=w.elapsed+brushLife+.5;
+    changed=true;
+  }
+  if(changed&&(w.elapsed<lastBurnSave||w.elapsed-lastBurnSave>=2)){
+    lastBurnSave=w.elapsed;save();
+  }
 }

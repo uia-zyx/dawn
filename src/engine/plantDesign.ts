@@ -17,10 +17,11 @@ export function crownDesign(seed:number, x:number, z:number, base:number, pine:b
   const height=pine?4.7+rand(0)*2.65:wet?3.2+rand(0)*1.5:3.8+rand(0)*2.3;
   const radius=pine?.92+rand(1)*.48:1.04+rand(1)*.74;
   const angle=rand(2)*Math.PI*2;
-  const tone=pine?[0x426e5c,0x557c5b,0x709260,0x85a365]
-    : wet?[0x526d49,0x72933e,0x9cad57,0xb4bf67]
-    : rand(3)>.56?[0x984538,0xb65f42,0xd78b50,0xecb060]
-    : [0x746347,0x98814b,0xc3a453,0xe1bb64];
+  const tone=pine?[0x335d52,0x477951,0x659759,0x8eac62]
+    : wet?[0x4b6840,0x72954b,0x99ac54,0xb9c36b]
+    : rand(3)>.86?[0x984538,0xb65f42,0xd78b50,0xecb060]
+    : rand(3)>.56?[0x746347,0x98814b,0xc3a453,0xe1bb64]
+    : [0x45653d,0x6a8a43,0x93aa4d,0xb6ba57];
   const cards:Card[]=[];
   const tiers=pine?(low?4:6):(low?2:3);
   const add=(dx:number,y:number,dz:number,width:number,rotation:number,tilt:number,tint:number) =>

@@ -1,3 +1,4 @@
+import type { BrushCell } from "../config/brushSpread";
 import type { Episode } from "../config/episode";
 import { initialJourney } from "../config/expedition";
 import { initialSupplies, initialVitals } from "../config/balance";
@@ -19,7 +20,7 @@ export const world = {
   cache: false,
   rawWater: 0,
   fish: 0,
-  fires: [] as { x: number; z: number; until: number; brush?:boolean;start?:number;origin?:{x:number;z:number};ignited?:boolean }[],
+  fires: [] as { x: number; z: number; until: number; brush?:boolean;start?:number;origin?:{x:number;z:number};ignited?:boolean;cells?:BrushCell[];nextSpread?:number }[],
   supplies: initialSupplies(),
   vitals: initialVitals(),
   openDoors: new Set<string>(),

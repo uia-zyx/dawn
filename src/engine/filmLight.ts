@@ -140,12 +140,14 @@ export function enterFilmLight(useShadows: boolean) {
     ambStrength: ambient.intensity,
     exposure: processing.exposure,
     contrast: processing.contrast,
+    gameplayGrade: processing.colorCurvesEnabled,
   };
   const [key, fill] = stageLights();
   key.setEnabled(true);
   fill.setEnabled(true);
   key.shadowEnabled = useShadows;
   sun.shadowEnabled = false;
+  processing.colorCurvesEnabled = false;
   scene.shadowsEnabled = useShadows;
   return () => {
     key.setEnabled(false);
@@ -163,6 +165,7 @@ export function enterFilmLight(useShadows: boolean) {
     ambient.intensity = saved.ambStrength;
     processing.exposure = saved.exposure;
     processing.contrast = saved.contrast;
+    processing.colorCurvesEnabled = saved.gameplayGrade;
   };
 }
 

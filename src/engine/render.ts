@@ -52,9 +52,11 @@ const shadowSize = lowPower ? 768 : 1536;
 const shadows = new ShadowGenerator(shadowSize, sun);
 shadows.usePercentageCloserFiltering = true;
 shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
-shadows.bias = .00032;
-shadows.normalBias = .018;
-shadows.setDarkness(.13);
+// Reduce self-shadow speckling and fade the existing PCF map at its bounds.
+shadows.bias = .00051;
+shadows.normalBias = .026;
+shadows.frustumEdgeFalloff = .20;
+shadows.setDarkness(.34);
 const shadowSide = new Vector3(), shadowUp = new Vector3();
 const vertical = Vector3.Up();
 const pending = new Vector3(), pendingDirection = new Vector3();

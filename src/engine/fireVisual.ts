@@ -1,3 +1,4 @@
+import { brushLife } from "../config/brushSpread";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -62,7 +63,7 @@ type Sprite={mesh:Mesh;style:Style};
 const pools:Record<Style,Sprite[]>={0:[],1:[],2:[]};
 const used:Record<Style,number>={0:0,1:0,2:0};
 const mats=new Map<Style,ShaderMaterial>();
-const caps:Record<Style,number>={0:44,1:8,2:16};
+const caps:Record<Style,number>={0:64,1:64,2:16};
 type Visual={x:number;y:number;z:number;w:number;h:number;style:Style};
 export const fireVisuals:Visual[]=[];
 function mat(style:Style){
@@ -107,11 +108,27 @@ export function updateFireVisuals(){
   used[0]=used[1]=used[2]=0;fireVisuals.length=0;
   const nearby=(x:number,z:number)=>Math.hypot(x-world.player.x,z-world.player.z)<30;
   for(const f of world.fires){
-    if(f.until<=world.elapsed||!nearby(f.x,f.z))continue;
+    if(f.until<=world.elapsed||!nearby(f.x,f.z)&&!f.cells?.length)continue;
     if(f.origin&&f.start!==undefined&&world.elapsed<f.start){
       const t=Math.max(0,Math.min(1,1-(f.start-world.elapsed)/.65));
       const x=f.origin.x+(f.x-f.origin.x)*t,z=f.origin.z+(f.z-f.origin.z)*t;
       add({x,z,y:elevation(x,z)+.82+Math.sin(t*Math.PI)*1.25,w:.32,h:.54,style:0});
+      continue;
+    }
+    if(f.cells?.length){
+      const active=f.cells.filter(c=>world.elapsed-c.born<brushLife&&nearby(c.x,c.z));
+      const stride=Math.max(1,Math.ceil(active.length/45));
+      for(let i=0;i<active.length;i+=stride){
+        const c=active[i],age=world.elapsed-c.born,base=elevation(c.x,c.z);
+        const seed=(Math.sin(c.x*77.1+c.z*17.53)*34133)%1;
+        const jitterX=Math.sin(seed*43.3)*.33,jitterZ=Math.cos(seed*56.1)*.33;
+        const scale=Math.max(.18,Math.min(1,age*2.7,(brushLife-age)*.8));
+        add({x:c.x+jitterX*.5,z:c.z+jitterZ*.5,y:base+.05,w:1.55,h:1.55,style:1});
+        add({x:c.x+jitterX,z:c.z+jitterZ,
+          y:base+.50*scale,w:(.61+.32*Math.abs(seed))*scale,
+          h:(.69+.38*Math.abs(Math.sin(seed*17+world.elapsed*4)))*scale,style:0});
+        if(i%Math.max(4,stride*5)===0)add({x:c.x+jitterX,z:c.z+jitterZ,y:base+1.15,w:.9,h:1.24,style:2});
+      }
       continue;
     }
     const strong=!!f.origin,base=elevation(f.x,f.z);

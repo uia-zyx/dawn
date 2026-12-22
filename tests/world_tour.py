@@ -107,7 +107,7 @@ with sync_playwright() as api:
     if os.environ.get("DAWN_GRASS_ACTION_SHOT"):
         page.wait_for_timeout(800)
         page.screenshot(path=os.environ["DAWN_GRASS_ACTION_SHOT"])
-    burned["elapsed"]+=10
+    burned["elapsed"]=max(f["until"] for f in burned["fires"])+.1
     load(burned)
     page.wait_for_timeout(500)
     key("Escape")
