@@ -42,9 +42,7 @@ function Desk({
   advance: () => void;
 }) {
   const [picked, select] = useState<string[]>([]),
-    [typed, type] = useState(""),
     [result, confirm] = useState<"ok" | "no" | null>(null);
-  const values = challenge.mode === "text" ? [typed] : picked;
   const title = officeStops[station].place;
   return (
     <div
@@ -73,8 +71,8 @@ function Desk({
         </aside>
         <section>
           <div className="desk-eyebrow">
-            {challenge.mode === "text"
-              ? "Поле протокола"
+            {challenge.mode === "evidence"
+              ? "Сверка записей"
               : challenge.mode === "sequence"
                 ? "Редактор порядка"
                 : "Рабочая заявка"}
@@ -85,49 +83,41 @@ function Desk({
             onSubmit={(e) => {
               e.preventDefault();
               if (result !== "ok")
-                confirm(officeAnswer(challenge, values) ? "ok" : "no");
+                confirm(officeAnswer(challenge, picked) ? "ok" : "no");
             }}
           >
-            {challenge.mode === "text" ? (
-              <label className="desk-field">
-                Значение{" "}
-                <input
-                  autoComplete="off"
+            <div
+              className={
+                "desk-options" +
+                (challenge.mode === "evidence" ? " desk-evidence" : "")
+              }
+              role="group"
+              aria-label="Варианты ответа"
+            >
+              {challenge.options.map((option) => (
+                <button
+                  type="button"
+                  key={option}
+                  aria-pressed={picked.includes(option)}
                   disabled={result === "ok"}
-                  value={typed}
-                  onChange={(e) => {
-                    type(e.target.value);
+                  onClick={() => {
                     confirm(null);
+                    select((prev) =>
+                      challenge.mode !== "sequence"
+                        ? [option]
+                        : prev.includes(option)
+                          ? prev.filter((v) => v !== option)
+                          : [...prev, option],
+                    );
                   }}
-                />
-              </label>
-            ) : (
-              <div className="desk-options">
-                {challenge.options?.map((option) => (
-                  <button
-                    type="button"
-                    key={option}
-                    aria-pressed={picked.includes(option)}
-                    disabled={result === "ok"}
-                    onClick={() => {
-                      confirm(null);
-                      select((prev) =>
-                        challenge.mode === "select"
-                          ? [option]
-                          : prev.includes(option)
-                            ? prev.filter((v) => v !== option)
-                            : [...prev, option],
-                      );
-                    }}
-                  >
-                    {challenge.mode === "sequence" && picked.includes(option)
-                      ? picked.indexOf(option) + 1 + ". "
-                      : ""}
-                    {option}
-                  </button>
-                ))}
-              </div>
-            )}
+                >
+                  {challenge.mode === "sequence" && picked.includes(option)
+                    ? picked.indexOf(option) + 1 + ". "
+                    : ""}
+                  {option}
+                </button>
+              ))}
+            </div>
             {result && (
               <div className={"desk-feedback " + result} aria-live="polite">
                 {result === "ok"
@@ -141,10 +131,7 @@ function Desk({
                   {round + 1 === total ? "Завершить задачу" : "Следующий лист"}
                 </button>
               ) : (
-                <button
-                  type="submit"
-                  disabled={!values.length || !values[0].trim()}
-                >
+                <button type="submit" disabled={!picked.length}>
                   {challenge.mode === "sequence"
                     ? "Проверить порядок"
                     : "Проверить ответ"}

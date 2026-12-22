@@ -1,3 +1,5 @@
+import { bandProfile, bandStance } from "../config/bands";
+import { angerBand } from "./bands";
 import { episodeActive } from "../config/episode";
 import { type Encounter, planEncounters } from "../config/encounters";
 import { sample, seedKey } from "../engine/scenery";
@@ -31,7 +33,6 @@ export function nearbyEncounters(p:Point=w.player) {
   }
   return values;
 }
-export const permissionKey=(id:string)=>"safe-passage:"+id;
 export function isCampSeated(s:Survivor) {
   return !!s.dwelling?.seated&&!s.hostile&&!s.moving&&(s.flash??0)<=0&&s.hp>0&&!!s.station&&dist(s,s.station)<.48;
 }
@@ -41,20 +42,21 @@ export function tendedFire(p:Point) {
   else w.fires.push({x:p.x,z:p.z,until:w.elapsed+90});
 }
 function seedCast(site:Encounter) {
-  const n=site.kind==="outlaws"?3:2+Math.floor(sample(seedKey(w.seed),site.x,site.z,4201)*2);
+  const outlaws=site.kind==="outlaws", patrol=outlaws&&bandProfile(site.id).patrolling;
+  const n=outlaws?(patrol?4:3):2+Math.floor(sample(seedKey(w.seed),site.x,site.z,4201)*2);
   const phase=site.compass+1;
   for(let i=0;i<n;i++){
     let id=6_000_000_000+Math.floor(sample(seedKey(w.seed),site.x,site.z,4210+i)*1_000_000_000);
     while(w.people.some(s=>s.id===id))id++;
     let seat:Point|undefined;
     for(let j=0;j<7;j++){
-      const angle=phase+i*Math.PI*2/n+j*.31, radius=i===2?3.15:2.22;
+      const angle=phase+i*Math.PI*2/n+j*.31, radius=outlaws?(i===0?2.45:patrol?4.05:3.15):i===2?3.15:2.22;
       const p={x:site.x+Math.sin(angle)*radius,z:site.z+Math.cos(angle)*radius};
       if(!obstacleAt(p.x,p.z,.47,1)&&w.people.every(s=>dist(s,p)>.72)){seat=p;break;}
     }
     if(!seat)continue;
     w.people.push({...seat,id,camp:true,station:{...seat,floor:1},
-      dwelling:{kind:site.kind==="outlaws"?"outlaws":"hearth",x:site.x,z:site.z,id:site.id,seated:i<2},
+      dwelling:{kind:site.kind==="outlaws"?"outlaws":"hearth",x:site.x,z:site.z,id:site.id,seated:outlaws?false:i<2},
       angle:Math.atan2(site.x-seat.x,site.z-seat.z),hp:100,step:0,follow:false,hostile:false,cooldown:0});
   }
 }
@@ -63,17 +65,18 @@ function inspect(site:Encounter,d:number) {
   if(!generatedCars.has(site.id)){
     generatedCars.add(site.id);
     if(site.kind!=="abandoned")seedCast(site);
-    notify(site.label.toUpperCase()+" · "+(site.kind==="abandoned"?"никого нет":site.kind==="outlaws"?"у заслона вооружённые люди":"у огня есть люди"));
+    notify(site.label.toUpperCase()+" · "+(site.kind==="abandoned"?"никого нет":site.kind==="outlaws"?bandProfile(site.id).name:"у огня есть люди"));
     save();
   }
   const residents=w.people.filter(s=>s.dwelling?.id===site.id&&s.hp>0);
   if(residents.length>0)tendedFire(site);
-  if(site.kind!=="outlaws"||collected.has(permissionKey(site.id))||!residents.length||residents.some(s=>s.hostile))return;
+  if(site.kind!=="outlaws"||!residents.length)return;
+  const disposition=bandStance(collected,site.id,residents.some(s=>s.hostile));
+  if(disposition==="agreed"||disposition==="hostile")return;
   if(d>5){delivered.delete(site.id);return;}
   if(!delivered.has(site.id)){delivered.set(site.id,w.elapsed+4.5);notify("РАЗБОЙНИКИ · отойдите к дороге или поговорите с часовым");}
   if(d<3.15&&w.elapsed>(delivered.get(site.id)??Infinity)){
-    for(const s of residents)s.hostile=true;
-    notify("РАЗБОЙНИКИ ПОДНЯЛИ ОРУЖИЕ");
+    angerBand(site.id);
     save();
   }
 }

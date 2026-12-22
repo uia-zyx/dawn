@@ -19,7 +19,7 @@ import { drawTrailCamps, isCampSeated } from "../systems/encounterCamps";
 import { paintSeated } from "./campPeople";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
-import { camera, dynamic, lowPower } from "../engine/render";
+import { bodyVolumes, camera, dynamic, lowPower } from "../engine/render";
 import type { Car, Person, Point } from "../engine/types";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
@@ -37,6 +37,7 @@ export function localBox(
   d: number,
   color: number,
   scale = 1,
+  rounded = false,
 ) {
   let a = entity.angle || 0;
   let c = Math.cos(a);
@@ -49,7 +50,8 @@ export function localBox(
       + elevation(entity.x, entity.z) + (!("vehicleVisual" in entity) && !("fuel" in entity) && swimming(entity) ? -.64 : 0);
     elevations.set(entity,base);
   }
-  dynamic.box(
+  const batch=rounded&&bodyVolumes.count<bodyVolumes.capacity?bodyVolumes:dynamic;
+  batch.box(
     entity.x + (lx * c + lz * s) * scale,
     base + y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
     entity.z + (-lx * s + lz * c) * scale,
@@ -61,8 +63,14 @@ export function localBox(
   );
 }
 
+/** Body parts use shared rounded volumes close up; tiny markings and
+ * distant figures retain the low-cost box primitives. */
+export const localBody:typeof localBox=(entity,x,y,z,w,h,d,color,scale=1)=>
+  localBox(entity,x,y,z,w,h,d,color,scale,world.state==="film" ||
+    Math.abs(entity.x-world.player.x)+Math.abs(entity.z-world.player.z)<(lowPower?22:38));
+
 const infectedLooks=new WeakMap<Person,ReturnType<typeof infectedLook>>();
-/** A single human-sized voxel rig for standing and fallen infected. */
+/** A single human-sized low-poly rig for standing and fallen infected. */
 function drawInfected(e: Person, fall=0) {
   if(world.state!=="film" && dist(e,world.player)>56)return;
   // Do not sample animated positions on subsequent frames. Legacy saves
@@ -79,7 +87,8 @@ function drawInfected(e: Person, fall=0) {
   const detail=near && (fall<.7 || !lowPower);
   const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>{
     const y0=y*v.height, z0=z+(y>.75 ? .045+v.reach*.10 : 0), h0=h*v.height;
-    localBox(e,x*v.build+lilt*y,
+    const put=Math.min(w,h,d)>.075 ? localBody : localBox;
+    put(e,x*v.build+lilt*y,
       Math.max(.045,(h0*cosine+d*sine)*.49,.025+y0*cosine-z0*sine+.15*sine+rise),
       z0*cosine+y0*sine,
       w*v.build,h0*cosine+d*sine,d*cosine+h0*sine,col);
@@ -169,7 +178,8 @@ export function drawPerson(e: Person, zombie = false) {
     h: number,
     d: number,
     color: number,
-  ) => localBox(e, x, y + (y > 0.65 ? bob : 0), z, w, h, d, color, scale);
+  ) => (Math.min(w,h,d)>.075 && (e.type==="civilian"||z<.45||color===skin||color===shirt)
+    ? localBody : localBox)(e, x, y + (y > 0.65 ? bob : 0), z, w, h, d, color, scale);
 
   // Тень
 
@@ -189,18 +199,19 @@ export function drawPerson(e: Person, zombie = false) {
 
   // Голова
 
-  b(0, 1.58, 0, 0.59, 0.57, 0.55, skin);
+  b(0, 1.58, 0, 0.49, 0.57, 0.49, skin);
 
   // Глаза
 
-  b(-0.145, 1.59, 0.282, 0.09, 0.09, 0.045, 0x252b32);
+  b(-0.108, 1.59, 0.240, 0.052, 0.048, 0.024, 0x252b32);
 
-  b(0.145, 1.59, 0.282, 0.09, 0.09, 0.045, 0x252b32);
+  b(0.108, 1.59, 0.240, 0.052, 0.048, 0.024, 0x252b32);
 
     if (e.type === "civilian") {
-      b(0, 1.56, -0.25, 0.62, 0.49, 0.13, 0x42322b);
-      b(0, 1.48, 0.296, 0.14, 0.035, 0.02, 0x863e2c);
-      b(0, 1.41, 0.03, 0.64, 0.12, 0.58, shirt);
+      b(0, 1.59, -0.208, 0.49, 0.44, 0.14, 0x42322b);
+      b(0, 1.83, -0.044, 0.50, 0.15, 0.47, 0x42322b);
+      b(0, 1.48, 0.241, 0.11, 0.028, 0.02, 0x863e2c);
+      b(0, 1.41, 0.03, 0.56, 0.12, 0.46, shirt);
       b(0, 0.84, 0.225, 0.7, 0.08, 0.04, 0x42302a);
       b(0.18, 1.04, 0.23, 0.21, 0.16, 0.03, 0xbc916b);
       b(-0.16, 1.04, 0.23, 0.19, 0.16, 0.03, 0x413b32);
@@ -215,8 +226,8 @@ export function drawPerson(e: Person, zombie = false) {
     }
     // Каска, бронежилет и рюкзак
 
-    b(0, 1.85, 0, 0.66, 0.22, 0.62, 0x36483b);
-    b(0, 1.76, 0.25, 0.67, 0.1, 0.32, 0x485d42);
+    b(0, 1.85, 0, 0.58, 0.26, 0.55, 0x36483b);
+    b(0, 1.76, 0.25, 0.60, 0.09, 0.29, 0x485d42);
     b(0, 0.98, 0.22, 0.57, 0.56, 0.13, 0x435243);
     b(0, 0.96, -0.28, 0.59, 0.65, 0.27, 0x685036);
 
@@ -270,7 +281,6 @@ export function drawCar(car: Car) {
   const broken = car.hp <= 0;
   const damage=car.panels??emptyPanels(),wet=waterDepth(car);
   const missing=car.wheelsLost??0;
-  const fire=(car.fire??0)>0&&wet<=.10;
   const wetWreck=wet>.10||car.wreckKind==="flooded";
   const lift=-Math.min(1.9,wet*.76)-Math.min(.27,(car.bog?.sink??0)*.25)-.035*lostWheelCount(missing);
   car.heightOffset=lift;
@@ -418,14 +428,7 @@ export function drawCar(car: Car) {
     );
   }
 
-  if(fire){
-    for(let i=0;i<5;i++){
-      const n=(Math.sin(world.elapsed*(13+i)+i*2.7)+1)*.5;
-      const x=(i-2)*.22,z=.96+(i%3)*.28;
-      b(x,1.05+n*.26,z,.24,.46+n*.42,.27,i%2?0xffae35:0xe75d20);
-      b(x+.035,.94+n*.10,z+.04,.13,.26+n*.19,.13,0xffd973);
-    }
-  }
+
 }
 function mixCarColor(a:number,b:number,t:number) {
   const part=(s:number)=>Math.round((a>>s&255)*(1-t)+(b>>s&255)*t);
@@ -471,39 +474,39 @@ export function renderModels() {
       const i = s.id,
         npc = { ...s, type: "civilian", outfit: i, heightOffset:survivorHeight(s) };
       if (s.hp <= 0) {
-        localBox(npc, 0, 0.24, 0, 0.72, 0.44, 1.52, 0x35454d);
-        localBox(npc, 0, 0.27, 0.87, 0.5, 0.5, 0.5, 0xd3986b);
+        localBody(npc, 0, 0.24, 0, 0.72, 0.44, 1.52, 0x35454d);
+        localBody(npc, 0, 0.27, 0.87, 0.5, 0.5, 0.5, 0xd3986b);
         localBox(npc, 0, 0.52, 0, 0.52, 0.06, 0.14, 0xed4638);
         localBox(npc, 0, 0.53, 0, 0.14, 0.06, 0.52, 0xed4638);
         continue;
       }
       const patient=scriptActor(s.id);
       if(patient?.patient&&dist(s,patient)<.55&&!s.moving){
-        localBox(npc,0,.99,-.67,.43,.32,.44,0xd9ae85);
-        localBox(npc,0,.99,.31,.82,.26,1.48,0x949e81);
+        localBody(npc,0,.99,-.67,.43,.32,.44,0xd9ae85);
+        localBody(npc,0,.99,.31,.82,.26,1.48,0x949e81);
         localBox(npc,0,.94,-.63,.66,.12,.59,0xd4d7ba);
         continue;
       }
-      if(isCampSeated(s)){paintSeated(s,localBox);continue;}
+      if(isCampSeated(s)){paintSeated(s,localBody,localBox);continue;}
       drawPerson(npc);
-      localBox(
+      localBody(
         npc,
         0,
         1.9,
         0,
-        0.62,
-        0.16,
-        0.58,
+        0.51,
+        0.17,
+        0.49,
         civilianLook(i).cap,
       );
-      localBox(
+      localBody(
         npc,
         0,
         1.23,
         0.02,
-        0.78,
-        0.21,
-        0.53,
+        0.72,
+        0.17,
+        0.49,
         s.hostile ? 0xd13323 : s.follow ? 0x3ac889 : 0xe49836,
       );
       const role=roleOf(s);

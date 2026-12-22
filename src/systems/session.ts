@@ -161,7 +161,7 @@ export function launch(load: boolean, free = false) {
 
   world.front = world.weatherIndex;
   generate(world.seed);
-  if(world.episode)planEpisode(world.seed);
+  if(world.episode)planEpisode(world.seed,world.episode.step>=2);
 
   if(introControlled()) {
     if(load)placeEpisodePeople();else placeEpisodePlayer();

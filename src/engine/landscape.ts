@@ -1,3 +1,5 @@
+import { campClearing } from "./region";
+import { compoundFloor } from "./compoundPlan";
 import { Material } from "@babylonjs/core/Materials/material";
 import { civicPaver } from "./urbanPlan";
 import { introCampGround } from "./episodeLayout";
@@ -51,7 +53,7 @@ export function landscape(c: Chunk) {
   const mats:RankedPlant[]=[], accents:RankedPlant[]=[];
   const ridges:Array<{kind:"rock"|"snow";noise:number;patch:number;vertex:number}>=[];
   const plots = sites.filter(
-    (s) => Math.abs(s.x - c.x0 - 16) < 48 && Math.abs(s.z - c.z0 - 16) < 48,
+    (s) => Math.max(Math.abs(s.x-c.x0-16),Math.abs(s.z-c.z0-16)) < Math.max(48,s.compound?s.radius+22:0),
   );
   const mesh = (c.land ??= new Mesh("hill", scene));
   mesh.alwaysSelectAsActiveMesh = true;
@@ -104,7 +106,9 @@ export function landscape(c: Chunk) {
         ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
       const civic=t.surface==="courtyard"||t.surface==="plaza"||t.surface==="promenade"?t.surface:undefined;
       const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
-      const color = camp>.65&&!road&&t.edge>=0&&!civic ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? 0x363533 :
+      const complex=pad?plots.find(p=>p.compound&&Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=p.radius):undefined;
+      const color = complex?.compound&&t.edge>=0?compoundFloor(complex,complex.compound,x,z):camp>.65&&!road&&t.edge>=0&&!civic ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : grassMark(collected,cell(x,z))==="ash" ? (sample(seed,x,z,712)>.76?0x504438:sample(seed,x,z,713)>.55?0x302b29:0x3e3530) :
+        t.campPath && camp<.55 && !pad ? 0x938063 :
         strip ? 0x484c52 :
         t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d5e5e:0x49494a) :
         t.edge>=0 && t.surface==="sidewalk" ? 0x868986 :
@@ -152,6 +156,7 @@ export function landscape(c: Chunk) {
     // decks are uninterrupted dry surfaces over the independent water plane.
     const patches=streetPatches(district.streets,bounds,shore);
     for(const {x0,x1,z0,z1,kind} of patches){
+      if(campClearing((x0+x1)/2,(z0+z1)/2))continue;
       const floor=kind==="bridgeEdge"?.17:kind==="deck"?.006:kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
       const tint=kind==="bridgeEdge"?0x909a98:kind==="deck"?0x65696a:kind==="pavement"?0x89857a:kind==="asphalt"?0x4d4d4c:kind==="seam"?0x696963:
         kind==="curb"?0xaaa18e:kind==="line"?0xc5ad7f:kind==="zebra"?0xd4cbb2:0xbcb19c;
@@ -230,8 +235,8 @@ export function landscape(c: Chunk) {
         (excavated.has(cell(x, z))||rutAt(x+.5,z+.5)>.063||grassMark(collected,cell(x,z))==="ash")
       )
         continue;
-      if(world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
       const t = c.groundSamples[i*32+j];
+      if(t.campPath||world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
       if (
         t.edge < 0 || (t.surface && t.surface!=="park") ||
         t.road < 4 ||

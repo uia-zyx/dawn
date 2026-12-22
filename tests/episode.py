@@ -6,15 +6,16 @@ import os
 import shutil
 from playwright.sync_api import sync_playwright
 from episode_fixture import raw_save
+from field_fixture import tune_radio
 
 answers=[
     [("Техоператор · 12",)],
-    [("Заявка 28",),"PH-17",("Записать время","Сверить место","Передать диспетчеру")],
-    [("П-117",),"08:14",("Служебная копия",)],
-    ["МИРА",("08:12",)],
-    [("PH-17",),"314"],
-    [("Ложный вызов","Бумажный оригинал","Ввод в базу"),("Задать новый вопрос",),"314"],
-    [("Лев",),"28"],
+    [("Заявка 28",),("PH-17",),("Записать время","Сверить место","Передать диспетчеру")],
+    [("П-117",),("08:14",),("Служебная копия",)],
+    [("МИРА",),("08:12",)],
+    [("PH-17",),("314",)],
+    [("Ложный вызов","Бумажный оригинал","Ввод в базу"),("Задать новый вопрос",),("314",)],
+    [("Лев",),("28",)],
     [("Экипаж 7",),("Склад","Мост","Набережная","Аварийная стоянка"),("Подписанный отчёт",)],
     [("Отдать дежурному",)],
 ]
@@ -117,10 +118,13 @@ with sync_playwright() as api:
             desk.get_by_role("button",name="Проверить ответ",exact=True).click()
             desk.get_by_text("Данные не сошлись",exact=False).wait_for()
         for round_,answer in enumerate(tasks):
-            if isinstance(answer,str):desk.get_by_label("Значение").fill(answer)
-            else:
-                for option in answer:desk.get_by_role("button",name=option,exact=True).click()
-            desk.get_by_role("button",name="Проверить порядок" if not isinstance(answer,str) and len(answer)>1 else "Проверить ответ",exact=True).click()
+            assert not desk.locator("input,textarea,[contenteditable=true]").count()
+            if station==1 and round_==1:
+                desk.get_by_role("button",name="PH-02",exact=True).click()
+                desk.get_by_role("button",name="Проверить ответ",exact=True).click()
+                desk.get_by_text("Данные не сошлись",exact=False).wait_for()
+            for option in answer:desk.get_by_role("button",name=option,exact=True).click()
+            desk.get_by_role("button",name="Проверить порядок" if len(answer)>1 else "Проверить ответ",exact=True).click()
             desk.locator(".desk-feedback.ok").wait_for()
             if station==1 and round_==2:screenshot("Рабочий компьютер")
             desk.get_by_role("button",name="Завершить задачу" if round_+1==len(tasks) else "Следующий лист",exact=True).click()
@@ -165,7 +169,7 @@ with sync_playwright() as api:
     load(step5,marks[5]);q("Настроить приёмник")
     click("Поймать сигнал")
     page.get_by_text("Это не рабочий канал",exact=False).wait_for()
-    page.get_by_role("slider",name="Частота").fill("876")
+    tune_radio(page.locator(".field-panel"),876)
     click("Поймать сигнал")
     screenshot("Настройка аварийной рации")
     click("Два коротких")

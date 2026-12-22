@@ -1,3 +1,4 @@
+import { activateCampBasin } from "../engine/region";
 import { createElement } from "react";
 import { officeStops } from "../config/office";
 import { officeArrow } from "../engine/officeLayout";
@@ -181,6 +182,7 @@ function arriveInCamp() {
   w.player.meds = 1;
   w.floor = 1;
   w.lift = 0;
+  activateCampBasin();
   w.player.x = episodeMap.refuge.x;
   w.player.z = episodeMap.refuge.z;
   w.people = w.people.filter((s) => !isScriptActor(s));

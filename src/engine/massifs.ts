@@ -86,3 +86,30 @@ export function expeditionMassif(trail:Point[]) {
     x:p.x-Math.sin(angle)*760,z:p.z+Math.cos(angle)*760,
   },angle+.19,4450,2100,163,1.58);
 }
+
+type CampBasin = MountainRange & { paths: Array<readonly [Point,Point]> };
+export function campBasin(center:Point, trail:Point, clue:Point, bus:Point):CampBasin {
+  const rim=mountainRange("Ущелье Каменный Лог",center,0,320,215,72,.72);
+  return {...rim,snowline:64,paths:[
+    [{x:center.x,z:center.z-32},{x:center.x,z:center.z-95}],
+    [{x:center.x,z:center.z+21},trail],[trail,clue],[clue,bus],
+  ]};
+}
+export function campFootpath(basin:CampBasin,x:number,z:number) {
+  let nearest=Infinity;
+  for(const [a,b] of basin.paths){
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+    nearest=Math.min(nearest,Math.hypot(x-a.x-dx*t,z-a.z-dz*t));
+  }
+  return nearest;
+}
+export function campRim(basin:CampBasin,x:number,z:number,trailDistance:number,noise:Noise) {
+  const dx=x-basin.x,dz=z-basin.z;
+  const r=Math.hypot(dx,dz),angle=Math.atan2(dz,dx);
+  const reach=101+19*Math.sin(2*angle+.8)+9*Math.cos(5*angle-.4);
+  const walls=.7+.2*Math.cos(angle*3-.14)+.13*Math.sin(angle*5);
+  const shoulders=smooth((r-35)/49)*(1-smooth((r-reach)/124));
+  const stone=3.8*noise(x/26,z/26)+1.2*noise(x/8,z/8);
+  return Math.max(0,basin.height*walls*shoulders+stone*shoulders)*smooth((trailDistance-5)/40);
+}

@@ -24,6 +24,7 @@ export const initialSupplies = () => ({
   fuel: 1,
   bandages: 1,
   wood: 0,
+  molotov: 2,
 });
 export const initialVitals = () => ({
   hunger: 100,

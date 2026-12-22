@@ -1,3 +1,5 @@
+import { campClearing } from "./region";
+import { compoundFixtures, compoundFloor } from "./compoundPlan";
 import { authoredRoom } from "./authoredRooms";
 import { civicPaver } from "./urbanPlan";
 import { episodeMap, introCampGround } from "./episodeLayout";
@@ -63,7 +65,7 @@ export function createChunk(cx: number, cz: number) {
   };
   chunks.set(key, chunk);
   const nearby = sites.filter(
-    (p) => Math.abs(p.x - x0 - 16) < 52 && Math.abs(p.z - z0 - 16) < 52,
+    (p) => Math.max(Math.abs(p.x-x0-16),Math.abs(p.z-z0-16)) < Math.max(52,p.compound?p.radius+22:0),
   );
   const ground = (...g: number[]) => chunk.ground.push(g);
   const sceneSeed = seedKey(world.seed);
@@ -86,7 +88,7 @@ export function createChunk(cx: number, cz: number) {
     const id =
       type + ":" + x + ":" + z + (floor && floor > 1 ? ":" + floor : "");
     if (destroyed.has(id)) {
-      if (["wall", "door", "window"].includes(type))
+      if (["wall", "door", "window", "compoundWall"].includes(type))
         for (let i = -1; i <= 1; i++)
           ground(
             x + i * 0.38,
@@ -170,7 +172,7 @@ export function createChunk(cx: number, cz: number) {
       const sidewalk=t.surface==="sidewalk"||t.surface==="parkPath";
       const civic=t.surface==="courtyard"||t.surface==="plaza"||t.surface==="promenade"?t.surface:undefined;
       const urbanYard=!!plot?.urban&&t.edge>=0&&!street;
-      const color = camp>.75&&!road&&!river ? 0x72654d : river
+      const color = plot?.compound&&pad&&!river?compoundFloor(plot,plot.compound,x,z):camp>.75&&!road&&!river ? 0x72654d : river
         ? road
           ? 0x906744
           : 0x295469
@@ -259,7 +261,7 @@ export function createChunk(cx: number, cz: number) {
           ground(x,h+.027,z,.13,.048,.77,0x4c5540);
         continue;
       }
-      if (camp>.48 || plot || t.surface==="park" || Math.hypot(x - 4, z - 4) < 8) continue;
+      if (camp>.48 || t.campPath || plot || t.surface==="park" || Math.hypot(x - 4, z - 4) < 8) continue;
       const field = arable(t) && containsField(chunkField,x,z);
       if (field) continue;
       if (t.edge < 2 || t.wet) {
@@ -295,7 +297,7 @@ export function createChunk(cx: number, cz: number) {
           );
       }
     }
-  if(district) {
+  if(district&&!campClearing(x0+16,z0+16)) {
     if(district.authored)for(const p of district.authored.props)add(p.type,p.x,p.z,p.w,p.d,180,p.color,p.height);
     for(const park of district.parks) {
       if(district.authored?.x===park.x&&district.authored.z===park.z)continue;
@@ -396,6 +398,16 @@ export function createChunk(cx: number, cz: number) {
   if(!peaceful(world.episode))add("bus", route[0].x - 2.42, route[0].z + 1, 2.4, 7.8, 420, 0x974930, 2.6);
   for (const site of nearby) {
     const { x, z, kind, radius: r } = site;
+    if(site.compound){
+      for(const fixture of compoundFixtures(site as typeof site & {compound:NonNullable<typeof site.compound>},cx,cz))
+        add(fixture.type,fixture.x,fixture.z,fixture.w,fixture.d,fixture.type==="compoundWall"?280:105,fixture.color,fixture.h,1);
+      if(!peaceful(world.episode)&&Math.floor(x/32)===cx&&Math.floor(z/32)===cz){
+        const id="site:"+x+","+z;
+        if(!collected.has(id)&&!world.drops.some(d=>d.id===id))
+          world.drops.push({id,x,z,type:site.compound==="shelter"?"med":"parts",life:Infinity});
+      }
+      continue;
+    }
     const color = site.infrastructure==="house" ? 0x907861 :
       wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
     if ([4, 8, 11, 12].includes(kind)) {
@@ -610,6 +622,21 @@ export function rebuildChunk(chunk: Chunk) {
     if (o.type.startsWith("infra")) {
       if(o.type==="infraPole")batch.offset=0;
       drawInfrastructure(batch,o.type,x,z);
+    } else if (o.type==="factoryPress"){
+      batch.box(x,.57,z,w,1.14,d,color);
+      batch.box(x,height-.24,z,w,.48,d*.67,0x59665f);
+      for(const s of [-1,1])batch.box(x+s*w*.41,height*.5,z,.29,height,d*.48,0x526159);
+      batch.box(x,1.48,z,w*.82,.30,d*.84,0x817953);
+      batch.box(x,2.4,z,w*.31,.81,d*.29,0x99978a);
+    } else if(o.type==="factoryLine"){
+      batch.box(x,.46,z,w,.90,d,0x505751);
+      for(let j=0;j<7;j++)batch.box(x,.96,z-d*.42+j*d*.14,w*.91,.15,.23,0x8c8d82);
+      batch.box(x,.89,z,w*.28,.36,d*.47,color);
+    } else if(o.type==="factoryStack"){
+      for(let j=0;j<8;j++){
+        const s=w*(1-j*.074);
+        batch.box(x,(j+.5)*height/8,z,s,height/8,s,j===6?0xa99279:color);
+      }
     } else if (o.type === "bed") {
       batch.box(x, 0.33, z, 2, 0.65, 3, 0x563831);
       batch.box(x, 0.78, z, 2, 0.3, 3, color);
@@ -811,7 +838,7 @@ export function rebuildChunk(chunk: Chunk) {
     } else if (o.type === "bush") {
       batch.box(x, 0.4, z, 1.4, 0.75, 1.2, color);
       batch.box(x, 0.85, z, 0.85, 0.35, 0.8, 0x6b9346);
-    } else if (o.type === "wall") {
+    } else if (o.type === "wall" || o.type==="compoundWall") {
       let damaged = o.hp < o.maxHp * 0.5;
 
       batch.box(x, height / 2, z, w, height, d, damaged ? 0x78695e : color);

@@ -1,17 +1,29 @@
 """Input-level solutions for the field devices used by Playwright regressions."""
 import re
 
+def tune_radio(panel, target):
+    """Use only the receiver's four physical step buttons."""
+    read = lambda: int(panel.locator("output").inner_text().replace(",",""))
+    previous = current = read()
+    while current != target:
+        gap = target - current
+        label = ("+1 МГц" if gap >= 10 else "−1 МГц" if gap <= -10
+                 else "+0,1 МГц" if gap > 0 else "−0,1 МГц")
+        panel.get_by_role("button", name=label, exact=True).click()
+        current = read()
+        assert previous != current, (target, previous, label)
+        previous = current
+
 def solve_radio(page, try_bad=False):
     panel = page.locator(".field-panel")
     meter = panel.locator("output")
     meter.wait_for()
     clue=panel.locator("p").first.inner_text()
-    slider=panel.get_by_label("Частота",exact=True)
     number=lambda s:int(s.replace(",",""))
     if "Диапазон поиска:" in clue:
         lo,hi=re.search(r"Диапазон поиска: (\d+,\d)–(\d+,\d)",clue).groups()
         for value in range(number(lo),number(hi)+1):
-            slider.fill(str(value))
+            tune_radio(panel,value)
             if panel.locator("meter").get_attribute("value")=="100": break
         assert panel.locator("meter").get_attribute("value")=="100"
     elif "Поправка журнала:" in clue:
@@ -22,11 +34,11 @@ def solve_radio(page, try_bad=False):
         assert expected,clue
         value=number(expected[1])
     if try_bad:
-        slider.fill(str(value-1))
+        tune_radio(panel,value-1)
         panel.get_by_role("button",name="Поймать сигнал").click()
         assert "Это не рабочий канал" in panel.locator("div[role=status]").inner_text()
     # The final tenths are entered with a real control action.
-    slider.fill(str(value - 1))
+    tune_radio(panel,value-1)
     panel.get_by_role("button",name="+0,1 МГц",exact=True).click()
     assert meter.inner_text()==f"{value//10},{value%10}"
     panel.get_by_role("button",name="Поймать сигнал").click()

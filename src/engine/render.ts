@@ -9,6 +9,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { bodyGeometry } from "./bodyGeometry";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -155,7 +158,7 @@ export function aim(x: number, y: number) {
   return hit;
 }
 export class VoxelBatch {
-  mesh = CreateBox("batch", { size: 1 }, scene);
+  readonly mesh: Mesh;
   offset = 0;
   count = 0;
   matrices: Float32Array;
@@ -168,7 +171,8 @@ export class VoxelBatch {
     this.mesh.thinInstanceCount=this.count;
     this.mesh.thinInstanceBufferUpdated("matrix");
   });
-  constructor(readonly capacity: number) {
+  constructor(readonly capacity: number, mesh?:Mesh) {
+    this.mesh = mesh ?? CreateBox("batch", { size: 1 }, scene);
     this.mesh.material = material;
     this.mesh.alwaysSelectAsActiveMesh = true;
     this.mesh.doNotSyncBoundingInfo = true;
@@ -226,6 +230,20 @@ export class VoxelBatch {
     this.mesh.dispose();
   }
 }
-export const dynamic = new VoxelBatch(6000);
+// Render all rounded character volumes with the same mesh/material and a
+// single extra thin-instance group. Distant character parts may use boxes.
+const shapeMesh = new Mesh("character-volumes",scene);
+const shapeData = new VertexData();
+Object.assign(shapeData,bodyGeometry());
+shapeData.applyToMesh(shapeMesh);
+export const bodyVolumes=new VoxelBatch(2400,shapeMesh);
+// Short, frequently overlapping scaled limbs and hair should not sample
+// their own cascade shadow. They still cast to the floor and scenery.
+bodyVolumes.mesh.receiveShadows=false;
+bodyVolumes.mesh.setEnabled(false);
+export const dynamic = new class extends VoxelBatch {
+  override begin(){super.begin();bodyVolumes.begin();}
+  override end(){super.end();bodyVolumes.end();}
+}(6000);
 export const structures = new VoxelBatch(6000);
 structures.mesh.setEnabled(false);

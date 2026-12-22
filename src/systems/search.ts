@@ -16,14 +16,17 @@ const names = {
   water: "Вода",
   fuel: "Канистра",
   wood: "Доска",
+  molotov:"Коктейль",
 };
 export function contents(o: Prop) {
   const rng = seeded(o.x + (o.floor ?? 1) * 31, o.z);
-  return (Object.keys(names) as (keyof typeof names)[])
+  const choices:{k:keyof typeof names;rank:number;id:string}[]=(Object.keys(names) as (keyof typeof names)[]).filter(k=>k!=="molotov")
     .map((k) => ({ k, rank: rng(), id: o.id + "/" + k }))
     .sort((a, b) => a.rank - b.rank)
-    .slice(0, 3)
-    .filter((v) => !collected.has(v.id));
+    .slice(0,3);
+  // Rare additional game loot, independent of the legacy three items.
+  if(rng()<.24)choices.push({k:"molotov" as const,rank:1,id:o.id+"/molotov"});
+  return choices.filter(v=>!collected.has(v.id));
 }
 export function collect(o: Prop, only?: string) {
   for (const { k, id } of contents(o))

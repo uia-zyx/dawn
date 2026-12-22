@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 from episode_fixture import start_at_bus
 from field_fixture import solve_radio
 
-html=Path(__file__).resolve().parents[1]/"dist/index.html"
+html=Path(os.environ.get("DAWN_TEST_HTML", Path(__file__).resolve().parents[1]/"dist/index.html"))
 with sync_playwright() as api:
     browser=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
     page=browser.new_page(offline=True,viewport={"width":1080,"height":740})

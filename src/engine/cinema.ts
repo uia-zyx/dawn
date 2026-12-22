@@ -1,4 +1,10 @@
-import { openingCrash } from "../config/filmBlocking";
+import { clearFireVisuals } from "./fireVisual";
+import {
+  campWard,
+  ferryFrame,
+  openingCrash,
+  radioFrame,
+} from "../config/filmBlocking";
 import { drawFrame, armFrameCheck } from "./frame";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -12,7 +18,7 @@ import {
   filmAltitude as altitude,
   filmLight,
 } from "./filmLight";
-import { drawPerson, localBox } from "./models";
+import { drawPerson, localBody, localBox } from "./models";
 import { keys } from "../systems/input";
 import { suspendGameplayLights } from "./lighting";
 import { noise, sound } from "../systems/audio";
@@ -111,19 +117,19 @@ function score() {
   }
 }
 export function filmFrame(dt: number) {
+  clearFireVisuals();
   if (!paused) time += Math.min(0.2, dt);
   if (time >= shotDuration) {
     nextShot();
     return;
   }
   if (!paused) score();
+  const progress = time / shotDuration;
   const [set, heading, subtitle] = shots[index],
     reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches,
-    u = reducedMotion
-      ? 0.4
-      : (time / shotDuration) ** 2 * (3 - (2 * time) / shotDuration);
+    u = reducedMotion ? 0.4 : progress ** 2 * (3 - 2 * progress);
   const ward = set === "ward",
     receiver = set === "receiver",
     lab = set === "lab" || ward || receiver,
@@ -163,28 +169,28 @@ export function filmFrame(dt: number) {
       angle,
       hp: 100,
       type: kind,
-      step: time * 9 + x,
+      step: (reducedMotion ? 0 : time) * 9 + x,
       moving: run,
       outfit,
     };
     drawPerson(person, kind === "infected");
     if (kind === "civilian") {
-      localBox(
+      localBody(
         person,
         0,
         1.85,
         0,
-        0.61,
-        0.18,
-        0.6,
+        0.53,
+        0.19,
+        0.52,
         medic ? 0xc3b89f : 0x44332f,
       );
-      localBox(
+      localBody(
         person,
         0,
         1.19,
         0.03,
-        medic ? 0.78 : 0.21,
+        medic ? 0.73 : 0.21,
         0.29,
         0.57,
         medic ? 0xc9c5ac : 0xb4784f,
@@ -202,7 +208,7 @@ export function filmFrame(dt: number) {
     for (let z = -4; z <= 6; z++) box(0, 0.003, z, 12, 0.012, 0.018, 0x232e34);
   }
   if (set === "crash") {
-    const shot = openingCrash(time / shotDuration, reducedMotion);
+    const shot = openingCrash(progress, reducedMotion);
     if (!paused) {
       if (!(cues & 16)) {
         cues |= 16;
@@ -401,8 +407,8 @@ export function filmFrame(dt: number) {
     }
     box(1.6, 1.76, -3.92, 0.13, 3.5, 0.13, 0x4f5656);
     box(1.6, 3.23, -3.79, 0.42, 0.71, 0.35, 0x252f32);
-    box(1.6, 3.42, -3.60, 0.17, 0.16, 0.07, 0x7d4639);
-    box(1.6, 3.13, -3.60, 0.17, 0.16, 0.07, 0x8cdd93);
+    box(1.6, 3.42, -3.6, 0.17, 0.16, 0.07, 0x7d4639);
+    box(1.6, 3.13, -3.6, 0.17, 0.16, 0.07, 0x8cdd93);
     if (!reducedMotion) {
       for (let i = 0; i < 38; i++) {
         const rx = Math.sin(i * 37.17) * 11,
@@ -420,8 +426,8 @@ export function filmFrame(dt: number) {
       }
     }
   } else if (set === "ferry") {
-    const near = u * 0.36;
-    pan(7.7 - near * 2.7, 4.7 - near * 1.7, 9.3 - near, 0.34, 0.6, -1.7);
+    const ferry = ferryFrame(progress, reducedMotion);
+    pan(...ferry.camera);
     box(0, 0.015, -0.85, 70, 0.06, 16.3, 0x3f6064);
     box(0, 0.13, 7.2, 70, 0.25, 5.5, 0x525a4c);
     box(0, 0.19, -12.1, 70, 0.38, 5.4, 0x4c554d);
@@ -454,7 +460,22 @@ export function filmFrame(dt: number) {
         box(x, 0.44, 5.35 - j * 1.16, 0.19, 1.05, 0.17, 0x756750);
       box(x, 0.97, 1.8, 0.11, 0.08, 7.28, 0x786653);
     }
-    const ferryZ = -4.25 + 0.22 * u;
+    const ferryZ = ferry.ferryZ;
+    if (!reducedMotion) {
+      for (let i = 0; i < 10; i++) {
+        const wake = i / 10;
+        box(
+          -0.74 + wake * 1.75,
+          0.064,
+          ferryZ - 1.46 - wake * 1.4,
+          0.7 + 0.8 * wake,
+          0.013,
+          0.047,
+          i % 2 ? 0x7d9690 : 0x607a77,
+          wake * 0.26,
+        );
+      }
+    }
     box(-1.57, 0.35, ferryZ, 6.2, 0.5, 2.63, 0x655b46);
     box(-1.52, 0.63, ferryZ, 6.1, 0.19, 2.52, 0xa38960);
     box(-3.34, 1.25, ferryZ, 2.06, 1.14, 1.48, 0x626e64);
@@ -475,7 +496,7 @@ export function filmFrame(dt: number) {
       0.29,
       reducedMotion || time % 1.6 < 0.62 ? 0xf8cc76 : 0x775436,
     );
-    actor(0.15, 5.11, Math.PI, "civilian");
+    actor(0.15, ferry.personZ, Math.PI, "civilian", ferry.walking);
     for (let i = -5; i <= 5; i++) {
       const x = i * 3.1,
         d = -10.2 + Math.cos(i * 3.4) * 1.4;
@@ -485,8 +506,8 @@ export function filmFrame(dt: number) {
   } else if (ward) {
     const letter = heading.includes("СЕГОДНЯ");
     const camp = heading.includes("ЛАГЕРЬ");
-    if (camp)
-      pan(1.0 - u * 0.38, 2.82 - u * 0.33, 6.55 - u * 1.01, 0.5, 0.91, -0.78);
+    const bedside = campWard(progress, reducedMotion);
+    if (camp) pan(...bedside.camera);
     else if (letter)
       pan(2.61 - u * 0.86, 2.3 + u * 0.11, 1.73 - u * 0.36, 1.1, 1.3, -0.56);
     else pan(3.15 - u * 1.5, 2.2 - u * 0.38, 5.08 - u * 0.86, 0, 1.13, -0.37);
@@ -519,7 +540,23 @@ export function filmFrame(dt: number) {
       box(2.14, 1.47, -2.81, 0.68, 0.51, 0.02, 0xe4ddba);
       box(2.14, 1.46, -2.794, 0.23, 0.36, 0.015, 0x944c41);
       box(2.14, 1.46, -2.791, 0.4, 0.12, 0.015, 0x944c41);
-      actor(1.49, -0.28, -0.75, "civilian", false, 2, true);
+      actor(
+        bedside.ninaX,
+        bedside.ninaZ,
+        bedside.ninaYaw,
+        "civilian",
+        bedside.walking,
+        2,
+        true,
+      );
+      const chart = {
+        x: bedside.ninaX,
+        z: bedside.ninaZ,
+        angle: bedside.ninaYaw,
+      };
+      localBox(chart, 0.27, 1.03, 0.31, 0.25, 0.32, 0.05, 0x8c704e);
+      localBox(chart, 0.27, 1.03, 0.342, 0.19, 0.25, 0.024, 0xd8d4b8);
+      localBox(chart, 0.27, 1.154, 0.355, 0.12, 0.027, 0.027, 0x717977);
       if (!paused && time >= 0.88 && !(cues & 4)) {
         cues |= 4;
         sound(470, 0.15, 0.043, "sine");
@@ -534,7 +571,9 @@ export function filmFrame(dt: number) {
         0.979 + breath,
         -0.756,
         0.092,
-        time < 0.32 && !reducedMotion ? 0.012 : 0.032,
+        (camp ? bedside.eyesOpen : reducedMotion || time >= 0.32)
+          ? 0.032
+          : 0.012,
         0.016,
         0x463533,
       );
@@ -590,15 +629,10 @@ export function filmFrame(dt: number) {
   } else if (receiver) {
     const camp = heading.startsWith("ЛАГЕРЬ");
     const playback = camp || heading.includes("ЗАПИСЬ");
-    pan(
-      camp ? 1.26 - u * 0.53 : 0.87 - u * 0.37,
-      1.51 - u * 0.09,
-      2.55 - u * 0.52,
-      0,
-      1.09,
-      0,
-    );
-    if (camp && !paused && time >= 0.35 && !(cues & 8)) {
+    const radio = radioFrame(progress, reducedMotion);
+    if (playback) pan(...radio.camera);
+    else pan(0.87 - u * 0.37, 1.51 - u * 0.09, 2.55 - u * 0.52, 0, 1.09, 0);
+    if (camp && !paused && radio.onAir && !(cues & 8)) {
       cues |= 8;
       noise(0.33, 0.058);
       sound(615, 0.22, 0.042, "triangle");
@@ -618,16 +652,20 @@ export function filmFrame(dt: number) {
         0.008,
         0xd1ae68,
       );
-    const needle =
-      playback && !reducedMotion ? 0.02 + Math.sin(time * 7) * 0.043 : 0.02;
+    const needle = playback
+      ? -0.41 +
+        0.43 * radio.search +
+        (radio.onAir && !reducedMotion ? 0.019 * Math.sin(time * 7) : 0)
+      : 0.02;
     box(needle, 1.118, 0.301, 0.014, 0.095, 0.013, 0xea6e42);
     if (playback) {
-      const live = reducedMotion || Math.sin(time * 4.5) > -0.35;
+      const live = radio.onAir;
       box(-0.63, 1.165, 0.301, 0.071, 0.069, 0.035, live ? 0xff5442 : 0x803b2c);
       for (let i = 0; i < 11; i++) {
         const h = Math.max(
           0.012,
-          (0.045 + 0.026 * Math.sin(i * 2.37 + time * 8)) * Number(live),
+          (0.053 + 0.039 * Math.sin(i * 2.37 + radio.phase * 58)) *
+            radio.carrier,
         );
         box(
           -0.41 + i * 0.032,
@@ -669,7 +707,12 @@ export function filmFrame(dt: number) {
         );
       }
     }
-    actor(-0.94, -0.4, 0.15 + Math.sin(time) * 0.38, "civilian");
+    actor(
+      -0.94,
+      -0.4,
+      0.15 + (reducedMotion ? 0 : Math.sin(time) * 0.38),
+      "civilian",
+    );
     box(0, 0.6, 0.5, 4, 1.16, 0.85, 0x775345);
     box(0.65, 1.64, 0.5, 1.44, 0.95, 0.45, 0x192832);
     box(0.65, 1.65, 0.74, 1.28, 0.75, 0.04, 0x153941);
@@ -903,12 +946,30 @@ export function filmFrame(dt: number) {
         0.42,
         0.42,
         0.42,
-        Math.sin(time * 5) > 0 ? 0xff492b : 0x812d27,
+        reducedMotion || time % 2.5 < 0.72 ? 0xff492b : 0x812d27,
       );
       if (set === "station") {
-        pan(-2 + 4 * u, 1.5 + 3 * u, 6 + u * 6, 1, 1.6 + u * 3, -2);
-        actor(-1, 0, 2.7, "hero");
-        actor(0.7, -0.7, -1, "civilian");
+        // Begin at eye level on the two people; lift to reveal the tower above them.
+        const rise = reducedMotion ? 0.42 : Math.max(0, (u - 0.24) / 0.76);
+        const lookUp = rise * rise * (3 - 2 * rise);
+        const step = Math.min(1, u / 0.41);
+        const walk = step * step * (3 - 2 * step);
+        pan(
+          -2 + 3.2 * u,
+          1.7 + 3.3 * lookUp,
+          7.3 + lookUp * 5.7,
+          0.35 + lookUp * 2.7,
+          1.22 + lookUp * 4.78,
+          -0.38 - lookUp * 3.85,
+        );
+        actor(
+          -1.75 + walk * 0.74,
+          0.75 - walk * 0.74,
+          2.52 - lookUp * 0.33,
+          "hero",
+          !reducedMotion && step < 1,
+        );
+        actor(0.7, -0.7, -0.96 + lookUp * 3.1, "civilian");
       } else {
         pan(7 - 10 * u, 6 - 4 * u, 13 - 5 * u, 0, 1, -1);
         const crowd =

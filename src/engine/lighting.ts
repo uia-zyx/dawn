@@ -1,3 +1,5 @@
+import { cloudLighting } from "../config/cloudCover";
+import { suspendCloudShadows, updateCloudShadows } from "./cloudShadows";
 import { valleyLight, sunlightDirection } from "../config/valleyLight";
 import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
@@ -31,20 +33,23 @@ let lastHeadlight=-Infinity;
 function keepLight(light:PointLight|SpotLight,active:boolean){
   if(light.isEnabled()!==active)light.setEnabled(active);
 }
+const reduceCloudMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 export function lighting() {
   const p = w.player,
     t = w.elapsed;
   const palette=valleyLight(w.dayTime,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
   const {sun:sunAbove,sunset,warmth:warm,dark:night}=palette;
-  ambient.diffuse.set(.84-night*.26+warm*.04, .91-night*.19, 1);
-  ambient.groundColor.set(.36+warm*.09,.39+warm*.014,.47-warm*.035);
-  sun.diffuse.set(1-night*.43,.97-night*.12-warm*.27,.90+night*.10-warm*.49);
+  updateCloudShadows(scene, cloudLighting(t, sunAbove, sky.storm, sky.rain, sky.snow,
+    w.lightning, w.shadows, reduceCloudMotion.matches));
+  ambient.diffuse.set(.90-night*.29+warm*.025, .94-night*.22, 1);
+  ambient.groundColor.set(.41+warm*.10,.43+warm*.025,.49-warm*.045);
+  sun.diffuse.set(1-night*.43,.96-night*.12-warm*.24,.84+night*.16-warm*.43);
   const direction=sunlightDirection(w.dayTime);
   setSunAnchor(p.x,elevation(p.x,p.z)+Math.min(9,playerHeight()*.6),p.z,direction.x,direction.y,direction.z);
   const day=Math.max(.08+sunset*.44,Math.min(1,sunAbove*1.48));
-  ambient.intensity=(1-night)*(.39+day*sky.light*.36+sunset*.28)
+  ambient.intensity=(1-night)*(.42+day*sky.light*.40+sunset*.31)
     +night*.36+w.lightning*1.4;
-  sun.intensity=night*.24+(1-night)*(day*sky.light*.90+warm*.38)+w.lightning*3;
+  sun.intensity=night*.24+(1-night)*(day*sky.light*.98+warm*.45)+w.lightning*3;
   // Real distant geometry and weather receive a warm valley haze.
   // No image plane or background photograph is used in the playable world.
   const blend=sunset*.39+warm*.08;
@@ -54,10 +59,10 @@ export function lighting() {
     scene.fogColor.b*(1-blend)+.29*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
-  scene.imageProcessingConfiguration.contrast=1.055+warm*.045;
+  scene.imageProcessingConfiguration.contrast=1.055+warm*.07;
   scene.imageProcessingConfiguration.exposure=1.03+night*.10+sunset*.14;
   const sources = w.fires
-    .filter((f) => dist(f, p) < 18)
+    .filter((f) => (f.start===undefined||f.start<=t)&&dist(f, p) < 18)
     .map((f) => ({ ...f, y: 1.2, power: 4 + 0.45 * Math.sin(t * 19) }));
   for(const car of w.cars)
     if((car.fire??0)>0 && dist(car,p)<16 && waterDepth(car)<=.10)
@@ -113,8 +118,12 @@ export function lighting() {
 // Skip inactive gameplay sources during a cut so they cannot occupy the
 // block material's limited light slots ahead of the cinematic key and fill.
 export function suspendGameplayLights() {
+  const restoreClouds = suspendCloudShadows();
   const sources = [...torches, headlight];
   const enabled = sources.map(source => source.isEnabled());
   for (const source of sources) source.setEnabled(false);
-  return () => sources.forEach((source, i) => source.setEnabled(enabled[i]));
+  return () => {
+    restoreClouds();
+    sources.forEach((source, i) => source.setEnabled(enabled[i]));
+  };
 }

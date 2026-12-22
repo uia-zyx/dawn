@@ -110,7 +110,7 @@ export function inventory() {
   list.push(["Закрыть", resumeGame]);
   show(
     "Рюкзак",
-    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Канистры ×${s.fuel} · слито ${w.fuelStock.toFixed(1)} л  Дерево ×${s.wood}\n\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
+    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Канистры ×${s.fuel} · слито ${w.fuelStock.toFixed(1)} л  Дерево ×${s.wood}\n\nКоктейли ×${s.molotov}  ·  B — бросить\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
     list,
   );
 }

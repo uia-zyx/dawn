@@ -13,9 +13,14 @@ test("the day has nine actual tasks and twenty checked interactions, not a holdi
     expect(officeAnswer(task,task.solution)).toBe(true);
     expect(officeAnswer(task,[])).toBe(false);
     expect(officeAnswer(task,["_"])).toBe(false);
+    expect(task.solution.every(answer => task.options.includes(answer))).toBe(true);
+    if(task.mode==="evidence"){
+      expect(new Set(task.options).size).toBeGreaterThanOrEqual(3);
+      for(const decoy of task.options.filter(x=>!task.solution.includes(x))) expect(officeAnswer(task,[decoy])).toBe(false);
+    }
     if(task.mode==="sequence")expect(officeAnswer(task,[...task.solution].reverse())).toBe(false);
   }
-  expect(modes).toEqual(new Set(["select","sequence","text"]));
+  expect(modes).toEqual(new Set(["select","sequence","evidence"]));
 });
 test("the peaceful itinerary crosses a connected city and takes meaningful travel",()=>{
   for(const seed of ["dawn","winter","Лесогорск","signal","office-5"]){

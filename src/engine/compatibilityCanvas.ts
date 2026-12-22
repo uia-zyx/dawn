@@ -1,5 +1,6 @@
+import { fireVisuals } from "./fireVisual";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { dynamic, structures, scene, type VoxelBatch } from "./render";
+import { bodyVolumes, dynamic, structures, scene, type VoxelBatch } from "./render";
 import { chunks } from "./world";
 
 type Pixel = [x: number, y: number, d: number];
@@ -69,6 +70,19 @@ function drawBox(
   ];
   if (p.some((v) => !v)) return;
   const points = p as Pixel[];
+  if(box.source===bodyVolumes){
+    const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
+    const x=Math.min(...xs),y=Math.min(...ys);
+    const w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+    if(w>0&&h>0){
+      const base=rgb(c[j]*255,c[j+1]*255,c[j+2]*255);
+      ctx.beginPath();
+      ctx.roundRect(x,y,w,h,Math.min(w,h)*.35);
+      ctx.fillStyle=style(base,.93,box.depth,film);
+      ctx.fill();
+    }
+    return;
+  }
   const sides = faces
     .map(([a, b, c, d, shade]) => ({
       points: [points[a], points[b], points[c], points[d]],
@@ -168,6 +182,18 @@ export function paintCompatibility(camera: Camera, film: boolean) {
   }
   if (!film) add(structures);
   add(dynamic);
+  add(bodyVolumes);
   boxes.sort((a, b) => b.depth - a.depth);
   for (const box of boxes) drawBox(ctx, project, box, film);
+  if(!film)for(const f of fireVisuals){
+    const p=project(f.x,f.y,f.z),size=project(f.x+f.w*.5,f.y,f.z);
+    if(!p||!size)continue;
+    const r=Math.max(2,Math.abs(size[0]-p[0]));
+    ctx.save();ctx.translate(p[0],p[1]);ctx.scale(1,f.h/Math.max(.1,f.w));
+    const gradient=ctx.createRadialGradient(0,0,0,0,0,r);
+    if(f.style===2){gradient.addColorStop(0,"#514a44aa");gradient.addColorStop(1,"#514a4400");}
+    else if(f.style===1){gradient.addColorStop(0,"#a64c2188");gradient.addColorStop(1,"#ac4e1400");}
+    else{gradient.addColorStop(0,"#fff3a8ee");gradient.addColorStop(.55,"#ff913ce0");gradient.addColorStop(1,"#ff6a1200");}
+    ctx.fillStyle=gradient;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();
+  }
 }

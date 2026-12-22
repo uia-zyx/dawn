@@ -10,8 +10,6 @@
 .desk-main dd { margin:.23rem 0 0; }
 .desk-main h3 { margin:.35rem 0; font-size:1.27rem; letter-spacing:0; color:#e8f3e8; }
 .desk-main section p { font:inherit; margin:.35rem 0 .85rem; text-wrap:pretty; }
-.desk-field { display:flex; flex-direction:column; gap:.45rem; color:#c8dfd1; }
-.desk-field input { user-select:text; background:#091410; color:#f2ffef; border:1px solid #819e91; border-radius:3px; padding:.65rem; font:16px monospace; }
 .desk-options, .desk-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
 .desk-options button,.desk-actions button { width:auto; letter-spacing:0; padding:.5rem .68rem; border:1px solid #587b6b; font:600 14px/1.2 system-ui,sans-serif; border-radius:3px; text-transform:none; }
 .desk-options button[aria-pressed=true] { border-color:#81dbb5; background:#295141; color:#effff5; }
@@ -20,3 +18,5 @@
 .desk-feedback { margin:.65rem 0 0; padding:.5rem .7rem; border-left:3px solid #d6a25f; background:#2a251e; color:#f4d0a6; }
 .desk-feedback.ok { border-color:#8fdbac; background:#20382c; color:#d5f8e3; }
 @media(max-width:620px) { .desk-main{grid-template-columns:1fr;padding:.8rem;gap:.8rem;} .desk-main aside{border-right:0;border-bottom:1px solid #486057;padding-right:0;padding-bottom:.65rem;} }
+
+.desk-evidence button { min-width:5.1rem; min-height:44px; font-family:monospace; font-size:1rem; }

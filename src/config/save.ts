@@ -56,7 +56,8 @@ export const schema = z.object({
   rawWater: num.default(0),
   fish: num.default(0),
   fuelStock: num.min(0).max(60).default(0),
-  fires: z.array(point.extend({ until: num, brush: flag.optional() })).default([]),
+  fires: z.array(point.extend({ until: num, brush: flag.optional(),
+    start:num.optional(), origin:point.optional(), ignited:flag.optional() })).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   ruts: z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),num.min(0).max(.42)])).max(45000).default([]),
   layout: z.int().default(3),
@@ -73,6 +74,7 @@ export const schema = z.object({
       parts: num,
       bandages: num,
       fuel: num,
+      molotov: z.int().min(0).default(2),
     })
     .default(initialSupplies),
   vitals: z

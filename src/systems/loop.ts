@@ -1,3 +1,4 @@
+import { updateIncendiary } from "./incendiary";
 import { updateCityLife } from "./cityLife";
 import { episodeActive, peaceful } from "../config/episode";
 import { updateEpisodePeople } from "./episode";
@@ -79,6 +80,8 @@ export function loop(now: number) {
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
     flushTrampledGrass();
     refreshRuts();
+    updateIncendiary(dt);
+    if(world.state!=="playing")return;
     if(episodeActive(world.episode)){
       updateEpisodePeople(dt);
       if(!peaceful(world.episode))updatePeople(dt,true);

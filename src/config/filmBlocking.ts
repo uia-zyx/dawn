@@ -28,6 +28,7 @@ export function openingCrash(progress: number, reducedMotion: boolean) {
       : mix(-6.0, 0.8, distanceUnderBraking);
   const turn = ease(span(t, 0.52, 0.84));
   const near = ease(span(t, 0.18, 0.65));
+  const urgency = ease(span(t, 0.47, 0.61));
   const aftermath = t >= crashBeats.reveal;
   return {
     vanX,
@@ -46,9 +47,9 @@ export function openingCrash(progress: number, reducedMotion: boolean) {
     camera: aftermath
       ? [-3.6 + 0.65 * ease(span(t, 0.74, 1)), 4.8, 8.3, 0.9, 0.52, 0.95]
       : [
-          -8.7 + 4.6 * near,
-          6.1 - 2.8 * near,
-          13.2 - 5.3 * near,
+          -8.7 + 4.5 * near + 0.35 * urgency,
+          6.1 - 2.58 * near - 0.38 * urgency,
+          13.2 - 5.0 * near - 0.62 * urgency,
           -6.0 + 5.7 * near,
           0.72,
           0.9,
@@ -64,4 +65,74 @@ export function subtitleSpeaker(subtitle: string) {
   return match
     ? { speaker: match[1], text: match[2] }
     : { speaker: null, text: subtitle };
+}
+
+// Camera poses share one coordinate system: camera position followed by focal point.
+type Pose = [number, number, number, number, number, number];
+type Keyframe = [time: number, pose: Pose];
+function cameraTrack(time: number, frames: readonly Keyframe[]): Pose {
+  for (let i = 1; i < frames.length; i++) {
+    const [end, to] = frames[i];
+    if (time <= end) {
+      const [start, from] = frames[i - 1];
+      const blend = ease(span(time, start, end));
+      return from.map((value, axis) => mix(value, to[axis], blend)) as Pose;
+    }
+  }
+  return frames[frames.length - 1][1];
+}
+
+const wardTrack: Keyframe[] = [
+  [0, [0.95, 3.12, 6.72, 0.06, 0.92, -0.82]],
+  [0.34, [0.7, 2.7, 5.86, 0.23, 1.03, -0.57]],
+  [0.72, [0.51, 2.37, 5.15, 0.58, 1.12, -0.39]],
+  [1, [0.35, 2.26, 5.01, 0.57, 1.08, -0.44]],
+];
+
+const radioTrack: Keyframe[] = [
+  [0, [1.5, 1.73, 2.96, 0.18, 1.03, 0]],
+  [0.42, [0.76, 1.49, 2.55, -0.08, 1.08, 0.03]],
+  [1, [0.38, 1.42, 2.17, -0.11, 1.09, 0.03]],
+];
+
+const ferryTrack: Keyframe[] = [
+  [0, [7.6, 4.65, 9.3, 0.34, 0.62, -1.7]],
+  [0.44, [6.8, 4.1, 8.44, 0.2, 0.84, -2.13]],
+  [1, [5.55, 3.51, 7.91, -0.63, 0.95, -2.61]],
+];
+
+export function campWard(progress: number, reducedMotion: boolean) {
+  const t = reducedMotion ? 0.45 : clamp(progress);
+  const approach = ease(span(t, 0.1, 0.38));
+  const respond = ease(span(t, 0.61, 0.81));
+  return {
+    camera: cameraTrack(t, wardTrack),
+    ninaX: mix(2.28, 1.03, approach),
+    ninaZ: mix(0.94, 0.2, approach),
+    ninaYaw: mix(mix(-1.72, -0.99, approach), -0.17, respond),
+    walking: !reducedMotion && t > 0.1 && t < 0.38,
+    eyesOpen: t >= 0.095 && !(t > 0.63 && t < 0.65),
+  };
+}
+
+export function radioFrame(progress: number, reducedMotion: boolean) {
+  const t = reducedMotion ? 0.55 : clamp(progress);
+  return {
+    camera: cameraTrack(t, radioTrack),
+    search: ease(span(t, 0.02, 0.23)),
+    onAir: t >= 0.23,
+    carrier: t >= 0.23 ? 0.58 + 0.42 * Math.sin(t * 85) ** 2 : 0,
+    phase: reducedMotion ? 0.21 : t,
+  };
+}
+
+export function ferryFrame(progress: number, reducedMotion: boolean) {
+  const t = reducedMotion ? 0.47 : clamp(progress);
+  const approach = ease(span(t, 0.03, 0.65));
+  return {
+    camera: cameraTrack(t, ferryTrack),
+    ferryZ: mix(-5.28, -3.49, approach),
+    personZ: mix(5.11, 3.46, ease(span(t, 0.12, 0.62))),
+    walking: !reducedMotion && t > 0.12 && t < 0.62,
+  };
 }

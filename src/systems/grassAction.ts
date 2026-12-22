@@ -14,7 +14,7 @@ let touched="",lastRefresh=-10,flatQueue:string[]=[];
 const chunkAt=(x:number,z:number)=>chunks.get(Math.floor(x/32)+","+Math.floor(z/32));
 function hasGrass(x:number,z:number){
   const t=terrain(x,z),kind=habitat(t);
-  return t.edge>=.35&&t.road>=4.6&&kind!=="snow"&&kind!=="rock"&&
+  return t.edge>=.35&&(!t.surface||t.surface==="park")&&t.road>=4.6&&kind!=="snow"&&kind!=="rock"&&
     !atBuilding({x,z},.45)&&!excavated.has(cell(x,z));
 }
 export function trampleGrass(dx:number,dz:number){
@@ -49,13 +49,19 @@ export function igniteGrass(){
   const x=Math.floor(p.x+Math.sin(p.angle)*2.4)+.5,z=Math.floor(p.z+Math.cos(p.angle)*2.4)+.5;
   if(!hasGrass(x,z)||atBuilding({x,z},1.6)||grassMark(collected,cell(x,z))==="ash")
     return notify("Здесь нет травы для поджога");
+  if(!scorchGrass(x,z,1.5))return;
+  w.supplies.wood--;w.fires.push({x,z,until:w.elapsed+9,brush:true});
+  notify("Трава горит · огонь погаснет сам");save();
+}
+// One bounded material update per chunk, persisted via existing grass marks.
+export function scorchGrass(x:number,z:number,radius:number){
   const touchedChunks=new Set<Chunk>();
-  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
-    const px=x+dx,pz=z+dz,c=chunkAt(px,pz);
+  const r=Math.ceil(radius);
+  for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){
+    const px=Math.floor(x)+.5+dx,pz=Math.floor(z)+.5+dz,c=chunkAt(px,pz);
+    if(Math.hypot(px-x,pz-z)>radius+.18*Math.sin(px*13+pz*7))continue;
     if(c&&hasGrass(px,pz)&&markGrass(collected,cell(px,pz),"ash"))touchedChunks.add(c);
   }
-  if(!touchedChunks.size)return;
-  w.supplies.wood--;w.fires.push({x,z,until:w.elapsed+9,brush:true});
   for(const c of touchedChunks){landscape(c);c.dirty=true;}
-  notify("Трава горит · огонь погаснет сам");save();
+  return touchedChunks.size>0;
 }

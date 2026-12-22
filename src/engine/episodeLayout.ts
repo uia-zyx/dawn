@@ -1,5 +1,6 @@
+import { campBasin } from "./massifs";
 import { planOfficeDay, type OfficeDay } from "./officeLayout";
-import { sites, shore, roadDistance, terrain, type Site } from "./region";
+import { sites, shore, roadDistance, terrain, setCampBasin, type Site } from "./region";
 import { route } from "../config/route";
 import { sample, seedKey } from "./scenery";
 import type { Point } from "./types";
@@ -40,7 +41,8 @@ export let episodeMap:
     }
   | undefined;
 
-export function planEpisode(seed: string) {
+export function planEpisode(seed: string, aftermath=false) {
+  setCampBasin();
   const town = sites.filter((s) => Math.hypot(s.x, s.z) < 610 && !s.village);
   const local = (town.length >= 8 ? town : sites).filter((s) => !s.village);
   const house =
@@ -346,6 +348,7 @@ export function planEpisode(seed: string) {
     cars,
     office,
   };
+  setCampBasin(campBasin(center,trail,clues,stop),aftermath);
   return episodeMap;
 }
 function sideways(i: number) {

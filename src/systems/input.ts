@@ -2,6 +2,7 @@ import { disarmed } from "./episode";
 import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
 import { throwLure } from "./lure";
 import { drainFuel, refuel } from "./fuel";
+import { throwIncendiary } from "./incendiary";
 import { igniteGrass } from "./grassAction";
 import { excavate } from "./excavate";
 import { weapons } from "../config/weapons";
@@ -85,7 +86,7 @@ addEventListener("keydown", (e) => {
   }
 
   if (world.state !== "playing") return;
-  if(disarmed()&&(["KeyG","KeyV","KeyX","KeyL","KeyR","KeyI","KeyP","KeyF","KeyT","KeyY"].includes(code)||code.startsWith("Digit")))return;
+  if(disarmed()&&(["KeyG","KeyV","KeyX","KeyL","KeyB","KeyR","KeyI","KeyP","KeyF","KeyT","KeyY"].includes(code)||code.startsWith("Digit")))return;
 
   if (world.lift && ["KeyE", "KeyG", "KeyQ"].includes(code)) return;
   if (world.floor > 1 && ["KeyG", "KeyQ"].includes(code)) return;
@@ -99,6 +100,7 @@ addEventListener("keydown", (e) => {
   if (code === "KeyT") return drainFuel();
   if (code === "KeyY") return refuel();
   if (code === "KeyL") return igniteGrass();
+  if (code === "KeyB") return throwIncendiary(mouse.x,mouse.y);
   if (code === "KeyR") reload();
   if (code === "KeyF") heal();
 

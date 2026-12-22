@@ -1,3 +1,4 @@
+import { compoundNames, placeCompound, type CompoundKind } from "./compoundPlan";
 import { authoredPath } from "./authoredDistrict";
 import { cityBlockAt, cityClass, cityPark, cityStreetCrossing, localCityRoadDistance, planCity, roadBuckets, type CityPlan, type CityStreet, type Landmark, type UrbanClass } from "./urbanPlan";
 import { rutAt } from "./ruts";
@@ -13,7 +14,7 @@ import { seedKey } from "./scenery";
 import { buildingCellSize } from "../config/polish";
 import { makeSiteIndex } from "./siteIndex";
 import { infrastructureTypes, planInfrastructure, spanCables, type Cable, type InfrastructureKind, type Pole, type Span } from "./infrastructurePlan";
-import { expeditionMassif, massifsForSeed, mountainRelief, smooth, withinMassif, type MountainRange } from "./massifs";
+import { campBasin, campFootpath, campRim, expeditionMassif, massifsForSeed, mountainRelief, smooth, withinMassif, type MountainRange } from "./massifs";
 
 export type Site = Point & {
   name: string;
@@ -25,6 +26,7 @@ export type Site = Point & {
   urban?: UrbanClass;
   landmark?: Landmark;
   infrastructure?: InfrastructureKind;
+  compound?: CompoundKind;
 };
 export const sites: Site[] = [];
 export const powerDistricts = new Map<string,{poles:Pole[];spans:Span[];cables:Map<string,Cable[]>}>();
@@ -124,6 +126,8 @@ function path(a: Point, b: Point, owner?: LoadedSector) {
 }
 export function generate(seed: string) {
   regionSeed = seed;
+  prologueBasin=undefined;
+  prologueBasinActive=false;
   naturalMassif=massifsForSeed(seed);
   campaignMassif=undefined;
   mountainArterials.clear();
@@ -137,7 +141,7 @@ export function generate(seed: string) {
   indexedSites.clear();
   paths.clear();
   expandAround({ x: 0, z: 0 });
-  const legacy=sites.filter(s=>!s.urban&&!s.infrastructure);
+  const legacy=sites.filter(s=>!s.urban&&!s.infrastructure&&!s.compound);
   const starts = legacy.filter(
     (s) =>
       s.kind === 4 &&
@@ -193,7 +197,12 @@ export function shore(x: number, z: number) {
   const lake = (0.62 - noise(x / 125 + 23, z / 125)) * 35;
   const fork = (((z + noise(x / 153, 92) * 31) % 510) + 510) % 510;
   const stream = Math.abs(fork - 255) - 5;
-  return Math.min(main, tributary, stream, Math.hypot(x, z) < 55 ? 100 : lake);
+  const raw=Math.min(main, tributary, stream, Math.hypot(x, z) < 55 ? 100 : lake);
+  const basin=basinAt(x,z);
+  if(!basin)return raw;
+  // Raised gravel causeway across stream shallows, wide enough to stay on while walking.
+  const track=campFootpath(basin,x,z);
+  return raw+Math.max(0,2.4-raw)*(1-smooth((track-2.8)/4));
 }
 function originalRoadDistance(x: number, z: number, list = paths.get(key(x,z))) {
   let best = 256;
@@ -233,10 +242,25 @@ export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDista
   if(block.park&&(Math.abs(x-block.x)<1.5||Math.abs(z-block.z)<1.5))return "parkPath";
   return block.use;
 }
+// Set only after the legacy prologue has selected its saved coordinates.
+let prologueBasin:ReturnType<typeof campBasin>|undefined;
+let prologueBasinActive=false;
+export function setCampBasin(basin?:ReturnType<typeof campBasin>,active=false) {
+  prologueBasin=basin;
+  prologueBasinActive=active;
+}
+export function activateCampBasin() {
+  prologueBasinActive=!!prologueBasin;
+}
+function basinAt(x:number,z:number) {
+  return prologueBasinActive&&prologueBasin&&withinMassif(prologueBasin,x,z)?prologueBasin:undefined;
+}
 let naturalMassif=massifsForSeed("dawn");
 let campaignMassif:MountainRange|undefined;
 export function mountainAt(x:number,z:number):MountainRange|undefined {
   if(campaignMassif&&withinMassif(campaignMassif,x,z))return campaignMassif;
+  const basin=basinAt(x,z);
+  if(basin)return basin;
   const candidate=naturalMassif(x,z);
   if(withinMassif(candidate,x,z))return candidate;
 }
@@ -264,18 +288,26 @@ function mountainRoadClearance(x:number,z:number) {
   }
   return smooth((Math.sqrt(best)-7)/143);
 }
+export function campClearing(x:number,z:number) {
+  const basin=basinAt(x,z);
+  return !!basin&&Math.hypot(x-basin.x,z-basin.z)<78;
+}
 export function terrain(x: number, z: number) {
-  const edge = shore(x, z), street=urbanRoadDistance(x,z),
-    road = Math.min(originalRoadDistance(x,z),street);
-  const surface=urbanSurface(x,z,road,street,edge);
+  const edge = shore(x, z), clearing=campClearing(x,z),
+    street=clearing?Infinity:urbanRoadDistance(x,z),
+    road = clearing?16:Math.min(originalRoadDistance(x,z),street);
+  const surface=clearing?undefined:urbanSurface(x,z,road,street,edge);
   const massif=mountainAt(x,z);
   const patch=noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36;
   const hills= .32+1.93*(.5+.5*noise(x/435,z/435))
     + 2.45*Math.max(0,noise(x/158,z/158))+.37*Math.max(0,noise(x/52,z/52));
   const shoreGrade=smooth((edge-2)/18);
   const rolling=hills*shoreGrade*smooth((road-4)/12)*clamp((Math.hypot(x,z)-36)/30,0,1);
+  const basin=massif===prologueBasin?prologueBasin:undefined;
+  const track=basin?campFootpath(basin,x,z):Infinity;
   const relief=massif&&edge>2&&road>4&&!surface
-    ? mountainRelief(massif,x,z,noise)*shoreGrade*smooth((road-4)/12)*mountainRoadClearance(x,z):0;
+    ? (basin ? campRim(basin,x,z,track,noise) : mountainRelief(massif,x,z,noise)*mountainRoadClearance(x,z))
+      *shoreGrade*smooth((road-4)/12):0;
   const h=rolling+relief;
   const cold=massif?smooth((h-massif.snowline*.42)/(massif.snowline*1.6)):0;
   const snowline=massif?massif.snowline+noise(x/120,z/120)*7+patch*4:Infinity;
@@ -289,6 +321,7 @@ export function terrain(x: number, z: number) {
     h: surface ? h*(surface==="park"?.23:0) : h,
     cold,
     massif:massif?.name,
+    campPath:track<2.8&&!surface&&road>4,
     snowline,
     patch,
     forest:
@@ -513,6 +546,21 @@ export function expandAround(p: Point) {
       for(const p of infra.places){
         const def=infrastructureTypes[p.infrastructure];
         const site:Site={...p,kind:def.kind,name:def.label,floors:1};
+        sites.push(site);owner.sites.push(site);indexedSites.add(site);
+      }
+      const complex=placeCompound(seedKey(regionSeed),a,b,hub,(p,r)=>{
+        if(owner.sites.some(s=>Math.max(Math.abs(s.x-p.x),Math.abs(s.z-p.z))<r+s.radius+14)||
+          onHighway(p.x,p.z,hub,ends,r*1.45+13)||mountainAt(p.x,p.z))return false;
+        for(const u of [-1,-.5,0,.5,1])for(const v of [-1,-.5,0,.5,1]){
+          const x=p.x+u*r,z=p.z+v*r;
+          if(shore(x,z)<5||owner.roads.some(q=>Math.abs(q.x-x)<5&&Math.abs(q.z-z)<5))return false;
+        }
+        // Keep access paths intact even if a lane crosses between the samples.
+        return !owner.roads.some(q=>Math.max(Math.abs(q.x-p.x),Math.abs(q.z-p.z))<r+6);
+      });
+      if(complex){
+        const site:Site={...complex,kind:complex.compound==="shelter"?3:17,
+          name:compoundNames[complex.compound],floors:1};
         sites.push(site);owner.sites.push(site);indexedSites.add(site);
       }
     }

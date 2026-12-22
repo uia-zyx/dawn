@@ -10,8 +10,9 @@ import { scriptActor, talkEpisode } from "./episode";
 import { storey, world as w } from "../engine/state";
 import { atBuilding, blocked, elevation, ruinKey } from "../engine/region";
 import { campVoice } from "../config/encounters";
-import { permissionKey } from "./encounterCamps";
-import { collected, destroyed } from "../engine/world";
+import { bandPatrol, bandProfile } from "../config/bands";
+import { angerBand, isBandMember, speakBand } from "./bands";
+import { destroyed } from "../engine/world";
 import { stairApproach, stairLane, stepZ } from "../engine/stairPlan";
 export const survivorFloor = (s: Survivor) => s.floor ?? 1;
 export function survivorHeight(s: Survivor) {
@@ -114,17 +115,12 @@ export function nearbyPerson() {
 export function speak(s: Survivor) {
   const scripted = scriptActor(s.id);
   if (scripted) return talkEpisode(scripted);
+  if(s.hp>0&&isBandMember(s))return speakBand(s);
   w.state = "reading";
   const actions: Action[] = [];
   const end = () => {
     save();
     resumeGame();
-  };
-  const safePassage=()=>{
-    if(s.dwelling?.kind!=="outlaws")return;
-    const id=s.dwelling.id;
-    collected.add(permissionKey(id));
-    for(const resident of w.people)if(resident.dwelling?.id===id)resident.hostile=false;
   };
   if (s.hp <= 0) {
     if (w.player.meds)
@@ -144,13 +140,10 @@ export function speak(s: Survivor) {
         () => {
           w.supplies.food--;
           s.hostile = false;
-          safePassage();
           end();
         },
       ]);
   } else {
-    if(s.dwelling?.kind==="outlaws"&&!collected.has(permissionKey(s.dwelling.id))&&w.supplies.food>0)
-      actions.push(["Отдать паёк за проход · 1",()=>{w.supplies.food--;safePassage();end();}]);
     if (acceptsEscort(roleOf(s), s.hp, s.hostile) || s.escort)
       actions.push([
         s.escort ? "Жди здесь" : "За мной",
@@ -204,7 +197,8 @@ export function speak(s: Survivor) {
 }
 export function wound(s: Survivor, damage: number, attacker = false) {
   if (attacker) {
-    if (!s.hostile) notify(nameOf(s) + " открывает ответный огонь");
+    if(isBandMember(s))angerBand(s.dwelling!.id,true);
+    else if (!s.hostile) notify(nameOf(s) + " открывает ответный огонь");
     s.hostile = true;
     stopEscort(s);
   }
@@ -376,6 +370,14 @@ function idle(s: Survivor, dt: number) {
     state.destination = undefined;
     state.next = w.elapsed + 3 + (s.id % 6);
   }
+  if(isBandMember(s)&&!s.hostile){
+    const band=s.dwelling!;
+    if(!bandProfile(band.id).patrolling)return;
+    const dest=bandPatrol(station,s.id,w.elapsed);
+    if(dist(s,dest)>.39&&!blocked(dest.x,dest.z)
+      &&!obstacleAt(dest.x,dest.z,.34,1)&&clearLine(s,dest,.29,1))run(s,dest,dt,1.65);
+    return;
+  }
   if (s.dwelling?.seated && !s.hostile) return;
   if (role === "patient" || (role === "civilian" && [2, 8, 11].includes(s.id)))
     return;
@@ -437,16 +439,18 @@ export function updatePeople(dt: number, scriptedOnly = false) {
       if (nearest < 10.5) flee(s, enemy, dt);
       continue;
     }
+    const band = isBandMember(s) ? s.dwelling : undefined;
     const target =
       sameFloor &&
       s.hostile &&
-      distance < 17 &&
+      distance < (band ? 21 : 17) &&
       clearLine(s, w.player, 0.06, floor)
         ? w.player
         : enemy;
     if (target) {
       s.angle = Math.atan2(target.x - s.x, target.z - s.z);
       if (s.cooldown <= 0) {
+        s.flash=.12;
         s.cooldown = 0.82 + 0.08 * (s.id % 4);
         noise(0.12, 0.06);
         sound(103, 0.09, 0.045);
@@ -462,9 +466,11 @@ export function updatePeople(dt: number, scriptedOnly = false) {
           target.hp -= 29;
           target.flash = 0.1;
           if (target.hp <= 0) killZombie(target, false);
-        } else hurtPlayer(8);
+        } else hurtPlayer(band ? 12 : 8);
         if (w.player.hp <= 0) return;
       }
+    } else if(band&&s.hostile&&sameFloor&&dist(band,w.player)<22&&dist(band,s)<22&&distance>3){
+      run(s,w.player,dt,2.45);
     } else if (s.escort && seekFloor(s, dt, w.player, w.floor)) continue;
     else if (sameFloor && s.escort && distance > 2.5) run(s, w.player, dt);
     else if (!scriptedOnly && !script) idle(s, dt);

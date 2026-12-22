@@ -4,10 +4,11 @@ from episode_fixture import start_at_bus
 from copy import deepcopy
 from pathlib import Path
 import math
+import os
 import shutil
 from playwright.sync_api import sync_playwright
 
-html = Path(__file__).resolve().parents[1] / "dist/index.html"
+html = Path(os.environ.get("DAWN_TEST_HTML", Path(__file__).resolve().parents[1] / "dist/index.html"))
 with sync_playwright() as api:
     browser = api.chromium.launch(executable_path=shutil.which("chromium"),
                                   args=["--enable-unsafe-swiftshader"])

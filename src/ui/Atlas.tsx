@@ -1,3 +1,5 @@
+import { compoundDiscoveryKey } from "../engine/compoundPlan";
+import { generatedCars } from "../engine/world";
 import { episodeMap } from "../engine/episodeLayout";
 import { openingRoadPath } from "../systems/episode";
 import { chapters } from "../config/expeditionStory";
@@ -316,6 +318,7 @@ export function Atlas() {
       ctx.fillText(village.name, x + 5, y - 7);
     }
     for (const s of sites) {
+      if(s.compound&&!generatedCars.has(compoundDiscoveryKey(s)))continue;
       const x = px(s.x),
         y = pz(s.z),
         r = Math.max(2, (s.radius * 0.72) / scale);
@@ -345,7 +348,7 @@ export function Atlas() {
         scale <= 0.6 ||
         (scale <= 1 && s.kind < 14) ||
         (scale <= 2 &&
-          (s.infrastructure || [0, 12, 13].includes(s.kind) ||
+          (s.compound || s.infrastructure || [0, 12, 13].includes(s.kind) ||
             s.landmark === "base" ||
             s.landmark === "relay"))
       ) {
@@ -425,7 +428,7 @@ export function Atlas() {
             return;
           }
           const s = sites.reduce<(typeof sites)[number] | undefined>(
-            (a, b) => (!a || dist(b, pos) < dist(a, pos) ? b : a),
+            (a, b) => b.compound&&!generatedCars.has(compoundDiscoveryKey(b))?a:(!a || dist(b, pos) < dist(a, pos) ? b : a),
             undefined,
           );
           setLabel(

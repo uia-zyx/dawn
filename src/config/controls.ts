@@ -15,6 +15,7 @@ export const actions: Record<string, string> = {
   KeyT: "Слить топливо",
   KeyY: "Заправить машину",
   KeyL: "Поджечь траву",
+  KeyB: "Бросить коктейль",
   KeyR: "Перезарядка",
   KeyF: "Аптечка",
   Space: "Ручник",
@@ -27,6 +28,8 @@ try {
 } catch {}
 if (Object.keys(actions).some(k=>k!=="KeyY"&&bindings[k]===bindings.KeyY))
   bindings.KeyY = ["KeyU","KeyH","KeyB","KeyN"].find(code=>!Object.values(bindings).includes(code)) ?? "";
+if (Object.keys(actions).some(k=>k!=="KeyB"&&bindings[k]===bindings.KeyB))
+  bindings.KeyB=["KeyH","KeyU","KeyN","KeyK"].find(code=>!Object.values(bindings).includes(code))??"";
 export function keyLabel(action: string) {
   const key = bindings[action] ?? action;
   return ({

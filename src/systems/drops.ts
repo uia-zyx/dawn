@@ -20,6 +20,9 @@ export function updateDrops(dt: number) {
     if (d.type === "med") {
       world.player.meds++;
       notify("+1 АПТЕЧКА");
+    } else if(d.type==="parts"){
+      world.supplies.parts++;
+      notify("+1 ЗАПАСНАЯ ДЕТАЛЬ");
     } else {
       weapons[1].reserve += 30;
       for (const w of weapons.slice(3)) w.reserve += 4;

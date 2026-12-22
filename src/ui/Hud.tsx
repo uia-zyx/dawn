@@ -177,7 +177,7 @@ export function Hud() {
         <br />
         1–6 — оружие · R — перезарядка
         <br />I — рюкзак · V — удар · C — скрытно
-        <br />{keyLabel("KeyL")} — поджечь траву
+        <br />{keyLabel("KeyL")} — поджечь траву · {keyLabel("KeyB")} — коктейль ({w.supplies.molotov})
         <br />{keyLabel("KeyX")} — приманка ({w.supplies.parts} дет.) · {keyLabel("KeyT")} — слить · {keyLabel("KeyY")} — заправить
         <br />J — журнал · P — погода · ESC — пауза
       </div>}
