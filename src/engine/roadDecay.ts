@@ -95,7 +95,7 @@ function roadPlan(seed:number,district:CityPlan,shore:Shore) {
   return m.plan;
 }
 
-function clip(poly:Point[],rect:Rect){
+export function clipRoadPolygon(poly:Point[],rect:Rect){
   for(const [axis,mul,edge] of [["x",1,rect.x0],["x",-1,rect.x1],["z",1,rect.z0],["z",-1,rect.z1]] as const){
     const out:Point[]=[];
     for(let i=0;i<poly.length;i++){
@@ -127,13 +127,13 @@ export function drawRoadDamage(seed:number,d:CityPlan,bounds:Rect,patches:readon
   const surface=patches.filter(p=>p.kind==="asphalt");
   const add=(poly:Point[],clips:Rect[],color:number,height:number,cover:number)=>{
     for(const rect of clips){
-      const vertices=clip(poly,rect);
+      const vertices=clipRoadPolygon(poly,rect);
       if(vertices.length>=3)output.push({vertices,color,height,cover});
     }
   };
   for(const s of shapes){
     let target:Rect[]=surface.filter(r=>intersect(r,s.bounds)&&intersect(r,bounds)).map(r=>intersect(r,bounds)!);
-    for(const p of patches)if(p.kind==="deck"&&intersect(p,s.bounds))target=target.flatMap(r=>without(r,p));
+    for(const p of patches)if(p.kind==="deck"&&intersect(p,s.bounds))target=target.flatMap(r=>withoutRoadRect(r,p));
     if(!target.length)continue;
     if(s.kind==="crack"){
       add(quad(s.a,s.b,s.width+.06),target,0x64635a,.013,.18);
@@ -175,7 +175,7 @@ export function drawRoadDamage(seed:number,d:CityPlan,bounds:Rect,patches:readon
   }
   return output;
 }
-function without(a:Rect,b:Rect):Rect[]{
+export function withoutRoadRect(a:Rect,b:Rect):Rect[]{
   const q=intersect(a,b);
   if(!q)return [a];
   return [
@@ -196,6 +196,10 @@ export function chopRoadMark(p:StreetPatch,seed:number):StreetPatch[]{
     res.push(vertical?{...p,z0:a,z1:b}:{...p,x0:a,x1:b});
   }
   return res;
+}
+export function potholeBounds(seed:number,d:CityPlan,bounds:Rect,shore:Shore) {
+  return (roadPlan(seed,d,shore).get(bin(bounds.x0,bounds.z0))??[])
+    .filter(p=>p.kind==="hole").map(p=>p.bounds);
 }
 export function potholeSeverity(seed:number,d:CityPlan,x:number,z:number,shore:Shore){
   if(shore(x,z)<=3.2)return 0;

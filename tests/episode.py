@@ -28,7 +28,7 @@ with sync_playwright() as api:
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.route("http://localhost/",lambda r:r.fulfill(path=html,content_type="text/html"))
     page.add_init_script("""localStorage.setItem("ds.shadows","false");
-        if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
+        if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));
         sessionStorage.removeItem("fixture");}""")
     key=page.keyboard.press
     def load(s,p=None):

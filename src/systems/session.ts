@@ -1,3 +1,4 @@
+import { resetEntityStream, streamEntities } from "./entityStream";
 import { ensureDachaCar } from "./dachaDrive";
 import { clearSeat } from "./seat";
 import { introControlled, placeEpisodePeople, placeEpisodePlayer } from "./episode";
@@ -7,7 +8,6 @@ import { expedition } from "../engine/region";
 import { onExpedition, provision } from "./expedition";
 import { playFilm } from "../engine/cinema";
 import { meet } from "./survivors";
-import { del } from "idb-keyval";
 
 import { route } from "../config/route";
 import { generate } from "../engine/region";
@@ -17,7 +17,7 @@ import { createCar } from "../systems/vehicles";
 import { updateCamera } from "../engine/camera";
 import { goal, journal } from "../systems/radio";
 import { notify } from "../systems/hud";
-import { slot, saved, save, restore } from "../systems/save";
+import { slot, saved, save, restore, discardGameSave, resetSaveJournal } from "../systems/save";
 import { world } from "../engine/state";
 export function startGame(_resuming: boolean) {
   if (!world.audio) {
@@ -78,13 +78,7 @@ export function gameOver() {
     ]);
     return;
   }
-  if (!world.survival) {
-    try {
-      localStorage.removeItem(slot);
-      localStorage.removeItem("ds.save.1");
-    } catch {}
-    void del(slot).catch(() => {});
-  }
+  if(!world.survival)discardGameSave();
   world.mouseDown = false;
 
   world.record = Math.max(world.record, world.kills);
@@ -124,6 +118,8 @@ export function resumeGame() {
 }
 export function launch(load: boolean, free = false) {
   clearSeat();
+  resetEntityStream();
+  if(!load)resetSaveJournal();
   world.survival = free;
   if(!load)world.pet=undefined;
   if(!load){world.episode=free?null:{step:0,morning:false};world.groundWetness=0;world.mud=0;world.footSink=0;}
@@ -175,6 +171,7 @@ export function launch(load: boolean, free = false) {
     meet();
   }
   updateWorld();
+  streamEntities(true);
   initializeWeatherView();
   updateCamera(0, true);
   startGame(load);

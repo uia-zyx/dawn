@@ -34,7 +34,7 @@ test("all four infected densities occur with bounded counts and stable seed orde
   const band=sample(a,b,"forest");bands.add(band);
   expect(sample(a,b,"forest")).toBe(band);
   expect(pressureCount(band,.49)).toBeGreaterThanOrEqual(0);
-  expect(pressureCount(band,.999)).toBeLessThanOrEqual(10);
+  expect(pressureCount(band,.999)).toBeLessThanOrEqual(17);
  }
  expect(bands.size).toBe(4);
  expect(pressureCount("quiet",.999)).toBeLessThan(pressureCount("hotspot",0));

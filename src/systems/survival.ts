@@ -6,6 +6,7 @@ import { show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
 import { nearestCar, repairCar } from "./vehicles";
 import { save } from "./save";
+import {fuelCanisterLiters,fuelReserveLimit} from "../config/fuelTransfer";
 import { drainFuel, nearbyFuel, refuel, refuelTarget } from "./fuel";
 import { atBuilding, ruinKey } from "../engine/region";
 import { destroyed } from "../engine/world";
@@ -110,7 +111,7 @@ export function inventory() {
   list.push(["Закрыть", resumeGame]);
   show(
     "Рюкзак",
-    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Канистры ×${s.fuel} · слито ${w.fuelStock.toFixed(1)} л  Дерево ×${s.wood}\n\nКоктейли ×${s.molotov}  ·  B — бросить\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
+    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Канистры ×${s.fuel} (${fuelCanisterLiters} л/шт.) · запас ${w.fuelStock.toFixed(1)} / ${fuelReserveLimit} л  Дерево ×${s.wood}\n\nКоктейли ×${s.molotov}  ·  B — бросить\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
     list,
   );
 }

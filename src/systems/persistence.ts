@@ -1,20 +1,20 @@
+import { pressureLocalLimit } from "../config/pressure";
 import { world } from "../engine/state";
 import type { Zombie } from "../engine/types";
 import { dist } from "../engine/math";
-const idle = new Map<string, Zombie[]>();
+import {EntityArchive} from "../engine/entityArchive";
+export const parkedHorde=new EntityArchive<Zombie>();
 function store(z: Zombie) {
-  const k = Math.floor(z.x / 32) + "," + Math.floor(z.z / 32);
-  if (!idle.has(k)) idle.set(k, []);
   z.path = undefined;
   z.repath = 0;
-  idle.get(k)!.push(z);
+  parkedHorde.archive(z);
 }
 export function restoreHorde(list: Zombie[]) {
-  idle.clear();
+  parkedHorde.clear();
   for (const z of list) store(z);
 }
 export function resting() {
-  return [...idle.values()].flat();
+  return [...parkedHorde.values()];
 }
 export function streamHorde() {
   const p = world.player;
@@ -24,19 +24,13 @@ export function streamHorde() {
     store(z);
     return false;
   });
-  const a = Math.floor(p.x / 32),
-    b = Math.floor(p.z / 32);
-  for (let i = a - 2; i <= a + 2; i++)
-    for (let j = b - 2; j <= b + 2; j++) {
-      const k = i + "," + j,
-        group = idle.get(k);
-      if (!group) continue;
-      const rest = group.filter((z) => {
-        if (dist(z, p) > 31) return true;
-        world.zombies.push(z);
-        return false;
-      });
-      if (rest.length) idle.set(k, rest);
-      else idle.delete(k);
-    }
+  let active=world.zombies.reduce((n,z)=>n+Number(z.hp>0),0);
+  // Respect the density budget while taking entities from nearby cells;
+  // unselected bodies stay in their archive bucket without dirty rewrites.
+  const wake=parkedHorde.takeNear(p,31,true,z=>{
+    if(z.hp>0&&active>=pressureLocalLimit)return false;
+    if(z.hp>0)active++;
+    return true;
+  });
+  world.zombies.push(...wake);
 }

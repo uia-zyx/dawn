@@ -1,34 +1,38 @@
+import { grassRecoveryRecords, restoreGrassRecovery } from "./grassAction";
+import { allCars, allPeople, parkedCars, parkedPeople, streamEntities } from "./entityStream";
 import { episodeMap } from "../engine/episodeLayout";
 import { ruts } from "../engine/ruts";
-import { resting, restoreHorde } from "./persistence";
+import { parkedHorde, resting, restoreHorde } from "./persistence";
 import { damage } from "../engine/world";
 import { route } from "../config/route";
 import { excavated, expedition } from "../engine/region";
-import { get, set } from "idb-keyval";
-import { schema, type Snapshot } from "../config/save";
+import { commitJournal, journalEpoch, loadJournal, removeJournalChunks, type SaveChunk } from "./saveJournal";
+import { del, get, set } from "idb-keyval";
+import { parseSave, type Snapshot } from "../config/save";
 import { weapons } from "../config/weapons";
 import { destroyed, generatedCars, collected } from "../engine/world";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
 export const slot = "ds.save.2";
-let hasLocal = true;
+let hasLocal=true, localRev=0, durableRev=0, lastWritten=0, epoch:string|undefined;
+let saving=Promise.resolve(), committedEpoch:string|undefined,pendingEpoch:string|undefined;
+const pendingChunks=new Map<string,SaveChunk>();
+export const flushSaveQueue=()=>saving;
+export const saveStats={hotChars:0,parked:0,dirtyCells:0,buildMs:0,journal:false};
+const nextRev=()=>lastWritten=Math.max(Date.now(),lastWritten+1,localRev+1,durableRev+1);
+const pack=(z:import("../engine/types").Zombie)=>[
+  Math.round(z.x*100)/100,Math.round(z.z*100)/100,Number(z.angle.toFixed(3)),z.hp,
+  Number(z.step.toFixed(2)),z.type,Number(z.speed.toFixed(3)),z.radius,z.attack,z.dead,
+  z.fallenAt===undefined?null:Number(z.fallenAt.toFixed(2)),!!z.settled,z.appearanceSeed??null,
+];
 export let saved: Snapshot | null = null;
 try {
   const raw = localStorage.getItem(slot);
   const legacy = raw ? null : localStorage.getItem("ds.save.1");
   if (raw || legacy) {
     const data = JSON.parse(raw || legacy!);
-    // Chunk prop IDs changed in v2. Keep the old slot untouched.
-    if (legacy) {
-      data.weapons.push(...weapons.slice(3).map((w) => [w.ammo, w.reserve]));
-      data.destroyed = [];
-      data.generated = [];
-      data.cars = data.cars.filter(
-        (_: unknown, i: number) => i === data.player.car || i === 0,
-      );
-      data.player.car = data.player.car > 0 ? 1 : data.player.car;
-    }
-    saved = schema.parse(data);
+    saved=parseSave(data,!!legacy);
+    localRev=Number.isSafeInteger(data.savedRevision)?data.savedRevision:0;
   }
   world.muted = localStorage.getItem("ds.mute") === "true";
   world.shadows = localStorage.getItem("ds.shadows") !== "false";
@@ -36,7 +40,12 @@ try {
 export function save() {
   if (world.player.hp <= 0 || world.survival) return;
   try {
-    const text = JSON.stringify({
+    const start=performance.now(),rev=nextRev();
+    const parked=parkedCars.size+parkedPeople.size+parkedHorde.size;
+    if(parked>=480)epoch??=journalEpoch();
+    const paged=!!epoch;
+    const text=JSON.stringify({
+      savedRevision:rev,
       version: 2,
       layout: 4,
       floor: world.floor,
@@ -53,12 +62,14 @@ export function save() {
       fish: world.fish,
       fuelStock: world.fuelStock,
       fires: world.fires,
+      vegetationClock:world.vegetationClock,
+      grassRecovery:grassRecoveryRecords(),
       seed: world.seed,
       vitals: world.vitals,
       supplies: world.supplies,
       openDoors: [...world.openDoors],
       player: { ...world.player, car: world.cars.indexOf(world.player.car!) },
-      cars: world.cars,
+      cars: paged?world.cars:[...allCars()],
       choices: world.choices,
       episode: world.episode,
       officeMeters: world.episode && episodeMap?.office.meters,
@@ -78,36 +89,53 @@ export function save() {
       generated: [...generatedCars],
       destroyed: [...destroyed],
       collected: [...collected],
-      people: world.people,
+      people: paged?world.people:[...allPeople()],
       pet: world.pet,
       zombies: world.zombies,
-      restingPacked: resting().map(z=>[
-        Math.round(z.x*100)/100,Math.round(z.z*100)/100,Number(z.angle.toFixed(3)),z.hp,
-        Number(z.step.toFixed(2)),z.type,Number(z.speed.toFixed(3)),z.radius,z.attack,z.dead,
-        z.fallenAt===undefined?null:Number(z.fallenAt.toFixed(2)),!!z.settled,z.appearanceSeed??null,
-      ]),
+      restingPacked: paged?[]:Array.from(resting(),pack),
       damage: [...damage],
       drops: world.drops.filter((d) => !d.id),
     });
-    let old: string|null=null;
-    try {
-      old=localStorage.getItem(slot);
-      localStorage.setItem(slot, text);
-      hasLocal=true;
-    } catch { hasLocal=false; }
-    const mirrored=hasLocal;
-    void set(slot,text).then(()=>{
-      // This write is already durable. Remove only the local revision that
-      // failed to update; a newer successful autosave may have replaced it.
-      if(!mirrored)
-        try { if(localStorage.getItem(slot)===old)localStorage.removeItem(slot); } catch {}
-    }).catch(()=>{if(!mirrored)notify("Сохранение недоступно");});
+    if(!paged){
+      try{
+        localStorage.setItem(slot,text);
+        localRev=rev;hasLocal=true;
+      }catch{hasLocal=false;}
+    }
+    const chunks:SaveChunk[]=[];
+    const carKeys=paged?parkedCars.dirty():[],peopleKeys=paged?parkedPeople.dirty():[],
+      hordeKeys=paged?parkedHorde.dirty():[];
+    if(paged){
+      // Capture values while paused in this JS turn. Later simulation cannot
+      // mutate the transaction payload behind its revision number.
+      for(const k of carKeys)chunks.push([k,"cars",structuredClone(parkedCars.cell(k))]);
+      for(const k of peopleKeys)chunks.push([k,"people",structuredClone(parkedPeople.cell(k))]);
+      for(const k of hordeKeys)chunks.push([k,"restingPacked",parkedHorde.cell(k).map(pack)]);
+      parkedCars.markClean();parkedPeople.markClean();parkedHorde.markClean();
+    }
+    Object.assign(saveStats,{hotChars:text.length,parked,dirtyCells:chunks.length,
+      buildMs:performance.now()-start,journal:paged});
+    const head={rev,epoch,core:text};
+    saving=saving.then(async()=>{
+      if(pendingEpoch!==head.epoch){pendingChunks.clear();pendingEpoch=head.epoch;}
+      for(const row of chunks)pendingChunks.set(row[1]+":"+row[0],row);
+      await commitJournal(slot,head,[...pendingChunks.values()]);
+      pendingChunks.clear();
+      durableRev=Math.max(durableRev,rev);
+      const old=committedEpoch;
+      committedEpoch=head.epoch;
+      if(old&&old!==committedEpoch)await removeJournalChunks(old).catch(()=>{});
+      if(paged)hasLocal=false;
+    }).catch(()=>{
+      parkedCars.retry(carKeys);parkedPeople.retry(peopleKeys);parkedHorde.retry(hordeKeys);
+      if(paged||localRev<rev)notify("Не удалось записать новый сейв. Последнее сохранение не удалено.");
+    });
   } catch {
     notify("Сохранение недоступно");
   }
 }
 export function restore(s: Snapshot) {
-  world.people = s.people;
+  world.people = [...s.people];
   world.pet = s.pet;
   world.front = s.weatherIndex;
   world.groundWetness=s.groundWetness ?? ([1,4].includes(s.weatherIndex)? .55:0);
@@ -133,7 +161,7 @@ export function restore(s: Snapshot) {
   world.vitals = s.vitals;
   world.supplies = s.supplies;
   world.seed = s.seed;
-  world.cars = s.cars;
+  world.cars = [...s.cars];
   world.player = {
     ...s.player,
     car: world.cars[s.player.car] || null,
@@ -160,27 +188,43 @@ export function restore(s: Snapshot) {
   s.generated.forEach((k) => generatedCars.add(k));
   s.destroyed.forEach((k) => destroyed.add(k));
   s.collected.forEach((k) => collected.add(k));
+  restoreGrassRecovery(s.vegetationClock,s.grassRecovery);
+  streamEntities(true);
 }
 export async function recover() {
-  if(saved)return;
   try {
-    const text=await get<string>(slot);
-    if(text){saved=schema.parse(JSON.parse(text));hasLocal=false;}
-  } catch {}
+    const durable=await loadJournal(slot,saved?localRev:-1);
+    if(!durable){
+      const head=await get<import("./saveJournal").JournalHead|string>(slot);
+      if(typeof head==="object")committedEpoch=head.epoch;
+      return;
+    }
+    saved=parseSave(durable.raw);
+    durableRev=durable.rev;committedEpoch=durable.epoch;hasLocal=false;
+  }catch{}
+}
+export function resetSaveJournal(){epoch=undefined;}
+export function discardGameSave(){
+  try{localStorage.removeItem(slot);localStorage.removeItem("ds.save.1");}catch{}
+  saving=saving.then(async()=>{
+    await del(slot);
+    if(committedEpoch)await removeJournalChunks(committedEpoch);
+    committedEpoch=epoch=pendingEpoch=undefined;
+    pendingChunks.clear();
+  }).catch(()=>{});
 }
 export async function exportSave() {
   try {
-    const text = (!hasLocal ? await get<string>(slot) : localStorage.getItem(slot)) || JSON.stringify(saved);
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(
-      new Blob([text], { type: "application/json" }),
-    );
-    link.download = "Dead-Signal.json";
+    await saving;
+    const durable=await loadJournal(slot).catch(()=>undefined);
+    const text=durable&&(!hasLocal||durable.rev>localRev)?JSON.stringify(durable.raw):
+      localStorage.getItem(slot)||JSON.stringify(saved);
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));
+    link.download="Dead-Signal.json";
     link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  } catch {
-    alert("Сохранение недоступно");
-  }
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }catch{alert("Сохранение недоступно");}
 }
 export function importSave() {
   const input = document.createElement("input");
@@ -190,12 +234,21 @@ export function importSave() {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      if (file.size > 5000000) throw Error();
-      const text = JSON.stringify(schema.parse(JSON.parse(await file.text())));
-      const old = localStorage.getItem(slot);
-      if (old) localStorage.setItem(slot + ".backup", old);
-      localStorage.setItem(slot, text);
-      await set(slot, text).catch(() => {});
+      if(file.size>48000000)throw Error();
+      const imported=parseSave(JSON.parse(await file.text()));
+      await saving;
+      const rev=nextRev(),text=JSON.stringify({...imported,savedRevision:rev});
+      let local=false,durable=false;
+      try{
+        const old=localStorage.getItem(slot);
+        if(old)try{localStorage.setItem(slot+".backup",old);}catch{}
+        localStorage.setItem(slot,text);local=true;
+      }catch{}
+      try{
+        await set(slot,{rev,core:text});durable=true;
+        if(committedEpoch)await removeJournalChunks(committedEpoch).catch(()=>{});
+      }catch{}
+      if(!local&&!durable)throw Error();
       location.reload();
     } catch {
       alert("Не удалось прочитать сохранение. Проверьте формат файла.");

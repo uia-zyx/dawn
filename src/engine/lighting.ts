@@ -2,6 +2,8 @@ import { updateContactShadows, suspendContactShadows } from "./contactShade";
 import { cloudLighting } from "../config/cloudCover";
 import { suspendCloudShadows, updateCloudShadows } from "./cloudShadows";
 import { sunlightDirection } from "../config/valleyLight";
+import {survivingLamps,carNoseTail} from "../config/vehicleArt";
+import {emptyPanels} from "../config/vehiclePhysics";
 import { terrainLight } from "../config/terrainLight";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { waterDepth } from "./river";
@@ -24,11 +26,12 @@ const headlight = new SpotLight(
   "headlights",
   Vector3.Zero(),
   Vector3.Forward(),
-  1.15,
-  3,
+  // Fade out before the shader cutoff, without a visible beam mesh.
+  1.74,
+  10,
   scene,
 );
-headlight.range = 19;
+headlight.range = 21;
 headlight.diffuse = Color3.FromHexString("#ffe5ae");
 
 const lastTorch=[-Infinity,-Infinity,-Infinity];
@@ -125,14 +128,17 @@ export function lighting() {
     lamp.range = f.y > 3 ? 10 : 6;
     lamp.diffuse.set(1, 0.52, 0.19);
   });
-  headlight.intensity = p.car && p.car.hp>0 && (p.car.waterlog??0)<.87 ?
-    7*Math.max(night,sky.storm*.38)*(1-Math.min(1,(p.car.panels?.front??0)*1.6)) : 0;
+  const beam=p.car?survivingLamps(p.car).front:[false,false] as const;
+  const lamps=Number(beam[0])+Number(beam[1]);
+  headlight.intensity=4*lamps*Math.max(night,sky.storm*.38);
   if(headlight.intensity>0)lastHeadlight=t;
   keepLight(headlight,headlight.intensity>0||t>=lastHeadlight&&t-lastHeadlight<1.2);
   if (p.car) {
     const s = Math.sin(p.car.angle),
       c = Math.cos(p.car.angle);
-    headlight.position.set(p.x + 2 * s, elevation(p.x, p.z) + 1, p.z + 2 * c);
+    const end=carNoseTail(p.car.panels??emptyPanels()).nose;
+    const side=lamps===1?(beam[0]?-.63:.63):0;
+    headlight.position.set(p.x+end*s+side*c,elevation(p.x,p.z)+.84+(p.car.heightOffset??0),p.z+end*c-side*s);
     const lookAhead = 8;
     const rise = elevation(p.x + lookAhead * s, p.z + lookAhead * c)
       - elevation(p.x, p.z);

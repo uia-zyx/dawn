@@ -9,15 +9,14 @@ import { expeditionLength, initialJourney } from "./expedition";
 const num = z.number(),
   flag = z.boolean(),
   items = z.array(z.string());
-const point = z.object({
-  x: num.min(-1e7).max(1e7),
-  z: num.min(-1e7).max(1e7),
-});
+const coordinate=num.min(-1e7).max(1e7);
+const point=z.object({x:coordinate,z:coordinate});
+const range=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,v));
 const body = point.extend({ angle: num, hp: num, step: num });
 const vehicle = point.extend({
   angle: num,
   hp: num,
-  maxHp: num.positive(),
+  maxHp: num.positive().max(4096),
   color: num,
   speed: num,
   vx: num,
@@ -38,7 +37,7 @@ const vehicle = point.extend({
   panels: z.object({front:num.min(0).max(1),rear:num.min(0).max(1),left:num.min(0).max(1),right:num.min(0).max(1)}).optional(),
   mudCoat: num.min(0).max(1).optional(),
   bog: z.object({sink:num.min(0).max(1),last:num.min(-1).max(1),release:num.min(0).max(1.25)}).optional(),
-});
+}).overwrite(c=>{c.hp=range(c.hp,0,c.maxHp);return c;});
 const zombie = body.extend({
   type: z.string(),
   flash: num,
@@ -60,7 +59,10 @@ export const schema = z.object({
   fish: num.default(0),
   fuelStock: num.min(0).max(60).default(0),
   fires: z.array(point.extend({ until: num, brush: flag.optional(),
-    start:num.optional(), origin:point.optional(), ignited:flag.optional(),cells:z.array(point.extend({born:num})).max(240).optional(),nextSpread:num.optional() })).default([]),
+    start:num.optional(), origin:point.optional(), ignited:flag.optional(),cells:z.array(point.extend({born:num})).max(240).optional(),nextSpread:num.optional(),
+    spreadStarted:num.nonnegative().optional(),spreadBurned:z.int().min(0).max(960).optional() })).max(300).default([]),
+  vegetationClock:num.nonnegative().default(0),
+  grassRecovery:z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),z.enum(["flat","ash"]),num.nonnegative()])).max(70000).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   groundWetness: num.min(0).max(1).optional(),
   ruts: z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),num.min(0).max(.42)])).max(45000).default([]),
@@ -88,10 +90,16 @@ export const schema = z.object({
   player: body.extend({
     stamina: num,
     meds: num,
-    car: z.int(),
+    car: num,
     invincible: num,
+  }).overwrite(p=>{
+    p.hp=range(p.hp,0,100);
+    p.stamina=range(p.stamina,0,100);
+    p.meds=range(Math.floor(p.meds),0,100000);
+    p.invincible=range(p.invincible,0,60);
+    return p;
   }),
-  cars: z.array(vehicle),
+  cars: z.array(vehicle).max(60000),
   choices: z.array(flag).max(route.length - 1),
   journey: z.object({
     version: z.literal(1).default(1),
@@ -117,9 +125,9 @@ export const schema = z.object({
     .min(0)
     .max(weatherTypes.length - 1),
   weatherTime: num,
-  generated: items,
-  destroyed: items,
-  collected: items,
+  generated: items.max(800000),
+  destroyed: items.max(800000),
+  collected: items.max(800000),
   people: z
     .array(
       body.extend({
@@ -140,14 +148,42 @@ export const schema = z.object({
         cooldown: num,
       }),
     )
-    .default([]),
-  zombies: z.array(zombie),
-  resting: z.array(zombie).default([]),
+    .max(75000).default([]),
+  zombies: z.array(zombie).max(50000),
+  resting: z.array(zombie).max(500000).default([]),
   restingPacked: z.array(z.tuple([
-    num,num,num,num,num,z.string(),num,num,num,flag,num.nullable(),flag,
+    coordinate,coordinate,num,num,num,z.string(),num,num,num,flag,num.nullable(),flag,
     z.int().min(0).max(0xffffffff).nullable().optional(),
-  ])).default([]),
+  ])).max(500000).default([]),
   damage: z.array(z.tuple([z.string(), num])).default([]),
-  drops: z.array(point.extend({ life: num, type: z.string() })),
+  drops: z.array(point.extend({ life: num, type: z.string() })).max(50000),
+}).overwrite((state)=>{
+  // Legacy saves may contain overdrawn stamina, over-healed cars or stale
+  // array indices. Repair only inconsistent values; preserve all story fields.
+  const p=state.player;
+  for(const person of state.people)person.hp=range(person.hp,0,100);
+  const c=Number.isSafeInteger(p.car)?state.cars[p.car]:undefined;
+  if(!c||c.exploded||c.hp<=0)p.car=-1;
+  return state;
 });
 export type Snapshot = z.infer<typeof schema>;
+
+/** v1 files only had a subset of weapons and pre-v2 chunk identifiers. */
+export function parseSave(input:unknown,legacy=false):Snapshot{
+  if(input&&typeof input==="object"&&!Array.isArray(input)){
+    const raw=input as Record<string,unknown>;
+    for(const [key,limit] of Object.entries({
+      cars:60000,people:75000,zombies:50000,resting:500000,restingPacked:500000,
+      generated:800000,destroyed:800000,collected:800000,drops:50000
+    })){
+      const list=raw[key];
+      if(Array.isArray(list)&&list.length>limit)throw new Error("Save exceeds safe entity bounds");
+    }
+    if(legacy||raw.version===1){
+      const oldWeapons=Array.isArray(raw.weapons)?raw.weapons:[];
+      return schema.parse({...raw,version:2,layout:3,generated:[],destroyed:[],
+        weapons:weapons.map((w,i)=>oldWeapons[i]??[w.ammo,Number.isFinite(w.reserve)?w.reserve:null])});
+    }
+  }
+  return schema.parse(input);
+}

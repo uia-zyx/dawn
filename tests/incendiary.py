@@ -12,7 +12,7 @@ with sync_playwright() as api:
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.route("http://localhost/",lambda r:r.fulfill(body=bundle,content_type="text/html"))
-    page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
+    page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));
         sessionStorage.removeItem("fixture");}""")
     page.goto("http://localhost/")
     page.fill(".seed input","dawn")

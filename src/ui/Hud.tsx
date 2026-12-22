@@ -27,6 +27,7 @@ import { nearestCar } from "../systems/vehicles";
 import { weatherTypes } from "../config/weather";
 import { weapons } from "../config/weapons";
 import { useEffect, useRef, useState } from "react";
+import {tankLiters} from "../config/fuelTransfer";
 import { vehicleSpec } from "../config/offroad";
 import { fuelHint, nearbyFuel, canRefuel, refuelHint } from "../systems/fuel";
 import { keyLabel } from "../config/controls";
@@ -162,7 +163,7 @@ export function Hud() {
               <div className="hud-fuel">
                 Бак{" "}
                 <strong>
-                  {((vehicleSpec(c.style).liters * c.fuel) / 100).toFixed(1)} /{" "}
+                  {tankLiters(vehicleSpec(c.style).liters,c.fuel).toFixed(1)} /{" "}
                   {vehicleSpec(c.style).liters} л
                 </strong>
               </div>

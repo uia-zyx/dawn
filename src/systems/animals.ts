@@ -6,10 +6,10 @@ import {notify} from "./hud";
 import {world as w} from "../engine/state";
 import type {Point} from "../engine/types";
 import {atBuilding,blocked,terrain} from "../engine/region";
-import {moveEntity,obstacleAt} from "../engine/collision";
+import {moveEntity,obstacleAt,vehicleObstacleAt} from "../engine/collision";
 import {dist} from "../engine/math";
-import {destroyed} from "../engine/world";
-import {clearLine} from "./navigation";
+import {chunks,destroyed} from "../engine/world";
+import {clearLine,groundWaypoint,newGroundRoute} from "./navigation";
 import {hurtPlayer} from "./player";
 import {sound} from "./audio";
 
@@ -21,7 +21,7 @@ const creatures=new Map<string,Wildlife>();
 const plans=new Map<string,WildlifeSpawn[]>();
 let stamp="", refreshAt=0, lastTime=0;
 export const wildlife=()=>creatures.values();
-const grounded=(p:Point)=>!blocked(p.x,p.z)&&!obstacleAt(p.x,p.z,.34,1);
+const grounded=(p:Point)=>!blocked(p.x,p.z)&&!obstacleAt(p.x,p.z,.34,1)&&!vehicleObstacleAt(p.x,p.z,.34,1);
 
 function habitat(p:Point,kind:WildlifeKind){
   if(atBuilding(p,kind==="dog"?1:0))return false;
@@ -134,40 +134,38 @@ export function adoptDog(name:string, at?:Point):PetDog {
     circle(w.player,w.player.angle+Math.PI+i*Math.PI/4,2.1)).find(grounded)??{x:w.player.x,z:w.player.z};
   return w.pet={...position,name:name.trim().slice(0,35)||"Пёс",angle:w.player.angle,step:0,hp:100,waiting:false};
 }
-export function setPetWaiting(waiting:boolean){if(w.pet)w.pet.waiting=waiting;return w.pet;}
+export function setPetWaiting(waiting:boolean){if(w.pet){w.pet.waiting=waiting;routes.delete(w.pet);}return w.pet;}
 export function feedPet() {
   const p=w.pet;
   if(!p||p.hp>=100||w.supplies.food<=0)return false;
   w.supplies.food--;p.hp=Math.min(100,p.hp+35);return true;
 }
-let petDelay=0,petWarnAt=0;
+let petWarnAt=0;
+const routes=new WeakMap<PetDog,ReturnType<typeof newGroundRoute>>();
 function followPet(dt:number){
   const dog=w.pet, player=w.player;
   if(!dog||dog.waiting||player.car||w.floor!==1||w.lift)return;
   const d=dist(dog,player);
-  if(d<2){petDelay=0;return;}
-  if(d>22||petDelay>8){
-    for(let i=0;i<8;i++){
-      const p=circle(player,player.angle+Math.PI+i*.71,2.35);
-      if(grounded(p)){dog.x=p.x;dog.z=p.z;petDelay=0;return;}
-    }
-  }
-  const here={x:dog.x,z:dog.z};
-  const aim=circle(player,player.angle+Math.PI,1.7);
-  walk(dog,aim,dt,(d>5?5.3:2.95)*(dog.hp<30?.72:1));
-  if(dist(here,dog)<dt*.35){
-    for(const direction of [1,-1]){
-      const flank=circle(dog,dog.angle+direction*1.22,1.8);
-      if(grounded(flank)){walk(dog,flank,dt,2.4);break;}
-    }
-  }
-  petDelay=dist(here,dog)<dt*.18?petDelay+dt:Math.max(0,petDelay-dt*.3);
+  if(d<1.85)return;
+  // Do not simulate a path blind across unloaded geometry. A dog left far
+  // behind stays where you last saw it; return along the route to reunite.
+  if(d>57 || !chunks.has(Math.floor(dog.x/32)+","+Math.floor(dog.z/32)))return;
+  let route=routes.get(dog);
+  if(!route){route=newGroundRoute();routes.set(dog,route);}
+  const aim=circle(player,player.angle+Math.PI,1.52);
+  const target=groundWaypoint(dog,grounded(aim)?aim:player,.31,1,false,route,w.elapsed);
+  if(!target)return;
+  const here={x:dog.x,z:dog.z},gap=dist(dog,target);
+  const amount=Math.min(gap,dt*(d>11?6.7:d>5?5.15:2.9)*(dog.hp<30?.72:1));
+  if(gap>.12&&!vehicleObstacleAt(dog.x+(target.x-dog.x)*amount/gap,
+    dog.z+(target.z-dog.z)*amount/gap,.31,1))walk(dog,target,dt,amount/Math.max(.001,dt));
+  if(dist(here,dog)<dt*.05)route.recheck=Math.min(route.recheck,w.elapsed+.3);
 }
 export function updateAnimals(dt:number){
   const danger=!peaceful(w.episode), key=w.seed+"@"+Number(danger);
   const reset=key!==stamp||w.elapsed<lastTime;
   lastTime=w.elapsed;
-  if(reset){stamp=key;creatures.clear();plans.clear();petDelay=0;petWarnAt=0;}
+  if(reset){stamp=key;creatures.clear();plans.clear();petWarnAt=0;}
   if(w.floor===1&&!w.lift)refill(danger,reset);
   for(const a of creatures.values())
     if(w.player.hp>0&&dist(a,w.player)<animalRadius+14)updateAnimal(a,dt);

@@ -1,3 +1,4 @@
+import { nearbyOperation } from "./fieldOperations";
 import { roadStoryAction } from "./roadStories";
 import { nearbyTrailSupplies } from "./encounterCamps";
 import { tapeAction } from "./recordings";
@@ -39,6 +40,8 @@ export function collect(o: Prop, only?: string) {
 }
 export function nearbyAction() {
   if (w.player.car) return;
+  const physical=nearbyOperation();
+  if(physical)return physical;
   const side=roadStoryAction();
   if(side)return side;
   const s = atBuilding(w.player);

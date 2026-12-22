@@ -1,11 +1,10 @@
-import { peaceful } from "../config/episode";
-import { potholeSeverity } from "../engine/roadDecay";
-import { seedKey } from "../engine/scenery";
+import {roadAxleDefects} from "../engine/vehicleSupport";
+import {tireSupports} from "../config/suspension";
 import { cityDrivers } from "./cityLife";
-import { expeditionFuelPerMeter } from "../config/expedition";
+import {drivingFuelLiters,spendFuel,tankLiters} from "../config/fuelTransfer";
 import { sky } from "./weather";
 import { bogStep, mudDepth, tireSoil, combineWheelSoil, vehicleSpec, type VehicleStyle } from "../config/offroad";
-import { campClearing, elevation, roadDistance, shore, terrain, townDistrictAt } from "../engine/region";
+import { elevation, roadDistance, terrain } from "../engine/region";
 import { waterDepth } from "../engine/river";
 import {
   advanceVehicleFire, crush, detachesWheel, emptyPanels, fireCanStart, impactPanel,
@@ -13,7 +12,6 @@ import {
 } from "../config/vehiclePhysics";
 import { rutAt } from "../engine/ruts";
 import { workMud } from "./mudRuts";
-import { balance } from "../config/balance";
 import type { Car } from "../engine/types";
 import { clamp, dist } from "../engine/math";
 import { obstacleAt, moveEntity, damageObject, vehicleObstacleAt } from "../engine/collision";
@@ -117,25 +115,21 @@ export function updateDriving(dt: number) {
   car.flooded=water>.16;
   const panels=car.panels??emptyPanels();
   const wheelState=wheelHandling(car.wheelsLost??0);
-  const ruins=!peaceful(world.episode)&&!campClearing(car.x,car.z)?townDistrictAt(car.x,car.z):undefined;
-  const roadSeed=ruins?seedKey(world.seed):0;
-  const contact=(side:number,axle:number)=>{
+  const defects=roadAxleDefects(car);
+  const contact=([side,axle]:readonly [number,number],i:number)=>{
     const x=car.x+side*c+axle*s,z=car.z-side*s+axle*c;
     const at=terrain(x,z),rut=rutAt(x,z), ground=mudDepth(at,world.groundWetness);
-    const broken=ruins&&at.street<=3.65&&at.edge>3.2?potholeSeverity(roadSeed,ruins,x,z,shore):0;
+    const broken=at.street<=3.65&&at.edge>3.2?defects[i]:0;
     return {rut,depth:tireSoil(ground,rut),broken};
   };
-  const tires=[contact(-.88,-1.25),contact(-.88,1.25),contact(.88,-1.25),contact(.88,1.25)];
+  const tires=tireSupports.map(contact);
   const brokenRoad=tires.reduce((n,t)=>n+t.broken,0)*.25;
   const leftRut=(tires[0].rut+tires[1].rut)*.5,rightRut=(tires[2].rut+tires[3].rut)*.5;
   const wheelTrack=(leftRut+rightRut)*.5;
-  steer+= (panels.right-panels.left)*.22 + (rightRut-leftRut)*.36 + wheelState.pull;
+  const unevenRoad=(tires[2].broken+tires[3].broken-tires[0].broken-tires[1].broken)*.12;
+  steer+= (panels.right-panels.left)*.22 + (rightRut-leftRut)*.36 + unevenRoad + wheelState.pull;
 
   if (car.fuel <= 0) throttle = 0;
-  car.fuel = Math.max(
-    0,
-    car.fuel - Math.abs(car.speed) * dt * (!world.survival && world.choices.length>=13 ? expeditionFuelPerMeter : balance.fuelPerMeter),
-  );
   const grade =
     elevation(car.x + Math.sin(car.angle), car.z + Math.cos(car.angle)) -
     elevation(car.x, car.z);
@@ -206,6 +200,13 @@ export function updateDriving(dt: number) {
      bodyHit(car,o,moveX,moveZ)) ?? cityDrivers.find(({car:o})=>o!==car&&Math.abs(o.x-car.x)<5
        &&Math.abs(o.z-car.z)<5&&bodyHit(car,o,moveX,moveZ))?.car;
   const hit=other ? null : moveEntity(car,moveX,moveZ,1.05);
+  // Account for actual traveled meters rather than wheel-speed across a wall;
+  // stalled engines consume nothing, a spinning wheel still costs fuel.
+  car.fuel=spendFuel(spec.liters,car.fuel,drivingFuelLiters(car.style,{
+    meters:Math.hypot(car.x-oldX,car.z-oldZ),seconds:dt,throttle,mud:effectiveMud,
+    water,broken:brokenRoad,grade:grade*Math.sign(throttle||car.speed||1),engineDamage:panels.front,
+    stalled:wet.stalled,
+  }));
   workMud(car,oldX,oldZ,wet.stalled?0:throttle,dt);
   car.heightOffset = -Math.min(1.9,water*.76)-Math.min(.37,car.bog.sink*.37);
   if(other&&car.hitCD<=0&&impactSpeed>1){
@@ -303,7 +304,7 @@ export function damageCar(car:Car,speed:number,dx:number,dz:number) {
     if(corner!==undefined)detachWheel(car,corner,speed);
   }
   if(speed>4)burst(car.x+dx*.22,depth>.10?.14:.78,car.z+dz*.22,depth>.10?0xa4c6cf:0xc0ad89,6,2.4);
-  if(!car.fire&&fireCanStart(depth,car.fuel,speed,car.panels.front)){
+  if(!car.fire&&fireCanStart(depth,tankLiters(vehicleSpec(car.style).liters,car.fuel),speed,car.panels.front)){
     car.fire=23;
     car.wreckKind="burned";
     if(world.player.car===car)notify("АВТОМОБИЛЬ ГОРИТ · E — ВЫЙТИ");
@@ -359,7 +360,7 @@ export function updateVehicleDebris(dt:number) {
       const water=waterDepth(car);
       car.fire=advanceVehicleFire(fire,water,sky.rain,dt);
       if(car.fire>0){
-        car.fuel=Math.max(0,car.fuel-dt*.64);
+        car.fuel=spendFuel(vehicleSpec(car.style).liters,car.fuel,dt*.35);
         car.hp=Math.max(0,car.hp-dt*4.9);
         if(car.hp<=0)explodeCar(car);
         if(Math.random()<dt*11&&world.particles.length<449){

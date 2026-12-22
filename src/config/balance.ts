@@ -1,3 +1,4 @@
+import {dryRoadPercentPerMeter} from "./fuelTransfer";
 import {qualityProfiles} from "./qualityProfiles";
 export const balance = {
   walk: 4.7,
@@ -6,7 +7,8 @@ export const balance = {
   staminaCost: qualityProfiles.movement.staminaCost,
   saveInterval: 15,
   maxInfected: 12,
-  fuelPerMeter: 0.028,
+  /** @deprecated Dry sedan approximation; simulation uses liters. */
+  fuelPerMeter: dryRoadPercentPerMeter("sedan"),
   meleeReach: 2.2,
   meleeDamage: 55,
   meleeCost: 14,

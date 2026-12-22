@@ -1,9 +1,9 @@
 import {qualityProfiles} from "./qualityProfiles";
 export type VehicleStyle = "sedan" | "pickup" | "van";
 const styles = {
-  sedan: { liters: 48, top: 25, power: 14, grip: 1 },
-  pickup: { liters: 68, top: 22, power: 15, grip: 1.22 },
-  van: { liters: 76, top: 20, power: 12, grip: .92 },
+  sedan: { liters: 48, top: 25, power: 14, grip: 1, litersPerKm: .135, idleLitersHour: .9 },
+  pickup: { liters: 68, top: 22, power: 15, grip: 1.22, litersPerKm: .185, idleLitersHour: 1.3 },
+  van: { liters: 76, top: 20, power: 12, grip: .92, litersPerKm: .205, idleLitersHour: 1.5 },
 } as const;
 export const vehicleSpec = (style?: VehicleStyle) => styles[style ?? "sedan"];
 const unit=(n:number)=>Math.max(0,Math.min(1,n));

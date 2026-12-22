@@ -1,6 +1,10 @@
+import { fieldCargo } from "../config/fieldOperations";
+import { collected } from "../engine/world";
+import { expeditionPassengerMeters, transitActions } from "./expeditionTransit";
+import { operationJournal, operationTarget, operate } from "./fieldOperations";
 import { roadStoryJournal, roadStoryLead } from "./roadStories";
 import { remoteChallenge } from "../config/fieldChallenges";
-import { lockField, solvedKey } from "./fieldProgress";
+import { lockField, skippedKey, solvedKey } from "./fieldProgress";
 import { expedition } from "../engine/region";
 import {
   formatDistance,
@@ -11,6 +15,8 @@ import {
 import { chapters } from "../config/expeditionStory";
 import { world as w } from "../engine/state";
 import { route } from "../config/route";
+import {vehicleSpec} from "../config/offroad";
+import {routeFuelMinimumLiters,tankLiters,tankPercent} from "../config/fuelTransfer";
 import { dist } from "../engine/math";
 import { createCar, repairCar } from "./vehicles";
 import { resumeGame } from "./session";
@@ -35,6 +41,8 @@ export function localGoal(m: Mission) {
   const stops = fieldStops(m);
   const index = Math.min(w.journey.stage, stops.length - 1);
   const local = stops[index];
+  const prop = !resolved && operationTarget(m);
+  if(prop)return {...m,x:prop.x,z:prop.z,place:prop.step[1]};
   return {
     ...m,
     ...(resolved ? m : local),
@@ -53,6 +61,25 @@ export function routeArrow() {
   if (dist(w.player, finish) <= 350) return finish;
   return nextRoadPoint(m.trail, w.player);
 }
+export function expeditionActions(m:Mission,back:()=>void) {
+  const prop=operationTarget(m);
+  const actions=transitActions(m,fieldStops(m)[0],back);
+  if(prop && dist(m,w.player)<=43)actions.push(["Отметить обход полевой работы",()=>show(
+    "Отметить обход?",
+    "Если объект недоступен или нет времени, можно записать неподтверждённое наблюдение. Основной выбор останется на посту.",
+    [
+      ["Вернуться в журнал",back],
+      ["Записать обход",()=>{
+        collected.add(skippedKey(solvedKey("remote",m.index)));
+        collected.delete(fieldCargo(m.index));
+        save();
+        resumeGame();
+      }],
+    ],
+  )]);
+  return actions;
+}
+
 export function journalSummary(m: Mission) {
   const n = w.journey.choices.length;
   const chapter = chapters[m.chapter];
@@ -62,14 +89,14 @@ export function journalSummary(m: Mission) {
     `Глава ${m.chapter + 1}/3 · ${chapter.title}`,
     chapter.line,
     `Посты: ${n}/${expedition.length} · Маршрут: ${formatDistance(progress)} / ${formatDistance(remainingRoute(expedition, 0))}`,
-    `Фактически: пешком ${formatDistance(w.journey.walked)} · за рулём ${formatDistance(w.journey.driven)}`,
+    `Фактически: пешком ${formatDistance(w.journey.walked)} · за рулём ${formatDistance(w.journey.driven)} · пассажиром ${formatDistance(expeditionPassengerMeters())}`,
     ...(last
       ? [
           `Последствие: ${w.journey.choices[n - 1] ? last.resultA : last.resultB}`,
         ]
       : []),
     "М → «Маршрут» показывает путь. Голубая метка мини-карты ведёт по дороге; жёлтая показывает сюжетную цель.",
-  ].join("\n") + roadStoryJournal();
+  ].join("\n") + [last && operationJournal(last),operationJournal(m)].filter(Boolean).map(s=>"\n\n"+s).join("") + roadStoryJournal();
 }
 export function provision(m?: Mission, shared = true) {
   const p = w.player,
@@ -77,7 +104,12 @@ export function provision(m?: Mission, shared = true) {
     s = w.supplies;
   const near = [p.car, ...w.cars].find((c) => c && c.hp > 0 && dist(c, p) < 23);
   if (near) {
-    near.fuel = Math.max(near.fuel, 94);
+    const next=expedition[w.journey.choices.length];
+    const capacity=vehicleSpec(near.style).liters;
+    const reserve=routeFuelMinimumLiters(near.style,next?.distance??0);
+    // Keep fuel already earned; dispatch only enough for the next leg plus
+    // reserve. A new/spare vehicle still arrives with its normal full tank.
+    near.fuel=tankPercent(capacity,Math.max(tankLiters(capacity,near.fuel),reserve));
     repairCar(near, 22, 0.22);
     near.bog = undefined;
   } else if (m) {
@@ -155,6 +187,7 @@ export function visit(
       ["Отойти", resumeGame],
     ]);
   }
+  if(operationTarget(m))return operate(m);
   lockField(
     solvedKey("remote", n),
     remoteChallenge(n, m.task, m.title, m.place, m.scene, w.seed),

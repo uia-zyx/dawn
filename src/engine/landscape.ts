@@ -1,3 +1,4 @@
+import { buildRoadCuts, cutCell, drapeRoad, roadCutAt, splitCutCell } from "./roadCutGrid";
 import { chopRoadMark, drawRoadDamage } from "./roadDecay";
 import { peaceful } from "../config/episode";
 import { blendTone, reclaimCity } from "./urbanDecay";
@@ -16,7 +17,9 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { scene, lowPower } from "./render";
-import { terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
+import { authoredGroundHeight } from "./groundSurface";
+import { groundNormal, groundTriangle } from "./groundProfile";
+import { elevation, groundCorner, heights, terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
 import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { collected } from "./world";
@@ -47,6 +50,8 @@ export function landscape(c: Chunk) {
   const seed = seedKey(world.seed);
   const district=townDistrictAt(c.x0+16,c.z0+16);
   const decay=district&&!peaceful(world.episode)&&!campClearing(c.x0+16,c.z0+16)?district.identity:undefined;
+  const bounds={x0:c.x0,z0:c.z0,x1:c.x0+32,z1:c.z0+32};
+  const cuts=buildRoadCuts(c.key,seed,decay?district:undefined,bounds,shore,campClearing);
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
   const mats:RankedPlant[]=[], accents:RankedPlant[]=[], understory:RankedPlant[]=[];
   const ridges:Array<{kind:"rock"|"snow";patch:number;vertex:number}>=[];
@@ -90,14 +95,9 @@ export function landscape(c: Chunk) {
       );
       const pad = near < 6.6,
         road = t.road < 3.65 || strip;
-      let y = t.h * clamp((near - 10) / 10, 0, 1);
       const camp=world.episode&&world.episode.step>=2?introCampGround(x,z):0;
-      y*=1-camp;
-      if (strip) y = 0;
-      if (t.edge < 0 && road && t.street<=3.65) y = -.17;
-      if (t.edge < 0 && !road) y = Math.max(-1.5, t.edge * 0.45);
+      const y=groundCorner(x,z);
       const rut=rutAt(x,z);
-      y -= (excavated.get(cell(x, z)) ?? 0) + rut;
       const field = !pad&&!road&&!t.surface&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
       const cultivated = field && furrow(field,x,z);
       const kind=habitat({...t,h:y});
@@ -149,12 +149,29 @@ export function landscape(c: Chunk) {
         urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
           road||strip||civic||urbanYard||t.surface&&t.surface!=="park"&&t.surface!=="parkPath"?1:0),
       );
-      if (i < 32 && j < 32) {
+      if (i < 32 && j < 32 && !cutCell(cuts,x,z)) {
         const n = i * 33 + j;
         indices.push(n, n + 33, n + 1, n + 1, n + 33, n + 34);
       }
     }
-  const bounds={x0:c.x0,z0:c.z0,x1:c.x0+32,z1:c.z0+32};
+  // Keep the 1m terrain lattice elsewhere; only scar cells replace
+  // the old two flat triangles, so no intact terrain hides the depression.
+  for(let i=0;i<32;i++)for(let j=0;j<32;j++){
+    const x=c.x0+i,z=c.z0+j,k=i*33+j;
+    if(!cutCell(cuts,x,z))continue;
+    splitCutCell(x,z,points=>{
+      const start=positions.length/3;
+      for(const p of points){
+        const u=p.x-x,v=p.z-z;
+        const mix=(samples:number[],factor:number,offset:number)=>groundTriangle(samples[k*factor+offset],samples[(k+33)*factor+offset],samples[(k+1)*factor+offset],samples[(k+34)*factor+offset],u,v);
+        const y=mix(positions,3,1)-roadCutAt(p.x,p.z);
+        const color=[0,1,2].reduce((n,l)=>(n<<8)|Math.max(0,Math.min(255,Math.round(mix(colors,4,l)*255))),0);
+        const masks=[0,1,2,3].map(l=>mix(surface,4,l)) as SurfaceWeights;
+        vertex(p.x,y,p.z,color,1,masks);
+      }
+      indices.push(start,start+1,start+2);
+    });
+  }
   if(district) {
     // All pavers and paint are part of the existing terrain draw call. Bridge
     // decks are uninterrupted dry surfaces over the independent water plane.
@@ -165,14 +182,28 @@ export function landscape(c: Chunk) {
       const floor=kind==="bridgeEdge"?.17:kind==="deck"?.006:kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
       const {tint,subtype}=streetMaterial[kind];
       const start=positions.length/3;
-      for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]]){
-        const depth=excavated.get(cell(x,z))??0;
-        const drift=decay&&["asphalt","pavement","curb","seam"].includes(kind)?
-          sample(seed,Math.floor(x/8),Math.floor(z/8),9354)*.26:0;
-        vertex(x,floor-depth,z,drift?blendTone(tint,0x665e48,drift):tint,
-          .965+.07*sample(seed,x,z,417),urbanSurfaceWeights(subtype));
-      }
-      indices.push(start,start+1,start+2,start+2,start+1,start+3);
+      const paint=kind==="line"||kind==="zebra"||kind==="joint";
+      const corners=[{x:x0,z:z0},{x:x1,z:z0},{x:x1,z:z1},{x:x0,z:z1}];
+      const emit=(points:{x:number;z:number}[],cut:boolean)=>{
+        if(paint&&cut&&points.some(p=>roadCutAt(p.x,p.z)>.065))return;
+        const at=positions.length/3;
+        for(const {x,z} of points){
+          const drift=decay&&["asphalt","pavement","curb","seam"].includes(kind)?
+            sample(seed,Math.floor(x/8),Math.floor(z/8),9354)*.26:0;
+          const depth=excavated.get(cell(x,z))??0;
+          vertex(x,floor+(cut?elevation(x,z):-depth),z,
+            drift?blendTone(tint,0x665e48,drift):tint,
+            .965+.07*sample(seed,x,z,417),urbanSurfaceWeights(subtype));
+        }
+        for(let i=1;i+1<points.length;i++)indices.push(at,at+i,at+i+1);
+      };
+      if(kind==="bridgeEdge"){
+        // Retain original corner ordering for the matching vertical face.
+        const panel=[corners[0],corners[1],corners[3],corners[2]];
+        for(const {x,z} of panel)vertex(x,floor-(excavated.get(cell(x,z))??0),z,tint,1,urbanSurfaceWeights(subtype));
+        indices.push(start,start+1,start+2,start+2,start+1,start+3);
+      }else if(kind==="deck"||!cuts.size)emit(corners,false);
+      else drapeRoad(corners,cuts,emit);
       if(kind==="bridgeEdge"){
         for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]])
           vertex(x,.004-(excavated.get(cell(x,z))??0),z,0x646e6d,.95,urbanSurfaceWeights(citySurface.deck));
@@ -185,17 +216,20 @@ export function landscape(c: Chunk) {
         const {x,z}=layer.scrub;
         if(!campClearing(x,z)&&!excavated.has(cell(x,z))&&grassMark(collected,cell(x,z))!=="ash"){
           const q=sample(seed,x,z,10134),h=.21+q*.22;
-          accents.push({card:{x,z,y:.036+h*.45,width:.46+q*.17,height:h,rotation:q*Math.PI*2,
+          accents.push({card:{x,z,y:.036-roadCutAt(x,z)+h*.45,width:.46+q*.17,height:h,rotation:q*Math.PI*2,
             tilt:1.28,tile:plantTile.grass,tint:q>.44?0x758253:0x656840},rank:q*.73});
         }
         continue;
       }
       if(layer.vertices.some(p=>campClearing(p.x,p.z)))continue;
-      const start=positions.length/3;
-      for(const {x,z} of layer.vertices)
-        vertex(x,layer.height-(excavated.get(cell(x,z))??0),z,layer.color,
-          .96+.096*sample(seed,x,z,10124),urbanSurfaceWeights(layer.cover));
-      for(let j=1;j+1<layer.vertices.length;j++)indices.push(start,start+j,start+j+1);
+      drapeRoad(layer.vertices,cuts,(points,cut)=>{
+        const start=positions.length/3;
+        for(const {x,z} of points)
+          vertex(x,layer.height+(cut?elevation(x,z):-(excavated.get(cell(x,z))??0)),z,layer.color,
+            .96+.096*sample(seed,x,z,10124),urbanSurfaceWeights(layer.cover));
+        for(let j=1;j+1<points.length;j++)indices.push(start,start+j,start+j+1);
+      });
+
     }
   }
   // Large stones reuse their old collision/HP object, but geometry joins
@@ -204,7 +238,7 @@ export function landscape(c: Chunk) {
     const u=clamp(x-c.x0,0,31.999),v=clamp(z-c.z0,0,31.999);
     const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=(i*33+j)*3+1;
     const nw=positions[k],ne=positions[k+99],sw=positions[k+3],se=positions[k+102];
-    return a+b<=1?nw+a*(ne-nw)+b*(sw-nw):se+(1-a)*(sw-se)+(1-b)*(ne-se);
+    return groundTriangle(nw,ne,sw,se,a,b)-roadCutAt(x,z);
   };
   const groundVertices=positions.length;
   const boulder=(x:number,z:number,rx:number,rz:number,h:number,kind:StoneKind)=>{
@@ -249,18 +283,17 @@ export function landscape(c: Chunk) {
       normals[i + 1] *= -1;
       normals[i + 2] *= -1;
     }
+  // Every seam vertex uses the same world-space stencil, whether the
+  // adjacent chunk is loaded or its corner heights are generated on demand.
+  const stencil=(x:number,z:number)=>groundCorner(x,z,heights.has(cell(x,z))?0:authoredGroundHeight(x,z));
+  for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
+    if(i!==0&&j!==0&&i!==32&&j!==32)continue;
+    const x=c.x0+i,z=c.z0+j,k=(i*33+j)*3;
+    const n=groundNormal(stencil(x-1,z),stencil(x+1,z),stencil(x,z-1),stencil(x,z+1));
+    normals[k]=n[0];normals[k+1]=n[1];normals[k+2]=n[2];
+  }
   for(const entry of ridges){
     const pos=entry.vertex*3,x=positions[pos],y=positions[pos+1],z=positions[pos+2];
-    const border=x===c.x0||x===c.x0+32||z===c.z0||z===c.z0+32;
-    const corner=c.corners[entry.vertex];
-    // Different tiles average different sets of faces. At shared, untouched
-    // rock edges derive the same world-space normal from both sides instead.
-    if(border&&corner&&Math.abs(corner.h-y-.025)<.09){
-      const vx=terrain(x-1,z).h-terrain(x+1,z).h;
-      const vz=terrain(x,z-1).h-terrain(x,z+1).h;
-      const len=Math.hypot(vx,2,vz);
-      normals[pos]=vx/len;normals[pos+1]=2/len;normals[pos+2]=vz/len;
-    }
     const tone=cliffStone(seed,x,y,z,normals[pos+1],entry.patch,entry.kind==="snow");
     const i=entry.vertex*4;
     colors[i]=((tone>>16)&255)/255;

@@ -1,5 +1,8 @@
 import { paintSwings, seatPose } from "../systems/seat";
 import { humanPose, meleePoseDuration, poseState } from "./humanPose";
+import { contactRig,footContact,fromTerrain,kneeJoint,localFoot,treadOffset } from "./footRig";
+import { humanLook } from "../config/humanLook";
+import { stairLane } from "./stairPlan";
 import { cameraDepth, screenToGroundZ } from "../config/cameraView";
 import { drawRain } from "./rainVisual";
 import { cityDrivers, cityPedestrians } from "../systems/cityLife";
@@ -9,12 +12,15 @@ import { infectedLook, infectedSeed } from "../config/infectedLook";
 import { scaleColor, civilianLook } from "../config/polish";
 import { disarmed, scriptActor } from "../systems/episode";
 import { episodeMap } from "./episodeLayout";
+import {suspensionAt} from "./vehicleSupport";
+import {chassisLocal} from "../config/suspension";
+import {vehicleHullArt,mixCarColor} from "../config/vehicleArt";
 import { emptyPanels, lostWheelCount } from "../config/vehiclePhysics";
 import { waterDepth } from "./river";
 import { atBuilding } from "./region";
 import { roleOf, survivorFloor, survivorHeight } from "../systems/survivors";
 import { renderLure } from "../systems/lure";
-import { playerHeight } from "./stairs";
+import { playerHeight,storey } from "./stairs";
 
 import { buildings } from "./buildings";
 import { elevation } from "../engine/region";
@@ -179,8 +185,8 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
   if(seat)e={...e,x:seat.x,z:seat.z,angle:seat.angle,
     heightOffset:seat.y-.72-elevation(seat.x,seat.z)};
   const civilian=e.type==="civilian", film=world.state==="film";
-  const outfit=civilianLook(e.outfit??0);
-  const skin=0xe7ae7b, shirt=civilian?outfit.coat:0x70683b, pants=0x27364b, boot=0x242826;
+  const outfit=civilianLook(e.outfit??0),look=humanLook(civilian?(e.outfit??0):6,!civilian);
+  const skin=look.skin, shirt=civilian?outfit.coat:0x70683b, pants=look.pants, boot=look.boots;
   const a=player?poseState(world.player):undefined;
   const near=film||Math.abs(e.x-world.player.x)+Math.abs(e.z-world.player.z)<(lowPower?18:29);
   const weapon=weapons[world.currentWeapon];
@@ -195,6 +201,29 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     melee:player&&meleeAge>=0&&meleeAge<meleePoseDuration?meleeAge/meleePoseDuration:0,
     hit:player?(hurtAge>=0?Math.max(0,1-hurtAge/.43):0):(e.flash??0)*4,
     recoil:player?world.flash/.095:0,health:e.hp});
+  const contact=player&&!seat&&!film&&pose.guard<.35
+    ? contactRig(world.player,e.x,e.z,e.angle,world.elapsed,(a?.aim??0)>.35||world.flash>0)
+    :undefined;
+  if(contact)e={...e,heightOffset:playerHeight(),angle:contact.rig.yaw};
+  const baseGround=contact?elevation(e.x,e.z):0;
+  const indoor=contact?atBuilding(e):undefined;
+  const lift=playerHeight();
+  const flight=indoor&&world.lift ? Math.floor(lift/storey)+1 : 0;
+  const support=(p:{x:number;z:number})=>{
+    if(indoor){
+      // A landing uses the flat slab; a tread under each boot can be
+      // different from the one under the player origin.
+      const dz=p.z-indoor.z;
+      if(flight&&Math.abs(p.x-indoor.x-stairLane(flight))<.73&&dz>=0&&dz<4)
+        return treadOffset(flight,dz,storey)-lift;
+      if(flight&&(dz<0||dz>=4)){
+        const high=(flight%2===1)===(dz<0);
+        return (flight-1+Number(high))*storey-lift;
+      }
+      return 0;
+    }
+    return Math.max(-.27,Math.min(.29,elevation(p.x,p.z)-baseGround));
+  };
   const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0)=>
     localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true);
   const rotate=(p:Joint,pitch:number,center:Joint)=>{
@@ -214,7 +243,8 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     put(blendJoint(a,b,.5),w,length+.065,d,col,Math.asin(z/length),Math.atan2(-x,y));
   };
 
-  if(!film&&!seat&&pose.guard<.45)localBox(e,0,.052,.025,.79,.023,.55,0x354734);
+  if(!film&&!seat&&pose.guard<.45&&!world.shadows)
+    localBody(e,0,.018,.02,.57,.023,.46,0x3c4536);
   else if(!seat&&pose.guard>=.45 && player){
     // Surface strokes and widening wake stay above world water, independent
     // of the lowered character origin used by swimming.
@@ -228,35 +258,93 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
   }
 
   for(const s of [-1,1]){
-    const f=pose.leg(s);
-    const foot=seat?joint(s*.18,.29+Math.max(0,seat.swing)*.22,.47+seat.swing*.32):joint(f.x,f.y,f.z);
-    const hip=chest(s*.15,.72,-.03);
-    const knee=seat?joint(s*.17,.65,.42+seat.swing*.19):blendJoint(hip,foot,.54);
-    if(!seat)knee.z+=f.bend;
+    const f=pose.leg(s),hip=chest(s*.133*look.build,.76,-.028);
+    let ankle=seat?joint(s*.18,.29+Math.max(0,seat.swing)*.22,.47+seat.swing*.32):
+      joint(f.x*.88,f.y,f.z);
+    let shoePitch=seat?seat.swing*.75:-.30*(f.y-.11);
+    if(contact){
+      const worldHip=localFoot(e,e.angle,hip);
+      const wanted=localFoot(e,e.angle,ankle);
+      const old=contact.rig.feet.get(s);
+      // A very large turn in place can take one small pivot step instead of
+      // crossing both locked legs. The trailing foot remains weighted.
+      const turnStep=old&&Math.hypot(wanted.x-old.x,wanted.z-old.z)>.30&&
+        (a?.move??0)<.1&&s===Math.sign((a?.strafe??0)||1);
+      const swing=f.y>.126||!!turnStep;
+      const foot=footContact(old,wanted,worldHip,swing,contact.dt);
+      contact.rig.feet.set(s,foot);
+      const local=fromTerrain(e,e.angle,foot);
+      ankle=joint(local.x,.11+Math.max(turnStep?.035:0,f.y-.11)+support(foot),local.z);
+      if(!indoor&&!swing){
+        const toe=localFoot(e,e.angle,{x:local.x,z:local.z+.17});
+        const heel=localFoot(e,e.angle,{x:local.x,z:local.z-.12});
+        shoePitch=-Math.max(-.30,Math.min(.30,Math.atan2(support(toe)-support(heel),.29)));
+      }else if(indoor&&!swing)shoePitch=0;
+    }
+    const knee=seat?joint(s*.17,.65,.42+seat.swing*.19):
+      kneeJoint(hip,ankle,{x:s*.13,y:0,z:1},.377,.355);
     if(near){
-      bone(hip,knee,.245,.242,pants);
-      bone(knee,foot,.206,.198,pants);
-    }else bone(hip,foot,.25,.24,pants);
-    put(joint(foot.x,foot.y,foot.z+.039),.27,.19,.38,boot,seat?seat.swing*.75:-.30*(f.y-.11));
+      bone(hip,knee,.227*look.build,.221,pants);
+      bone(knee,ankle,.178*look.build,.191,pants);
+    }else bone(hip,ankle,.22,.215,pants);
+    put(joint(ankle.x,ankle.y,ankle.z+.045),.23,.177,.36,boot,shoePitch);
+    if(near)put(joint(ankle.x,ankle.y-.065,ankle.z+.063),.234,.048,.362,scaleColor(boot,.7),shoePitch);
   }
 
-  b(0,.95,0,.70,.70,.43,shirt);
-  b(0,1.31,.025,.24,.21,.23,skin);
-  b(0,1.58,0,.49,.56,.49,skin);
-  for(const s of [-1,1])b(s*.10,1.60,.237,.052,.048,.024,0x252b32);
+  // The leg line reaches the pelvis, narrower waist and wider shoulders.
+  // Two overlapping rounded volumes soften the formerly single box torso.
+  b(0,.82,0,.49*look.build,.27,.39,scaleColor(shirt,.90));
+  b(0,1.055,0,.61*look.build,.48,.41,shirt);
+  b(0,1.31,.025,.201,.19,.201,skin);
+  b(0,1.535,.023,.397*look.face,.438,.399,skin);
+  b(0,1.421,.019,.329*look.face,.188,.35,scaleColor(skin,.95));
+  if(near){
+    for(const s of [-1,1]){
+      b(s*.084*look.face,1.551,.215,.045,.039,.023,0x292c2c);
+      b(s*.197*look.face,1.505,.025,.072,.126,.100,scaleColor(skin,.92));
+      b(s*.083*look.face,1.585,.214,.063,.023,.024,scaleColor(look.hair,.91));
+    }
+    b(0,1.497,.226,.069,.085,.068,scaleColor(skin,1.04));
+    b(0,1.439,.199,.092,.026,.027,scaleColor(skin,.66));
+    if(look.beard)b(0,1.417,.152,.27,.095,.125,scaleColor(look.hair,1.06));
+  }
 
   if(civilian){
-    b(0,1.595,-.208,.49,.44,.14,0x42322b);
-    b(0,1.83,-.044,.50,.15,.47,0x42322b);
-    b(0,1.49,.241,.11,.028,.02,0x863e2c);
-    b(0,1.39,.03,.56,.11,.45,shirt);
-    b(0,.84,.225,.70,.068,.035,0x42302a);
-    b(.18,1.04,.23,.21,.16,.03,0xbc916b);
-    b(-.16,1.04,.23,.19,.16,.03,0x413b32);
-    b(0,1,-.28,.53,.58,.22,outfit.gear);
+    if(look.haircut!==4){
+      b(0,1.692,-.024,.415*look.face,.177,.40,look.hair);
+      if(look.haircut===1||look.haircut===3)
+        b(0,1.54,-.137,.411*look.face,look.haircut===3?.35:.22,.15,look.hair);
+      if(look.haircut===2)b(-.07,1.709,.082,.23,.157,.22,look.hair);
+      if(look.haircut===5){
+        b(0,1.701,-.019,.447,.129,.428,outfit.cap);
+        b(0,1.660,.212,.367,.054,.178,outfit.cap);
+      }
+    }
+    if(look.style==="coat"){
+      b(0,.77,0,.575,.41,.427,shirt);
+      if(near)b(0,.997,.213,.043,.47,.03,scaleColor(shirt,.70));
+    }else if(look.style==="hoodie"){
+      b(0,1.286,-.122,.41,.24,.31,scaleColor(shirt,.86));
+      if(near)b(0,.963,.213,.31,.149,.062,scaleColor(shirt,.85));
+    }else if(look.style==="workwear"){
+      b(0,1.042,.213,.568,.072,.038,0xa58456);
+      if(near)b(.193,1.13,.221,.111,.094,.035,0x504b3b);
+    }else if(look.style==="shirt"){
+      if(near){
+        b(-.149,1.15,.202,.16,.12,.037,scaleColor(shirt,.89));
+        b(.038,1.178,.212,.064,.17,.028,0xb7a58d);
+      }
+    }else if(look.style==="knit"){
+      if(near)for(const y of [.91,1.02,1.14])
+        b(0,y,.211,.548,.046,.032,scaleColor(shirt,y===1.02?.84:1.13));
+    }else if(near){
+      b(0,1.126,.216,.047,.269,.028,scaleColor(shirt,.78));
+      b(.164,1.047,.212,.155,.13,.042,scaleColor(shirt,1.21));
+    }
+    if(look.bag)b(0,1,-.265,.46,.49,.21,outfit.gear);
   }else{
-    b(0,1.84,0,.58,.25,.55,0x36483b);
-    b(0,1.755,.25,.60,.09,.29,0x485d42);
+    b(0,1.718,-.010,.478,.222,.469,0x36483b);
+    b(0,1.655,.194,.462,.066,.235,0x485d42);
     b(0,.98,.22,.57,.56,.13,0x435243);
     b(0,.96,-.28,.59,.65,.27,0x685036);
     b(0,.91,-.45,.32,.28,.12,0x927447);
@@ -276,9 +364,9 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
       grip.z+y*Math.sin(gunPitch)+z*Math.cos(gunPitch));
   const held=!seat&&!civilian&&pose.guard<.47;
   for(const s of [-1,1]){
-    const shoulder=chest(s*.344,1.19,.02);
+    const shoulder=chest(s*.282*look.build,1.192,.02);
     const counter=-pose.gait*s*pose.amplitude;
-    let hand=chest(s*.42,.63+Math.abs(counter)*.55,counter+.07);
+    let hand=chest(s*.371*look.build,.64+Math.abs(counter)*.55,counter+.07);
     if(held&&!civilian){
       const onGun=s>0?mount(0,-.074,.015):
         mount(-.12-.08*pose.magazine,-.035-.29*pose.magazine,long*.30+.05-.18*pose.magazine);
@@ -296,9 +384,9 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
       ?chest(s*.34,1.14,.20):chest(s*.22,.79,.34);
     const elbow=blendJoint(shoulder,hand,.55);
     elbow.x+=s*.10;elbow.y-=.13;
-    if(near){bone(shoulder,elbow,.187,.219,shirt);bone(elbow,hand,.159,.173,shirt);}
+    if(near){bone(shoulder,elbow,.172,.191,shirt);bone(elbow,hand,.135,.158,shirt);}
     else bone(shoulder,hand,.18,.21,shirt);
-    put(hand,.143,.163,.163,skin,pose.lean);
+    put(hand,.121,.149,.146,skin,pose.lean);
   }
 
   if(held){
@@ -316,83 +404,45 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
   }
 }
 
+const vehicleHullCache=new WeakMap<Car,{key:string;parts:ReturnType<typeof vehicleHullArt>}>();
+function cachedVehicleHull(car:Car,wet:number,night:boolean,detailed:boolean){
+  const d=car.panels??emptyPanels(),mud=Math.round((car.mudCoat??0)*20)/20,
+    wetness=Math.round(wet*20)/20,damage=Math.round((1-car.hp/Math.max(1,car.maxHp))*20);
+  const key=[car.style,car.color,damage,Number(car.hp<=0),d.front,d.rear,d.left,d.right,mud,wetness,
+    Number((car.waterlog??0)>=.87),car.wreckKind,+!!car.braking,+night,+detailed].join(":");
+  let a=vehicleHullCache.get(car);
+  if(!a||a.key!==key){
+    a={key,parts:vehicleHullArt({...car,mudCoat:mud,wet:wetness,night,detailed})};
+    vehicleHullCache.set(car,a);
+  }
+  return a.parts;
+}
 export function drawCar(car: Car) {
-  const broken = car.hp <= 0;
   const damage=car.panels??emptyPanels(),wet=waterDepth(car);
   const missing=car.wheelsLost??0;
-  const wetWreck=wet>.10||car.wreckKind==="flooded";
   const lift=-Math.min(1.9,wet*.76)-Math.min(.37,(car.bog?.sink??0)*.37)-.035*lostWheelCount(missing);
-  car.heightOffset=lift;
-  const tiltX=(Number(!!(missing&3))-Number(!!(missing&12)))*.07;
-  const tiltZ=(Number(!!(missing&5))-Number(!!(missing&10)))*.06;
+  // A parked or driven hull is supported by four independent wheel contacts,
+  // not the elevation beneath its center. Film cars use their staged plane.
+  const support=world.state==="film"?{base:0,supports:[0,0,0,0],average:0,roll:0,pitch:0}:suspensionAt(car);
+  car.heightOffset=lift+support.average;
+  const roll=support.roll+(Number(!!(missing&3))-Number(!!(missing&12)))*.07;
+  const pitch=support.pitch-(Number(!!(missing&5))-Number(!!(missing&10)))*.06;
   const tint=(paint:number)=>wet>.08?mixCarColor(paint,0x597379,Math.min(.55,wet*.24)):paint;
-  const nose=1.99-damage.front*.53, tail=1.99-damage.rear*.49;
   const sideDent=(x:number)=>x<0?damage.left:damage.right;
-  const shell=car.wreckKind==="burned"&&!wetWreck?0x49443e:broken?mixCarColor(car.color,0x505054,.55):car.color;
-  const color=tint(shell);
   const mud=car.mudCoat??0;
   const rubber=(paint:number)=>mixCarColor(paint,0x5c4733,mud*.72);
-  const lowerColor=mixCarColor(color,0x6a523a,mud*.70);
-  const utility=car.style==="van"||car.style==="pickup";
-  const detailed=!lowPower&&dist(car,world.player)<17;
-  const roof=car.style==="van"?2.18:car.style==="pickup"?1.73:1.68;
-
-  const b = (
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    col: number,
-  ) => localBox(car, x, y+x*tiltX+z*tiltZ, z, w, h, d, col);
-
-  // Тень
-
-  if(wet<.12)b(0, 0.07, 0, 2.2, 0.04, 4.3, 0x303637);
-
-  // Кузов
-
-  b(0, .63, (nose-tail)*.5, 1.98, .68, nose+tail-.09, lowerColor);
-  for(const z of [-1,1]){
-    const panel=z>0?damage.front:damage.rear;
-    if(panel>.06) {
-      const end=z>0?nose:tail;
-      for(let rail=0;rail<4;rail++){
-        const x=(rail-1.5)*.39;
-        b(x,.79+panel*(rail%2?.28:-.19),z*(end-.12),.43,.14,.44,rail%2?color:0x5b4b42);
-      }
-    }
+  const detailDistance=dist(car,world.player);
+  const detailed=!lowPower&&detailDistance<17;
+  const roundShapes=detailDistance<(lowPower?22:34);
+  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number,
+    round=false,partPitch=0,partRoll=0)=>{
+    const p=chassisLocal(x,y,z,pitch,roll);
+    localBox(car,p.x,p.y,p.z,w,h,d,col,1,round&&roundShapes,pitch+partPitch,roll+partRoll,true);
+  };
+  if(wet<.12)b(0,0.07,0,2.2,0.04,4.23,0x303637);
+  for(const part of cachedVehicleHull(car,wet,world.dayTime<6||world.dayTime>18.6,detailed)){
+    b(part.x,part.y,part.z,part.w,part.h,part.d,part.color,part.round,part.pitch,part.roll);
   }
-  b(0, 0.91, 0.36, 1.92, 0.2, 3.28, color);
-
-  // Flooding does not burn away the cabin: its lowered shell stays
-  // intact and is occluded by the ordinary water surface.
-  if (!broken || wetWreck || car.wreckKind==="crushed") {
-    const squash=broken&&!wetWreck?.19:0;
-    b(0, 1.27-squash*.5, -0.22, 1.75, .72-squash, 2.1, tint(wetWreck?0x42545b:0x344957));
-    b(0, roof-squash, -0.22, 1.8, 0.18, 2.17, color);
-    if(utility) {
-      b(0,.92,-1.34,1.94,.37,1.03,color);
-      if(car.style==="van") b(0,1.56,-.92,1.94,1.12,1.98,color);
-      else for(const side of [-1,1]) b(side*.89,1.17,-1.16,.22,.46,1.28,color);
-    }
-
-    // Стойки
-
-    for (let x of [-0.83, 0.83]) {
-      for (let z of [-1.17, 0.73]) {
-        b(x, 1.3, z, 0.14, 0.73, 0.14, color);
-      }
-    }
-  }
-
-  // Бамперы
-
-  b(0,.43-damage.front*.18,nose,2-damage.front*.32,.22,.15,damage.front>.45?0x53483f:0x7d8588);
-  b(0,.43-damage.rear*.18,-tail,2-damage.rear*.32,.22,.15,damage.rear>.45?0x53483f:0x7d8588);
-  if(damage.front>.22&&!broken)for(let i=0;i<5;i++)
-    b((i-2)*.19,1.30+i*.06,.84-i*.023,.025,.022,.13,0xc3c0b9);
 
   // Колёса
 
@@ -400,8 +450,10 @@ export function drawCar(car: Car) {
     for (let z of [-1.3, 1.3]) {
       const slot=(x>0?2:0)+(z>0?1:0);
       if(missing&(1<<slot)){
-        b(x*.94,.39,z,.17,.42,.42,tint(0x756b60));
-        b(x*.79,.39,z,.35,.12,.13,tint(0x5c5952));
+        // The tire is gone; expose brake hub, bent arm and axle, not a ghost wheel.
+        b(x*.86,.40,z,.30,.09,.11,tint(0x6a6356),false,0,x*.20);
+        b(x*.99,.43,z,.13,.32,.32,tint(0x83796b),true);
+        b(x*1.07,.43,z,.09,.11,.11,tint(0xb9a894),true);
         continue;
       }
       const dent=sideDent(x),
@@ -412,79 +464,40 @@ export function drawCar(car: Car) {
         x: car.x + x * (1-dent*.24) * c + z * s,
         z: car.z - x * (1-dent*.24) * s + z * c,
         angle: a + (z > 0 ? (car.steer ?? 0) : 0) + dent*x*.34,
-        heightOffset:lift+x*tiltX+z*tiltZ, vehicleVisual:true,
+        // The hub follows its own support contact; avoid counting terrain
+        // slope twice when localBox samples elevation at the wheel position.
+        heightOffset:0, vehicleVisual:true,
       };
-      if (!detailed) localBox(wheel,0,.43,0,.39,.69,.69,rubber(0x242620));
-      for (let j = 0; detailed && j < 12; j++) {
-        const phase = (car.wheel ?? 0) + (j * Math.PI) / 6;
-        localBox(
-          wheel,
-          0,
-          0.43 + 0.31 * Math.cos(phase),
-          0.31 * Math.sin(phase),
-          0.38,
-          0.2,
-          0.2,
-          rubber(j % 3 ? 0x1a1b1b : 0x353639),
-        );
+      wheel.heightOffset=world.state==="film"?0:support.base+support.supports[slot]-elevation(wheel.x,wheel.z)+lift;
+      const tireY=.43, radius=.34;
+      if(!detailed){
+        localBox(wheel,0,tireY,0,.39,radius*2,radius*2,rubber(0x222522),1,roundShapes);
+      } else {
+        for(let j=0;j<10;j++){
+          const phase=(car.wheel??0)+j*Math.PI/5;
+          localBox(wheel,0,tireY+.275*Math.cos(phase),.275*Math.sin(phase),.38,.19,.22,
+            rubber(j%3?0x222522:0x353934),1,true,phase,0,true);
+        }
       }
-      localBox(
-        wheel,
-        x * 0.2,
-        0.43 + 0.12 * Math.cos(car.wheel ?? 0),
-        0.12 * Math.sin(car.wheel ?? 0),
-        0.09,
-        0.1,
-        0.1,
-        0xeee2ca,
-      );
-      b(x * 1.13, 0.4, z, 0.16, 0.36, 0.36, rubber(0x858887));
-    }
-
-    if (!broken) {
-      b(x * 0.95, 1.32, 0.56, 0.31, 0.16, 0.22, 0x252a29);
-      b(x * 0.87, 1.3, -0.17, 0.085, 0.8, 0.12, color);
-      b(x * 0.65, 1.84, -0.25, 0.085, 0.18, 2, 0x292d2f);
-      const dent=sideDent(x);
-      b(x*(.99-dent*.13), .88-dent*.14, .15,.073,.06,3.3, dent>.3?0x574e44:0xc0ad87);
-      if(dent>.14){
-        const skin=(.996-dent*.095)*x;
-        for(let i=0;i<4;i++)b(skin,.69+i*.075,-.48+i*.13,.09,.062,.61,dent>.44?0x4b4039:0x9b8c76);
-        if(dent>.48)b(x*.87,1.33,-.12,.112,.44,.81,0x211d1d);
+      localBox(wheel,x*.19,tireY,0,.085,.38,.38,rubber(0x777e81),1,roundShapes);
+      localBox(wheel,x*.239,tireY,0,.035,.14,.14,0xb8b8b1,1,true);
+      if(detailed)for(let j=0;j<4;j++){
+        const a=(car.wheel??0)+j*Math.PI/2;
+        localBox(wheel,x*.243,tireY+.12*Math.cos(a),.12*Math.sin(a),.029,.064,.043,0x363b3e,1,true,a,0,true);
       }
-      for (const z of [-0.9, 0.2])
-        b(x * 1.01, 1, z, 0.05, 0.06, 0.24, 0x262524);
     }
-    // Фары
-
-    b(x*.65,.76-damage.front*.23,nose-.02,.43,.2,.08,broken||(car.waterlog??0)>=.87||damage.front>(x<0?.35:.58)?0x454947:0xffeda8);
-
-    b(
-      x * 0.65,
-      0.74,
-      -tail+.02,
-      0.4,
-      0.17,
-      0.08,
-      broken||(car.waterlog??0)>=.87||damage.rear>(x<0?.66:.43) ? 0x505050 : car.braking ? 0xff5322 : 0xb92325,
-    );
   }
-
-
 }
-function mixCarColor(a:number,b:number,t:number) {
-  const part=(s:number)=>Math.round((a>>s&255)*(1-t)+(b>>s&255)*t);
-  return part(16)<<16|part(8)<<8|part(0);
-}
+
 function drawLooseWheel(t:NonNullable<Car["looseWheels"]>[number]){
   const wet=waterDepth(t);
   const wheel={...t,heightOffset:t.height-.35-Math.min(1.7,wet*.70),vehicleVisual:true};
-  if(lowPower)localBox(wheel,0,.35,0,.35,.69,.69,0x232524);
+  if(lowPower)localBox(wheel,0,.35,0,.35,.69,.69,0x232524,1,true);
   else for(let j=0;j<10;j++){
     const a=t.spin+j*Math.PI/5;
-    localBox(wheel,0,.35+.28*Math.cos(a),.28*Math.sin(a),.36,.21,.23,j%3?0x222522:0x373a38);
+    localBox(wheel,0,.35+.28*Math.cos(a),.28*Math.sin(a),.36,.21,.23,j%3?0x222522:0x373a38,1,true,a,0,true);
   }
-  localBox(wheel,.17,.35,0,.07,.45,.45,wet>.12?0x4f6166:0x777e7a);
+  localBox(wheel,.17,.35,0,.07,.39,.39,wet>.12?0x4f6166:0x777e7a,1,true);
   localBox(wheel,.22,.35,0,.045,.20,.20,0x454947);
 }
 
@@ -533,27 +546,9 @@ export function renderModels() {
       }
       if(isCampSeated(s)){paintSeated(s,localBody,localBox);continue;}
       drawPerson(npc);
-      localBody(
-        npc,
-        0,
-        1.9,
-        0,
-        0.51,
-        0.17,
-        0.49,
-        civilianLook(i).cap,
-      );
-      localBody(
-        npc,
-        0,
-        1.23,
-        0.02,
-        0.72,
-        0.17,
-        0.49,
-        s.hostile ? 0xd13323 : s.follow ? 0x3ac889 : 0xe49836,
-      );
       const role=roleOf(s);
+      if(role==="guard"||s.hostile||s.follow)
+        localBody(npc,.218,1.14,.201,.169,.138,.093,s.hostile?0xa4352a:s.follow?0x51965b:0xc28448);
       if((role==="civilian"||role==="patient")&&!s.hostile)continue;
       localBox(npc, 0.28, 1, 0.48, 0.18, 0.18, 0.92, 0x242527);
       localBox(npc, 0.28, 1, 0.26, 0.19, 0.23, 0.47, 0x794e36);

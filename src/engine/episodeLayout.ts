@@ -58,8 +58,26 @@ export function planEpisode(seed: string, aftermath=false) {
   const work = office.stops[0];
   const cross = door(house);
   const district = townDistrictAt(home.x,home.z) ?? [...urbanDistricts.values()][0];
-  const drive = planDachaDrive(cross,district?.streets??[],p=>shore(p.x,p.z)>2.1 &&
-    !local.some(site=>Math.max(Math.abs(site.x-p.x),Math.abs(site.z-p.z))<site.radius+1.6));
+  const safeDrive=(p:Point)=>shore(p.x,p.z)>2.1 &&
+    !local.some(site=>Math.max(Math.abs(site.x-p.x),Math.abs(site.z-p.z))<site.radius+1.6);
+  const former=district?.openingStreets&&planDachaDrive(cross,district.openingStreets,safeDrive);
+  const liveCorridor=(candidate:DachaDrive)=>{
+    const stillRoad=(p:Point)=>shore(p.x,p.z)>.6&&roadDistance(p.x,p.z)<3.05&&
+      !local.some(s=>Math.max(Math.abs(s.x-p.x),Math.abs(s.z-p.z))<s.radius+.9);
+    const length=(candidate.junction.x-candidate.park.x)*candidate.road.x+
+      (candidate.junction.z-candidate.park.z)*candidate.road.z;
+    for(let i=0;i<=length+10;i+=1.25)if(!stillRoad({
+      x:candidate.park.x+i*candidate.road.x,z:candidate.park.z+i*candidate.road.z,
+    }))return false;
+    for(let i=0;i<=15;i+=1.25)if(!stillRoad({
+      x:candidate.junction.x+i*candidate.cross.x,z:candidate.junction.z+i*candidate.cross.z,
+    }))return false;
+    return true;
+  };
+  // Older saves can already contain the parked car from the original grid.
+  // Prefer that exact scenic route, provided the actual current map still
+  // has both approach lanes after secondary neighborhoods were shaped.
+  const drive = former&&liveCorridor(former)?former:planDachaDrive(cross,district?.streets??[],safeDrive);
   const rnd = seedKey(seed);
   const stop = route[0];
   const sizeX = 27,

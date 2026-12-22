@@ -39,7 +39,7 @@ export function petMenu(back=resumeGame) {
   }
   actions.push(["Вернуться",back]);
   show("Питомец · "+dog.name,
-    "Пёс из лагеря «Сосны». "+(dog.waiting?"Ждёт на месте.":"Держится рядом с вами.")+
+    "Пёс из лагеря «Сосны». "+(dog.waiting?"Ждёт на месте.":distance>57?"Остался позади. Вернитесь к нему.":"Держится рядом с вами.")+
     "\nЗдоровье: "+Math.ceil(dog.hp)+" / 100"+
     (distance>3?"\nДо него: "+Math.ceil(distance)+" м.":"")+
     (dog.hp<100?"\nРядом можно поделиться пайком.":"")+

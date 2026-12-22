@@ -1,5 +1,6 @@
 import seedrandom from "seedrandom";
 import type { Point } from "../engine/types";
+import {dryRoadPercentPerMeter} from "./fuelTransfer";
 import { chapters, story } from "./expeditionStory";
 
 export const sectorSize = 1024;
@@ -10,7 +11,8 @@ export const expeditionLength = story.reduce(
 );
 export const chapterSize = story[0].length;
 export const edition = 1;
-export const expeditionFuelPerMeter = 0.0045;
+/** @deprecated Same dry-road estimate in all modes; drivingFuelLiters is authoritative. */
+export const expeditionFuelPerMeter = dryRoadPercentPerMeter("sedan");
 export const initialJourney = () => ({
   version: edition as 1,
   choices: [] as boolean[],

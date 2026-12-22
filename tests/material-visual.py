@@ -15,7 +15,7 @@ with sync_playwright() as api:
  errors=[];p.on("pageerror",lambda e: errors.append(str(e)))
  p.on("console",lambda e: errors.append(e.text) if e.type=="error" else None)
  p.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
- p.add_init_script("""if(sessionStorage.fixture){localStorage.setItem('ds.save.2',sessionStorage.fixture);sessionStorage.removeItem('fixture');} localStorage.setItem('ds.shadows',sessionStorage.shadows||'true');""")
+ p.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));sessionStorage.removeItem('fixture');} localStorage.setItem('ds.shadows',sessionStorage.shadows||'true');""")
  p.goto("http://localhost/");p.fill(".seed input","dawn");p.click("#start")
  base=raw_save(p);m=base["episodeWaypoints"][4]
  print("camp",m,flush=True)

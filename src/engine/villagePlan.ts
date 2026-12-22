@@ -1,8 +1,8 @@
+import { settlementName } from "./settlementNames";
 import { dist } from "./math";
 import type { Point } from "./types";
 import { sample } from "./scenery";
 export const sectorSpan=1024;
-const names=["Заречье","Липовка","Клинцы","Моховое","Ильинка","Тихоновка","Каменка","Еловая"];
 export type Village={ id:string; name:string; camp:Point; houses:Point[]; };
 export function planVillage(seed:number,a:number,b:number,hub:Point,ok:(p:Point,r:number)=>boolean):Village|undefined{
   const id=a+","+b;
@@ -18,6 +18,6 @@ export function planVillage(seed:number,a:number,b:number,hub:Point,ok:(p:Point,
       const p={x:Math.floor(camp.x+Math.cos(t)*r)+.5,z:Math.floor(camp.z+Math.sin(t)*r)+.5};
       if(ok(p,7)&&houses.every(h=>dist(h,p)>12))houses.push(p);
     }
-    if(houses.length>=3)return {id,name:names[Math.floor(sample(seed,a,b,350)*names.length)],camp,houses};
+    if(houses.length>=3)return {id,name:settlementName(seed,a,b,"village"),camp,houses};
   }
 }

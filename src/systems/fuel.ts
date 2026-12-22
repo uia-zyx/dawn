@@ -1,6 +1,6 @@
 import { waterDepth } from "../engine/river";
 import type { Car } from "../engine/types";
-import { transferFuel } from "../config/fuelTransfer";
+import {transferFuel, fuelReserveLimit, tankLiters, spendFuel, wreckFuelRemaining, recordWreckFuel} from "../config/fuelTransfer";
 import { world as w } from "../engine/state";
 import { chunks, collected } from "../engine/world";
 import { dist } from "../engine/math";
@@ -13,26 +13,24 @@ const canAccessFuel=(c:Car)=>!(c.fire && c.fire>0) && waterDepth(c)<.40;
 export const fuelHint = () => "["+keyLabel("KeyT")+"] СЛИТЬ ТОПЛИВО";
 export function nearbyFuel() {
   if(w.player.car||w.floor!==1||w.lift) return undefined;
-  const car=w.cars.find(c=>Math.abs(c.speed)<.25&&c.fuel>0.5&&dist(c,w.player)<3.15&&canAccessFuel(c));
-  if(car) return {car,amount:Math.min(10,car.fuel*vehicleSpec(car.style).liters/100)};
+  const car=w.cars.find(c=>Math.abs(c.speed)<.25&&tankLiters(vehicleSpec(c.style).liters,c.fuel)>=.1&&dist(c,w.player)<3.15&&canAccessFuel(c));
+  if(car) return {car,amount:Math.min(10,tankLiters(vehicleSpec(car.style).liters,car.fuel))};
   const origin=seedKey(w.seed);
   for(const chunk of chunks.values()) for(const wreck of chunk.objects) {
     if(!["wreck","tractor","combine","military-truck"].includes(wreck.type)||dist(wreck,w.player)>3.25)continue;
     const id="fuel:"+wreck.id;
-    if(!collected.has(id)) return {id,amount:3+Math.floor(sample(origin,wreck.x,wreck.z,41)*9)};
+    const amount=wreckFuelRemaining(collected,id,3+Math.floor(sample(origin,wreck.x,wreck.z,41)*9));
+    if(amount>=.1)return {id,amount};
   }
 }
 export function drainFuel() {
   const source=nearbyFuel();
   if(!source) return notify("Подойдите к стоящей машине или остову");
-  const amount=Math.floor(Math.min(source.amount,60-w.fuelStock)*10)/10;
+  const amount=Math.floor(Math.min(source.amount,fuelReserveLimit-w.fuelStock)*10+1e-8)/10;
   if(amount<.1) return notify("Нет места в канистрах");
-  if(source.car) source.car.fuel=Math.max(0,source.car.fuel-amount/vehicleSpec(source.car.style).liters*100);
-  if(source.id) {
-    if(amount<source.amount) return notify("Освободите место в канистрах для всего остатка");
-    collected.add(source.id);
-  }
-  w.fuelStock=Math.min(60,w.fuelStock+amount);
+  if(source.car) source.car.fuel=spendFuel(vehicleSpec(source.car.style).liters,source.car.fuel,amount);
+  if(source.id) recordWreckFuel(collected,source.id,source.amount,amount);
+  w.fuelStock=Math.min(fuelReserveLimit,w.fuelStock+amount);
   notify("Слито "+amount.toFixed(1)+" л · в канистрах "+w.fuelStock.toFixed(1)+" л");
   save();
 }
@@ -49,7 +47,7 @@ export function refuelTarget() {
 }
 export function canRefuel() {
   const car=refuelTarget();
-  return !!car && Math.abs(car.speed)<.65 && (100-car.fuel)*vehicleSpec(car.style).liters/100>=.05 &&
+  return !!car && Math.abs(car.speed)<.65 && vehicleSpec(car.style).liters-tankLiters(vehicleSpec(car.style).liters,car.fuel)>=.05 &&
     (w.fuelStock>=.05||w.supplies.fuel>0);
 }
 export const refuelHint = () => "["+keyLabel("KeyY")+"] ЗАПРАВИТЬ";
@@ -59,12 +57,12 @@ export function refuel() {
   if(!car)return notify("Подойдите к целой машине");
   if(Math.abs(car.speed)>=.65)return notify("Остановите машину для заправки");
   const capacity=vehicleSpec(car.style).liters;
-  if((100-car.fuel)*capacity/100<.05)return notify("Бак уже полный");
+  if(capacity-tankLiters(capacity,car.fuel)<.05)return notify("Бак уже полный");
   const fuel=transferFuel(capacity,car.fuel,w.fuelStock,w.supplies.fuel);
   if(!fuel.amount)return notify("Нет топлива · слейте из другой машины или найдите канистру");
   car.fuel=fuel.tankPercent;
   w.fuelStock=fuel.reserve;
   w.supplies.fuel=fuel.canisters;
-  notify("Залито "+fuel.amount.toFixed(1)+" л · бак "+(capacity*car.fuel/100).toFixed(1)+" / "+capacity+" л");
+  notify("Залито "+fuel.amount.toFixed(1)+" л · бак "+tankLiters(capacity,car.fuel).toFixed(1)+" / "+capacity+" л");
   save();
 }

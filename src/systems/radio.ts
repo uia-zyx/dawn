@@ -1,3 +1,4 @@
+import { allCars, parkedCars } from "./entityStream";
 import { petJournalActions } from "./petStory";
 import { finalChallenge, legacyChallenge } from "../config/fieldChallenges";
 import {
@@ -12,6 +13,7 @@ import { episodeContact, enterEpisodeJournal, introGoal } from "./episode";
 import { repairCar } from "./vehicles";
 import { formatDistance, optionsForEnding } from "../config/expedition";
 import {
+  expeditionActions,
   journalSummary,
   localGoal,
   mission,
@@ -64,7 +66,7 @@ export function journal() {
           g.place +
           " · " +
           formatDistance(dist(world.player, g)) +
-          "\nПодойдите к жёлтой метке и нажмите Q. Сначала осмотритесь на месте, затем выполните действие по подсказке. Головоломку на посту можно пропустить; дорога и сюжетный выбор останутся."
+          "\nЖёлтая метка показывает текущее действие. Используйте E у полевого объекта или Q у метки. Обход полевой работы не выбирает исход за вас."
         : endings[world.ending] ||
           "Исследуйте районы с разной плотностью заражённых. В этом режиме прогресс кампании сохраняется отдельно.") +
       "\n\n" +
@@ -77,6 +79,7 @@ export function journal() {
     [
       ["Вернуться", resumeGame],
       ...petJournalActions(journal),
+      ...(m?expeditionActions(m,journal):[]),
       ...(!world.survival
         ? [
             [
@@ -207,9 +210,7 @@ function legacyOptions(n: number) {
     if (yes) {
       world.player.hp = Math.min(100, world.player.hp + 20);
       if (n === 1)
-        world.cars.forEach((c) => {
-          if (c.hp > 0) repairCar(c, c.maxHp, 1);
-        });
+        for(const c of allCars())if(c.hp>0){repairCar(c,c.maxHp,1);parkedCars.touch(c);}
     } else {
       world.player.meds++;
       weapons[1].reserve += 30;

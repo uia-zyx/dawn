@@ -23,3 +23,25 @@ export function frontier(cells:readonly BrushCell[],available:(x:number,z:number
   }
   return out;
 }
+
+export const brushExtent=960;
+export const brushRun=66;
+export const brushRadius=34;
+export type BrushField={cells:BrushCell[];started:number;burned:number;nextSpread:number};
+export function stepBrush(origin:Point,f:BrushField,available:(x:number,z:number)=>boolean,
+  now:number,weatherFront:number,wetness:number) {
+  if(now<f.nextSpread)return [];
+  f.nextSpread=now+brushInterval;
+  // Only current flames are simulated; stable scars live in the terrain ledger.
+  f.cells=f.cells.filter(c=>now-c.born<=brushLife);
+  if(now-f.started>=brushRun||f.burned>=brushExtent||brushSoaked(weatherFront,wetness))return [];
+  const near=(x:number,z:number)=>
+    Math.abs(x-origin.x)<=brushRadius&&Math.abs(z-origin.z)<=brushRadius&&available(x,z);
+  const added=frontier(f.cells,near,now).slice(0,brushExtent-f.burned);
+  f.burned+=added.length; f.cells.push(...added);
+  return added;
+}
+/** Rules for game weather IDs and ground-wetness only. */
+export function brushSoaked(front:number,wetness:number){
+  return front===1||front===4||wetness>.66;
+}

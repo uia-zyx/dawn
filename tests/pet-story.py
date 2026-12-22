@@ -13,7 +13,7 @@ with sync_playwright() as api:
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
     page.add_init_script("""localStorage.setItem('ds.shadows','false');
-      if(sessionStorage.fixture){localStorage.setItem('ds.save.2',sessionStorage.fixture);sessionStorage.removeItem('fixture');}""")
+      if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));sessionStorage.removeItem('fixture');}""")
     def load(s):
         page.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)",s)
         page.reload()

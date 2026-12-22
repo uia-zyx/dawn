@@ -1,3 +1,5 @@
+import { roadCutAt } from "./roadCutGrid";
+import { groundTriangle, featherGrade } from "./groundProfile";
 import { amenityGround } from "./cityAmenities";
 import { compoundNames, placeCompound, type CompoundKind } from "./compoundPlan";
 import { authoredPath } from "./authoredDistrict";
@@ -103,7 +105,20 @@ const kinds = [
   "Гостиница",
 ];
 const paths = new Map<string, Point[]>();
-type LoadedSector = { a:number; b:number; roads:Point[]; sites:Site[]; cells:Set<string> };
+type GradeSegment={a:Point;b:Point;owner?:LoadedSector};
+const gradeRoads=new Map<string,GradeSegment[]>();
+const gradeSize=128;
+function gradeDistance(x:number,z:number,cap:number){
+  let nearest=cap*cap;
+  for(let i=Math.floor((x-cap)/gradeSize);i<=Math.floor((x+cap)/gradeSize);i++)
+    for(let j=Math.floor((z-cap)/gradeSize);j<=Math.floor((z+cap)/gradeSize);j++)
+      for(const {a,b} of gradeRoads.get(i+","+j)??[]){
+        const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+        nearest=Math.min(nearest,(x-a.x-dx*u)**2+(z-a.z-dz*u)**2);
+      }
+  return Math.sqrt(nearest);
+}
+type LoadedSector = { a:number; b:number; roads:Point[]; sites:Site[]; cells:Set<string>; grade:Set<string> };
 const sectors = new Map<string,LoadedSector>();
 export let expedition: Mission[] = [];
 
@@ -112,6 +127,19 @@ const key = (x: number, z: number) =>
 let noise = createNoise2D(seedrandom("dawn"));
 function path(a: Point, b: Point, owner?: LoadedSector) {
   const n = Math.max(1, Math.ceil(dist(a, b) / 1.7));
+  const size=Math.max(1,Math.ceil(n/10));
+  let prev=a;
+  for(let i=1;i<=size;i++){
+    const next=curve(a,b,i/size,Math.min(10,n*.1)),segment={a:prev,b:next,owner};
+    for(let x=Math.floor(Math.min(prev.x,next.x)/gradeSize);x<=Math.floor(Math.max(prev.x,next.x)/gradeSize);x++)
+      for(let z=Math.floor(Math.min(prev.z,next.z)/gradeSize);z<=Math.floor(Math.max(prev.z,next.z)/gradeSize);z++){
+        const key=x+","+z;
+        owner?.grade.add(key);
+        if(!gradeRoads.has(key))gradeRoads.set(key,[]);
+        gradeRoads.get(key)!.push(segment);
+      }
+    prev=next;
+  }
   for (let i = 0; i <= n; i++) {
     const p = curve(a,b,i/n,Math.min(10,n*.1));
     roads.push(p);
@@ -141,6 +169,7 @@ export function generate(seed: string) {
   sites.length = roads.length = 0;
   indexedSites.clear();
   paths.clear();
+  gradeRoads.clear();
   expandAround({ x: 0, z: 0 });
   const legacy=sites.filter(s=>!s.urban&&!s.infrastructure&&!s.compound);
   const starts = legacy.filter(
@@ -281,14 +310,14 @@ function mountainRoadClearance(x:number,z:number) {
     if(mountainArterials.size>=96)mountainArterials.delete(mountainArterials.keys().next().value!);
     mountainArterials.set(id,links);
   }
-  let best=150*150;
+  let best=450*450;
   for(const [a,b] of links){
     const dx=b.x-a.x,dz=b.z-a.z;
     const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1);
     const bend=Math.sin(t*Math.PI)*10;
     best=Math.min(best,(x-a.x-dx*t-bend)**2+(z-a.z-dz*t+bend*.42)**2);
   }
-  return smooth((Math.sqrt(best)-7)/143);
+  return Math.sqrt(best);
 }
 export function campClearing(x:number,z:number) {
   const basin=basinAt(x,z);
@@ -307,9 +336,23 @@ export function terrain(x: number, z: number) {
   const rolling=hills*shoreGrade*smooth((road-4)/12)*clamp((Math.hypot(x,z)-36)/30,0,1);
   const basin=massif===prologueBasin?prologueBasin:undefined;
   const track=basin?campFootpath(basin,x,z):Infinity;
-  const relief=massif&&edge>2&&road>4&&!surface
-    ? (basin ? campRim(basin,x,z,track,noise) : mountainRelief(massif,x,z,noise)*mountainRoadClearance(x,z))
-      *shoreGrade*smooth((road-4)/12):0;
+  let relief=0;
+  if(massif&&edge>2&&!surface){
+    if(basin){
+      relief=campRim(basin,x,z,track,noise)*shoreGrade*smooth((road-4)/12);
+    }else{
+      const raw=mountainRelief(massif,x,z,noise);
+      const arterial=mountainRoadClearance(x,z);
+      const cap=Math.min(196,Math.max(18,raw*2.5+8));
+      const access=gradeDistance(x,z,cap);
+      // The exact near-road index protects the deck; broad road segments
+      // retain the cut all the way up the shoulder instead of ending at 16m.
+      const distance=Math.min(access,arterial,road<8?road:Infinity);
+      const city=townDistrictAt(x,z);
+      const cityGap=city?Math.max(Math.abs(x-city.hub.x),Math.abs(z-city.hub.z))-city.extent:Infinity;
+      relief=Math.min(featherGrade(raw,distance-5,190),featherGrade(raw,cityGap,190))*shoreGrade;
+    }
+  }
   const h=rolling+relief;
   const cold=massif?smooth((h-massif.snowline*.42)/(massif.snowline*1.6)):0;
   const snowline=massif?massif.snowline+noise(x/120,z/120)*7+patch*4:Infinity;
@@ -333,17 +376,14 @@ export function terrain(x: number, z: number) {
 export const cell = (x: number, z: number) =>
   Math.floor(x) + "," + Math.floor(z);
 export const heights = new Map<string, number>();
+export function groundCorner(x:number,z:number,fallback=0) {
+  const k=cell(x,z);
+  return (heights.get(k)??fallback)-(excavated.get(k)??0)-rutAt(x,z);
+}
 export function elevation(x: number, z: number) {
-  const a = Math.floor(x - 0.5),
-    b = Math.floor(z - 0.5),
-    u = x - a - 0.5,
-    v = z - b - 0.5;
-  const h = (i: number, j: number) => heights.get(i + "," + j) ?? 0;
-  return (
-    (1 - v) * ((1 - u) * h(a, b) + u * h(a + 1, b)) +
-    v * ((1 - u) * h(a, b + 1) + u * h(a + 1, b + 1)) -
-    (excavated.get(cell(x, z)) ?? 0) - rutAt(x,z)
-  );
+  const a=Math.floor(x),b=Math.floor(z),u=x-a,v=z-b;
+  return groundTriangle(groundCorner(a,b),groundCorner(a+1,b),
+    groundCorner(a,b+1),groundCorner(a+1,b+1),u,v)-roadCutAt(x,z);
 }
 export function blocked(x: number, z: number) {
   return (
@@ -384,19 +424,27 @@ const hubAt = (i:number,j:number) => sectorHub(regionSeed,i,j);
 
 // This evicts only deterministic scenery. Player changes (doors, terrain,
 // loot and encounters) are stored outside the sector cache and survive it.
+let brushRegions:Point[]=[];
+export function pinBrushRegions(points:readonly Point[]){brushRegions=points.slice(0,2);}
 export function pruneRegion(player:Point, atlas?:Point) {
   const close=(a:number,b:number,p:Point,r:number)=>
     Math.abs(a-Math.round(p.x/span))<=r&&Math.abs(b-Math.round(p.z/span))<=r;
-  const removedRoads=new Set<Point>(), removedSites=new Set<Site>(), cells=new Set<string>();
+  const removedRoads=new Set<Point>(), removedSites=new Set<Site>(), cells=new Set<string>(), removedSectors=new Set<LoadedSector>(), gradeCells=new Set<string>();
   for(const [id,s] of sectors) {
-    if(close(s.a,s.b,player,2) || (atlas&&close(s.a,s.b,atlas,3))) continue;
+    if(close(s.a,s.b,player,2) || (atlas&&close(s.a,s.b,atlas,3)) || brushRegions.some(p=>close(s.a,s.b,p,1))) continue;
     sectors.delete(id);
+    removedSectors.add(s);
+    for(const k of s.grade)gradeCells.add(k);
     powerDistricts.delete(id);
     villages.delete(id);
     urbanDistricts.delete(id);urbanStreetIndex.delete(id);
     for(const p of s.roads)removedRoads.add(p);
     for(const p of s.sites){removedSites.add(p);indexedSites.remove(p);}
     for(const k of s.cells)cells.add(k);
+  }
+  for(const k of gradeCells){
+    const keep=(gradeRoads.get(k)??[]).filter(s=>!s.owner||!removedSectors.has(s.owner));
+    if(keep.length)gradeRoads.set(k,keep);else gradeRoads.delete(k);
   }
   if(!cells.size)return;
   for(const k of cells){
@@ -421,7 +469,7 @@ export function expandAround(p: Point) {
     for (let b = j - 1; b <= j + 1; b++) {
       const id = a + "," + b;
       if (sectors.has(id)) continue;
-      const owner:LoadedSector={a,b,roads:[],sites:[],cells:new Set()};
+      const owner:LoadedSector={a,b,roads:[],sites:[],cells:new Set(),grade:new Set()};
       sectors.set(id,owner);
       const rng = seedrandom(regionSeed + "/town/" + id),
         hub = hubAt(a, b);

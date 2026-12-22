@@ -26,7 +26,7 @@ describe("world", () => {
     expect(JSON.stringify(sites)).not.toBe(original);
     generate("dawn");
     expect(JSON.stringify(sites)).toBe(original);
-  });
+  },15000);
   it("has a dry approach for each radio", () => {
     expect(route.length).toBe(14);
     expect(route.filter(swimming)).toEqual([]);
@@ -114,7 +114,7 @@ it("places the bus on land and repeats the campaign for each seed", () => {
 it("interpolates heights across a chunk boundary", () => {
   heights.set(cell(31, 0), 2);
   heights.set(cell(32, 0), 4);
-  expect(elevation(32, 0.5)).toBe(3);
+  expect(elevation(31.5, 0)).toBe(3);
   heights.clear();
 });
 

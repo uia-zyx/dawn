@@ -1,3 +1,6 @@
+import { routeRemainingDistance } from "../config/routeGuide";
+import { routeFuelMinimumLiters,tankLiters } from "../config/fuelTransfer";
+import { vehicleSpec } from "../config/offroad";
 import { compoundDiscoveryKey } from "../engine/compoundPlan";
 import { generatedCars } from "../engine/world";
 import { episodeMap } from "../engine/episodeLayout";
@@ -23,7 +26,7 @@ import {
 import { infrastructureTypes } from "../engine/infrastructurePlan";
 import { goal } from "../systems/radio";
 import { dist } from "../engine/math";
-import { cityPark } from "../engine/urbanPlan";
+import { cityBlockAt, cityPark } from "../engine/urbanPlan";
 import { resumeGame } from "../systems/session";
 
 export function Atlas() {
@@ -40,6 +43,11 @@ export function Atlas() {
   const drag = useRef<{ x: number; y: number } | null>(null);
   const g = goal(),
     m = mission();
+  const remaining=m?routeRemainingDistance(m.trail,world.player):0;
+  const car=world.player.car;
+  const minimum=car&&m&&remaining>350?routeFuelMinimumLiters(car.style,remaining):undefined;
+  const liters=car?tankLiters(vehicleSpec(car.style).liters,car.fuel):0;
+  const station=sites.filter(s=>s.kind===12&&dist(s,world.player)<3500).sort((a,b)=>dist(a,world.player)-dist(b,world.player))[0];
   const cityDay =
     world.episode && world.episode.step < 2 ? episodeMap?.office : undefined;
   useEffect(() => {
@@ -286,6 +294,23 @@ export function Atlas() {
         ctx.strokeText(district.name, x + 5, y - 7);
         ctx.fillText(district.name, x + 5, y - 7);
       }
+      if(scale<=1.5){
+        // Subtle block-edge colours retain the roads, terrain and route
+        // marks underneath; hover shows the meaning without a huge legend.
+        const zoning={
+          residential:"#a0aa98", commerce:"#d2b37f", industrial:"#af9ab2", civic:"#a3b8c2", green:"#91b37c",
+        };
+        ctx.globalAlpha=.54;
+        ctx.lineWidth=.9;
+        for(const block of Object.values(district.blocks)){
+          if(!block.zone)continue;
+          const sx=px(block.x),sy=pz(block.z),r=district.step*.38/scale;
+          if(sx+r<0||sx-r>width||sy+r<0||sy-r>600)continue;
+          ctx.strokeStyle=zoning[block.zone];
+          ctx.strokeRect(sx-r,sy-r,r*2,r*2);
+        }
+        ctx.globalAlpha=1;
+      }
       if(district.signature&&scale<=2.1){
         const sx=px(district.signature.x),sy=pz(district.signature.z);
         if(sx>=0&&sx<=width&&sy>=0&&sy<=600){
@@ -464,6 +489,9 @@ export function Atlas() {
             (a, b) => b.compound&&!generatedCars.has(compoundDiscoveryKey(b))?a:(!a || dist(b, pos) < dist(a, pos) ? b : a),
             undefined,
           );
+          const block=district&&cityBlockAt(district,pos.x,pos.z);
+          const zones={residential:"Жилой квартал",commerce:"Торговый квартал",
+            industrial:"Промышленная окраина",civic:"Общественный квартал",green:"Зелёный квартал"};
           setLabel(
             s && dist(s, pos) < Math.max(12, scale * 7)
               ? s.name +
@@ -472,7 +500,8 @@ export function Atlas() {
                   " эт. · " +
                   Math.round(dist(world.player, s)) +
                   " м"
-              : "X " + Math.round(pos.x) + "　Z " + Math.round(pos.z),
+              : block?.zone&&district&&scale<=1.5?zones[block.zone]+" · "+district.name:
+                "X " + Math.round(pos.x) + "　Z " + Math.round(pos.z),
           );
         }}
       />
@@ -491,6 +520,17 @@ export function Atlas() {
             Math.round(600 * scale) +
             " м по вертикали"}
       </header>
+      {m && <aside className="atlas-route-info" aria-label="Дорога до поста">
+        <strong>ДО ПОСТА ПО МАРШРУТУ · {formatDistance(remaining)}</strong>
+        <span>Следующее действие: {g?.place??m.place}</span>
+        {minimum!==undefined&&<span className={liters<minimum?"atlas-fuel-warning":""}>
+          Бак: {liters.toFixed(1)} л · рекомендуемый запас ≈ {minimum.toFixed(1)} л
+          {liters<minimum?" · нужна дозаправка":""}
+        </span>}
+        {station&&<button type="button" onClick={()=>{setOverview(false);focus(station);zoom(1);}}>
+          Ближайшая отмеченная АЗС · {formatDistance(dist(station,world.player))}
+        </button>}
+      </aside>}
       <footer>
         <span>
           {overview

@@ -14,7 +14,7 @@ with sync_playwright() as api:
     page.set_default_timeout(60000)
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
-    page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
+    page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));
         sessionStorage.removeItem("fixture");}""")
     page.goto(base)
     page.fill(".seed input","dawn")

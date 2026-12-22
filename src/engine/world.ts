@@ -10,6 +10,8 @@ import { atBuilding, townDistrictAt, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
+import { authoredGroundHeight } from "./groundSurface";
+import { clearRoadCuts, dropRoadCuts } from "./roadCutGrid";
 import { landscape, syncStoneMeshes } from "./landscape";
 import { disposePlants, plantVisibility, rebuildPlants } from "./plantLayer";
 import { expandAround, pruneRegion } from "./region";
@@ -120,11 +122,18 @@ export function createChunk(cx: number, cz: number) {
         chunk,
       });
   }
+  // Populate the actual ground vertices before colliders, decor and meshes.
+  // Allow enough context for the widest high-elevation building-pad feather.
+  const padPlots=sites.filter(p=>Math.max(Math.abs(p.x-x0-16),Math.abs(p.z-z0-16))<=640+p.radius);
+  for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
+    const x=x0+i,z=z0+j,t=terrain(x,z);
+    chunk.corners[i*33+j]=t;
+    heights.set(cell(x,z),authoredGroundHeight(x,z,t,padPlots));
+  }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 32; j++) {
       const x = x0 + i + 0.5,
-        z = z0 + j + 0.5,
-        k = cell(x, z);
+        z = z0 + j + 0.5;
       const t = terrain(x, z);
       chunk.groundSamples[i*32+j]=t;
       const camp = world.episode && world.episode.step>=2 ? introCampGround(x,z) : 0;
@@ -144,31 +153,7 @@ export function createChunk(cx: number, cz: number) {
         Math.abs(x - route[0].x) < 5 && Math.abs(z - route[0].z - 6) < 12;
       const road = !pad && (start || t.road <= 3.6);
       const river = t.edge < 0;
-      const normal =
-        start || plot || river || runway
-          ? 0
-          : t.h *
-            Math.min(
-              1,
-              Math.max(
-                0,
-                (nearby.reduce(
-                  (m, p) =>
-                    Math.min(
-                      m,
-                      Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) -
-                        p.radius +
-                        6,
-                    ),
-                  40,
-                ) -
-                  10) /
-                  10,
-              ),
-            );
-      const footing=power.poles.some(p=>Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=1);
-      const h=footing?0:normal*(1-camp);
-      heights.set(k, h);
+      const h=elevation(x,z);
       const base = river && !road ? -0.65 : h;
       const tint = Math.floor(random() * 10) * 0x010101;
       const street = t.surface==="asphalt"||t.surface==="crossing";
@@ -975,17 +960,20 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x+.32,.94,z+.25,.38,.07,.17,0xc0b69d);
       batch.box(x+.64,.925,z+.18,.20,.045,.30,0xdbd1b3);
     } else if(o.type==="parkLamp"){
+      const quiet=peaceful(world.episode), old=quiet?0:sample(sceneSeed,x,z,9942);
       batch.box(x,.18,z,.39,.33,.39,0x686b67);
-      batch.box(x,height*.49,z,.13,height,.13,color);
+      batch.box(x,height*.49,z,.13,height,.13,old>.58?0x685747:color);
       batch.box(x+.26,height-.08,z,.64,.105,.115,color);
-      batch.box(x+.62,height-.12,z,.37,.11,.21,0xd5c8a4);
+      if(old<.81)batch.box(x+.62,height-.12,z,.37,.11,.21,quiet?0xd5c8a4:0x9a9581);
+      else batch.box(x+.40,height-.28,z,.05,.27,.058,0x675644);
     } else if(o.type==="trafficLight"){
+      const powered=peaceful(world.episode), old=powered?0:sample(sceneSeed,x,z,9943);
       batch.box(x,.19,z,.36,.35,.36,0x636662);
-      batch.box(x,height*.5,z,.12,height,.13,color);
-      batch.box(x,height-.28,z,.31,.72,.24,0x393e3d);
-      batch.box(x,height-.07,z+.13,.13,.14,.035,0x8c4336);
-      batch.box(x,height-.29,z+.13,.13,.14,.035,0x8c7240);
-      batch.box(x,height-.50,z+.13,.14,.13,.036,0x72a676);
+      batch.box(x,height*.5,z,.12,height,.13,old>.60?0x665848:color);
+      batch.box(x,height-.28,z,.31,.72,.24,old>.68?0x4b4339:0x393e3d);
+      batch.box(x,height-.07,z+.13,.13,.14,.035,powered?0x8c4336:0x4a3733);
+      batch.box(x,height-.29,z+.13,.13,.14,.035,powered?0x8c7240:0x4e4734);
+      if(old<.82)batch.box(x,height-.50,z+.13,.14,.13,.036,powered?0x72a676:0x40473c);
     } else if(o.type==="repairBench"||o.type==="documentDesk"||o.type==="relayConsole"){
       batch.box(x,.48,z,w-.22,.85,d-.17,color);
       batch.box(x,.95,z,w,.16,d,0x9e8e75);
@@ -1186,7 +1174,7 @@ export function resetWorldChunks(){
   for(const chunk of chunks.values()){
     disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch.dispose();
   }
-  chunks.clear();heights.clear();lastCX=lastCZ=Infinity;previousSector="";
+  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";
 }
 export function updateWorld() {
   let cx = Math.floor(world.player.x / CHUNK);
@@ -1212,11 +1200,17 @@ export function updateWorld() {
         disposePlants(chunk);
         chunk.land?.dispose();
         chunk.water?.dispose();
-        for (let i = 0; i < 32; i++)
-          for (let j = 0; j < 32; j++)
-            heights.delete(cell(chunk.x0 + i, chunk.z0 + j));
         chunk.batch.dispose();
         chunks.delete(key);
+        dropRoadCuts(key);
+        for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
+          const px=chunk.x0+i,pz=chunk.z0+j;
+          const vx=Math.floor(px/32),vz=Math.floor(pz/32);
+          const xOwners=i===0||i===32?[vx-1,vx]:[vx];
+          const zOwners=j===0||j===32?[vz-1,vz]:[vz];
+          if(!xOwners.some(a=>zOwners.some(b=>chunks.has(a+","+b)))) heights.delete(cell(px,pz));
+        }
+
       }
     }
 

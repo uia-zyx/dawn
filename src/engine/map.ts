@@ -1,3 +1,4 @@
+import { operationTarget } from "../systems/fieldOperations";
 import { nearbyRoadStory } from "../systems/roadStories";
 import { localGuide } from "../config/cityGuide";
 import { activeOfficePoint, openingRoadPath } from "../systems/episode";
@@ -257,7 +258,19 @@ export function beacon() {
     const y = 0.1,
       color = [0x697956, 0x617b89, 0x987551][m.chapter];
     // Distinct props identifying an active search, crossing or relay.
-    if (m.task === "search") {
+    const operation=operationTarget(m);
+    if(operation){
+      const [kind]=operation.step;
+      if(kind==="observe"||kind==="survey"||kind==="signal"){
+        dynamic.box(x+.74,.74,z,.11,1.48,.11,0x444b49);
+        dynamic.box(x+.74,1.35,z,.48,.29,.26,kind==="signal"?0x638d87:0x9aaa83);
+        dynamic.box(x+.74,1.66,z,.06,.36,.06,0x8caba2);
+      }else{
+        dynamic.box(x+.71,.39,z,.73,.77,.62,0x605d4b);
+        dynamic.box(x+.71,.79,z,.76,.08,.64,kind==="repair"?0x8c8881:0x92967a);
+        dynamic.box(x+.71,.85,z+.08,.28,.05,.22,0xe6cf85);
+      }
+    } else if (m.task === "search") {
       for (const side of [-1, 1]) {
         dynamic.box(x + side * 2.7, y + 0.29, z, 0.64, 0.56, 0.63, color);
         dynamic.box(x + side * 2.7, y + 0.59, z, 0.68, 0.07, 0.66, 0x423629);

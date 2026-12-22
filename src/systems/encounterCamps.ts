@@ -1,3 +1,4 @@
+import { residentKnown } from "./entityStream";
 import { bandProfile, bandStance } from "../config/bands";
 import { angerBand } from "./bands";
 import { episodeActive } from "../config/episode";
@@ -47,7 +48,7 @@ function seedCast(site:Encounter) {
   const phase=site.compass+1;
   for(let i=0;i<n;i++){
     let id=6_000_000_000+Math.floor(sample(seedKey(w.seed),site.x,site.z,4210+i)*1_000_000_000);
-    while(w.people.some(s=>s.id===id))id++;
+    while(residentKnown(id))id++;
     let seat:Point|undefined;
     for(let j=0;j<7;j++){
       const angle=phase+i*Math.PI*2/n+j*.31, radius=outlaws?(i===0?2.45:patrol?4.05:3.15):i===2?3.15:2.22;

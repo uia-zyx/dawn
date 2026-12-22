@@ -12,7 +12,7 @@ import { atBuilding, blocked, elevation, ruinKey } from "../engine/region";
 import { campVoice } from "../config/encounters";
 import { bandPatrol, bandProfile } from "../config/bands";
 import { angerBand, isBandMember, speakBand } from "./bands";
-import { destroyed } from "../engine/world";
+import { chunks, destroyed } from "../engine/world";
 import { stairApproach, stairLane, stepZ } from "../engine/stairPlan";
 export const survivorFloor = (s: Survivor) => s.floor ?? 1;
 export function survivorHeight(s: Survivor) {
@@ -24,9 +24,9 @@ export function survivorHeight(s: Survivor) {
 import type { Survivor, Point, Zombie } from "../engine/types";
 import { route } from "../config/route";
 import { voices } from "../config/voices";
-import { moveEntity, obstacleAt } from "../engine/collision";
+import { moveEntity, obstacleAt,vehicleObstacleAt } from "../engine/collision";
 import { dist } from "../engine/math";
-import { clearLine, detour } from "./navigation";
+import { clearLine, groundWaypoint,newGroundRoute } from "./navigation";
 import { hurtPlayer } from "./player";
 import { killZombie } from "./infected";
 import { notify } from "./hud";
@@ -56,6 +56,8 @@ const habits = new WeakMap<
     fleeingUntil: number;
     recheck: number;
     returned: boolean;
+    routine?:number;
+    route:ReturnType<typeof newGroundRoute>;
   }
 >();
 const habitsOf = (s: Survivor) => {
@@ -66,6 +68,7 @@ const habitsOf = (s: Survivor) => {
       fleeingUntil: 0,
       recheck: 0,
       returned: false,
+      route:newGroundRoute(),
     };
     habits.set(s, state);
   }
@@ -77,6 +80,7 @@ export function stopEscort(s: Survivor) {
   s.escort = undefined;
   s.path = undefined;
   s.nextPath = 0;
+  habits.delete(s);
 }
 export const nameOf = (s: Survivor) =>
   scriptActor(s.id)?.name ?? voiceFor(s)[0].split(",")[0];
@@ -219,18 +223,10 @@ export function onPlayerFloor(s: Survivor) {
 }
 function run(s: Survivor, to: Point, dt: number, travellingSpeed?: number) {
   const floor = survivorFloor(s);
-  const direct = clearLine(s, to, 0.32, floor);
-  if (!direct && (s.nextPath ?? 0) <= w.elapsed) {
-    s.nextPath = w.elapsed + 0.65;
-    s.path = detour({ ...s, radius: 0.32 }, to, floor);
-  }
-  if (direct) s.path = [];
-  while (
-    s.path?.length &&
-    Math.hypot(s.x - s.path[0][0], s.z - s.path[0][1]) < 0.32
-  )
-    s.path.shift();
-  const [x, z] = s.path?.[0] ?? [to.x, to.z];
+  const route=habitsOf(s).route;
+  const next=groundWaypoint(s,to,.32,floor,true,route,w.elapsed);
+  if(!next)return;
+  const {x,z}=next;
   s.angle = Math.atan2(x - s.x, z - s.z);
   const speed = Math.min(
     dist(s, { x, z }) / Math.max(0.001, dt),
@@ -238,14 +234,16 @@ function run(s: Survivor, to: Point, dt: number, travellingSpeed?: number) {
   );
   const fromX = s.x,
     fromZ = s.z;
+  const dx=Math.sin(s.angle)*speed*dt,dz=Math.cos(s.angle)*speed*dt;
+  if(vehicleObstacleAt(s.x+dx,s.z+dz,.32,floor))return;
   const hit = moveEntity(
     s,
-    Math.sin(s.angle) * speed * dt,
-    Math.cos(s.angle) * speed * dt,
+    dx,
+    dz,
     0.32,
     floor,
   );
-  if (hit?.type === "door" && (s.escort || travellingSpeed === 4.85)) {
+  if (hit?.type === "door") {
     w.openDoors.add(hit.id);
     hit.chunk.dirty = true;
   }
@@ -278,6 +276,7 @@ function transition(s: Survivor, dt: number) {
     s.z += s.z === site.z ? -0.33 : 0.33;
     s.path = undefined;
     s.nextPath = 0;
+    habitsOf(s).route=newGroundRoute();
   }
   return true;
 }
@@ -317,9 +316,13 @@ function seekFloor(
     return true;
   }
   if (target && targetLevel > 1) {
-    const entry = { x: target.x, z: target.z + target.radius + 0.75 };
-    if (dist(s, entry) > 1.05) run(s, entry, dt);
-    else run(s, { x: target.x, z: target.z + target.radius - 0.8 }, dt);
+    const doors=[...chunks.values()].flatMap(c=>c.objects.filter(o=>o.type==="door"&&o.hp>0&&
+      (o.floor??1)===1&&dist(o,target)<target.radius+1.35));
+    const door=doors.sort((a,b)=>dist(a,s)-dist(b,s))[0];
+    const edge=door??{x:target.x,z:target.z+target.radius};
+    const depth=dist(edge,target)||1;
+    const goal={x:edge.x+(target.x-edge.x)*1.1/depth,z:edge.z+(target.z-edge.z)*1.1/depth};
+    run(s,goal,dt);
     return true;
   }
   return false;
@@ -339,8 +342,9 @@ function flee(s: Survivor, enemy: Zombie, dt: number) {
     );
     // Short, clear escape lanes avoid repeated expensive pathfinding. If
     // blocked, follow the best reachable direction using the local navigator.
-    state.destination = candidates.find((p) => clearLine(s, p, 0.34, 1)) ??
-      candidates.find((p) => !room || atBuilding(p) === room) ?? {
+    state.destination = candidates.find((p) => (!room||atBuilding(p)!==room)&&
+      clearLine(s, p, 0.34, 1)) ?? candidates.find(p=>!room||atBuilding(p)!==room) ??
+      candidates[0] ?? {
         x: s.x,
         z: s.z,
       };
@@ -348,6 +352,7 @@ function flee(s: Survivor, enemy: Zombie, dt: number) {
     s.path = undefined;
     s.nextPath = 0;
   }
+  if(seekFloor(s,dt,state.destination!,1))return;
   if (dist(s, state.destination!) > 0.4) run(s, state.destination!, dt, 4.85);
 }
 function idle(s: Survivor, dt: number) {
@@ -360,7 +365,7 @@ function idle(s: Survivor, dt: number) {
       run(s, state.destination, dt, 3.8);
     return;
   }
-  if (!state.returned || dist(s, station) > 4.8) {
+  if (!state.returned || dist(s, station) > 11.5) {
     if (seekFloor(s, dt, station, floor)) return;
     if (dist(s, station) > (s.dwelling?.seated?0.34:0.64)) {
       run(s, station, dt, 2.0);
@@ -381,20 +386,21 @@ function idle(s: Survivor, dt: number) {
   if (s.dwelling?.seated && !s.hostile) return;
   if (role === "patient" || (role === "civilian" && [2, 8, 11].includes(s.id)))
     return;
-  if (state.next <= w.elapsed) {
-    state.next = w.elapsed + 4 + (s.id % 8);
-    const turn = (Math.floor(w.elapsed / 2) + (s.id % 37)) * 2.399963;
-    const range = role === "guard" ? 2.45 : 3.55;
-    const p = {
-      x: station.x + Math.cos(turn) * range,
-      z: station.z + Math.sin(turn) * range,
-    };
-    state.destination =
-      !blocked(p.x, p.z) &&
-      clearLine(s, p, 0.34, survivorFloor(s)) &&
-      !obstacleAt(p.x, p.z, 0.4, survivorFloor(s))
-        ? p
-        : station;
+  // Local duty cycle in simulation time: work at station, make a
+  // supplies/inspection round, then rest. Threat response interrupts it.
+  const day=(w.dayTime+(s.id%7)*.47)%24;
+  const phase=day<7||day>=21?0:day<16?1:2;
+  if (state.routine!==phase || state.next <= w.elapsed) {
+    state.routine=phase;
+    state.next = w.elapsed + 10 + (s.id % 8);
+    const heading=(s.id%37)*2.399963+(phase===1?.37:phase===2?2.45:0);
+    const range=phase===0?0:role==="guard"?2.45:phase===1?4.8:7.0;
+    const home=atBuilding(station);
+    const candidates=[0,1.1,-1.1,2.4].map(shift=>({
+      x:station.x+Math.cos(heading+shift)*range,z:station.z+Math.sin(heading+shift)*range
+    }));
+    state.destination=candidates.find(p=>(floor===1||atBuilding(p,-.2)===home)&&
+      !blocked(p.x,p.z)&&!obstacleAt(p.x,p.z,.43,floor)&&!vehicleObstacleAt(p.x,p.z,.43,floor))??station;
   }
   if (state.destination && dist(s, state.destination) > 0.43)
     run(s, state.destination, dt, role === "guard" ? 1.1 : 1.55);
@@ -424,18 +430,22 @@ export function updatePeople(dt: number, scriptedOnly = false) {
     let enemy: Zombie | undefined,
       enemies = 0;
     let nearest = 14;
-    if (floor === 1)
+    const building=atBuilding(s);
+    if (floor === 1 || building)
       for (const z of w.zombies) {
         if (z.hp <= 0) continue;
         const d = dist(z, s);
-        if (d >= 14 || !clearLine(s, z, 0.06, 1)) continue;
+        // Upstairs residents hear immediate trouble at their building but
+        // cannot aim through the floor. Ground-level vision still respects walls.
+        if (floor>1 ? d>Math.min(7,building!.radius)&&atBuilding(z)!==building
+          : d >= 14 || !clearLine(s, z, 0.06, 1)) continue;
         if (d < 9) enemies++;
         if (d < nearest) {
           enemy = z;
           nearest = d;
         }
       }
-    if (enemy && dangerResponse(role, s.hp, nearest, enemies) === "flee") {
+    if (enemy && (floor>1 || dangerResponse(role, s.hp, nearest, enemies) === "flee")) {
       if (nearest < 10.5) flee(s, enemy, dt);
       continue;
     }
@@ -446,7 +456,7 @@ export function updatePeople(dt: number, scriptedOnly = false) {
       distance < (band ? 21 : 17) &&
       clearLine(s, w.player, 0.06, floor)
         ? w.player
-        : enemy;
+        : floor===1?enemy:undefined;
     if (target) {
       s.angle = Math.atan2(target.x - s.x, target.z - s.z);
       if (s.cooldown <= 0) {

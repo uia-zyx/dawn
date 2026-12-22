@@ -1,3 +1,5 @@
+import packageInfo from "../../package.json";
+import { graphicsLabels, parseGraphicsPreset, type GraphicsPreset } from "../config/graphicsPresets";
 import { rendererLabel, toggleRenderer } from "../engine/frame";
 import { useState } from "react";
 import {
@@ -13,10 +15,34 @@ import { launch, resumeGame } from "../systems/session";
 import { goal } from "../systems/radio";
 import { saved, exportSave, importSave } from "../systems/save";
 import { world } from "../engine/state";
-import { scene } from "../engine/render";
+import { scene, graphics, graphicsPreset, graphicsDiagnostics } from "../engine/render";
 const back: Action = ["Назад", () => {}];
+function currentQuality(){try{return parseGraphicsPreset(localStorage.getItem("ds.quality"));}catch{return graphicsPreset;}}
+function qualityMenu(){
+  const actual=graphicsLabels[graphics.active];
+  show("Качество графики",
+    "Активное качество: "+actual+". Низкое уменьшает плотность геометрии, тени и разрешение; среднее сохраняет детали с меньшей картой теней; высокое использует полную детализацию. Выбранный профиль применяется при следующем запуске.",
+    (["auto","low","medium","high"] as GraphicsPreset[]).map((preset):Action=>[
+      graphicsLabels[preset]+(currentQuality()===preset?" · выбрано":""),
+      ()=>{
+        try {localStorage.setItem("ds.quality",preset);}catch{}
+        show("Качество сохранено","Настройки будут действовать после перезапуска. В режиме выживания текущий сеанс не сохраняется.",
+          [...(!world.survival?[["Перезапустить игру",()=>location.reload()] as Action]:[]),
+            ["Вернуться к настройкам",settings]]);
+      },
+    ]).concat([["Назад",settings]]));
+}
+function diagnostics(){
+  const d=graphicsDiagnostics();
+  show("Диагностика производительности",
+    (d.frames?("Последние "+d.frames+" кадров: "+d.fps.toFixed(1)+" FPS; среднее "+d.meanMs.toFixed(1)+" мс; p95 "+d.p95Ms.toFixed(1)+" мс."):
+      "Показатели появятся после игровой сцены, когда накопится 50 кадров.")+
+    "\nПрофиль: "+graphicsLabels[d.preset]+". Внутреннее разрешение "+d.width+"×"+d.height+" ("+Math.round(d.scale*100)+"%)."+
+    (d.software?"\nПрограммный WebGL. Высокое качество может быть медленным.":""),
+    [["Назад",settings]]);
+}
 function settings() {
-  show("Настройки", "Изменения применяются сразу.", [
+  show("Настройки", "Звук, тени и режим рендера применяются сразу. Профиль качества — после перезапуска.", [
     [
       "Звук  ·  " + (world.muted ? "выкл" : "вкл"),
       () => {
@@ -37,10 +63,12 @@ function settings() {
         settings();
       },
     ],
-    ["Графика · "+rendererLabel(),()=>{
+    ["Режим рендера · "+rendererLabel(),()=>{
       toggleRenderer();
       settings();
     }],
+    ["Качество · "+graphicsLabels[currentQuality()],qualityMenu],
+    ["Диагностика FPS",diagnostics],
     ...(saved || (world.state === "paused" && !world.survival)
       ? [["Экспорт сохранения", exportSave] as Action]
       : []),
@@ -175,7 +203,7 @@ export function Menu() {
             ? "ПАУЗА / " + (goal()?.title || world.ending || "ВЫЖИВАНИЕ")
             : "РЕКОРД　/　" + String(world.record).padStart(3, "0")}
         </span>
-        <span>ALPHA　/　0.5.0</span>
+        <span>ALPHA　/　{packageInfo.version}</span>
       </div>
     </div>
   );

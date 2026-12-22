@@ -1,3 +1,4 @@
+import { residentKnown } from "./entityStream";
 import { compoundDiscoveryKey } from "../engine/compoundPlan";
 import { world as w } from "../engine/state";
 import { atBuilding, ruinKey, type Site } from "../engine/region";
@@ -35,7 +36,7 @@ export function approachBunker() {
     const seed=seedKey(w.seed);
     for(let i=0;i<(site.compound?5:2);i++) {
       let id=100 + Math.floor(sample(seed,site.x,site.z,555+i)*4_000_000_000);
-      while(w.people.some(s=>s.id===id)) id++;
+      while(residentKnown(id)) id++;
       w.people.push({id,bunker:true,x:site.x+(site.compound?[-1.8,1.8,-13.5,17,-11.5][i]:i?3:-3),z:site.z+(site.compound?[9,-1,12,-3,-18][i]:0),angle:0,hp:100,step:0,
         hostile:false,follow:false,cooldown:0});
     }

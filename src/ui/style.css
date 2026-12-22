@@ -692,3 +692,20 @@ body:has(#film) #hud {
   height: 100%;
   pointer-events: none;
 }
+
+.atlas-route-info {
+  position:absolute; top:calc(3% + 52px); left:2%; width:min(430px,96%);
+  padding:10px 12px; background:#172019ee; border:1px solid #b6b28a64;
+  border-radius:5px; font:12px/1.35 monospace; color:#e7e8d8;
+  display:flex; flex-direction:column; gap:5px;
+}
+.atlas-route-info strong {color:#ffd28b;}
+.atlas-route-info .atlas-fuel-warning {color:#ffb48e;}
+.atlas-route-info button {align-self:flex-start; font:inherit; padding:5px 8px; max-width:100%; overflow-wrap:anywhere; text-align:left;}
+@media (max-width:680px) {
+  .atlas footer{padding:9px; gap:5px; flex-wrap:wrap;}
+  .atlas footer span{flex-basis:100%;font-size:11px;}
+  .atlas footer button{font-size:11px;padding:5px 8px;}
+  .atlas header{font-size:12px;max-width:96%;padding:8px 10px;}
+  .atlas-route-info{font-size:11px;top:calc(3% + 45px);}
+}

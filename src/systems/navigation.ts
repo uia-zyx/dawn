@@ -1,10 +1,11 @@
+import { localPath } from "../config/localPath";
 import { atBuilding, blocked } from "../engine/region";
 import { inFloorOpening } from "../engine/stairPlan";
 import PF from "pathfinding";
 import type { Zombie, Point } from "../engine/types";
 import { world as w } from "../engine/state";
 import { dist } from "../engine/math";
-import { obstacleAt } from "../engine/collision";
+import { obstacleAt, vehicleObstacleAt } from "../engine/collision";
 import { balance } from "../config/balance";
 import { audibleLure } from "../config/lure";
 
@@ -100,4 +101,36 @@ export function pursue(z: Zombie, dt: number, night: boolean) {
     z.path.shift();
   const node = z.path?.[0];
   return node ? { x: node[0], z: node[1] } : z.last;
+}
+
+export type GroundRoute = { path:Point[]; goal?:Point; recheck:number };
+export const newGroundRoute=():GroundRoute=>({path:[],recheck:0});
+function walkable(p:Point,r:number,floor:number,openDoors:boolean){
+  if(blocked(p.x,p.z)||vehicleObstacleAt(p.x,p.z,r,floor))return false;
+  const obstacle=obstacleAt(p.x,p.z,r,floor);
+  return !obstacle||openDoors&&obstacle.type==="door";
+}
+function walkLine(from:Point,to:Point,r:number,floor:number,openDoors:boolean){
+  const steps=Math.max(1,Math.ceil(dist(from,to)/.42)), indoor=floor>1?atBuilding(from):undefined;
+  for(let i=1;i<=steps;i++){
+    const t=i/steps,p={x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t};
+    if(indoor&&(atBuilding(p,-.2)!==indoor||inFloorOpening(indoor,floor,p)))return false;
+    if(!walkable(p,r,floor,openDoors))return false;
+  }
+  return true;
+}
+/** Cache paths per actor; seek alternates when an endpoint is obstructed,
+ * unlike direct pushing into the nearest wall or teleporting past it. */
+export function groundWaypoint(from:Point,to:Point,r:number,floor:number,openDoors:boolean,route:GroundRoute,now:number){
+  while(route.path.length&&dist(from,route.path[0])<.31)route.path.shift();
+  if(!route.goal||now>=route.recheck||(dist(route.goal,to)>2.0&&now>=route.recheck-.37)){
+    const indoor=floor>1?atBuilding(from):undefined;
+    route.goal={...to};
+    route.recheck=now+.9;
+    route.path=walkLine(from,to,r,floor,openDoors)?[{...to}]:
+      localPath(from,to,p=>(!indoor||(atBuilding(p,-.2)===indoor&&!inFloorOpening(indoor,floor,p)))&&walkable(p,r,floor,openDoors));
+    // Keep an explicit empty route on failure, so an actor never walks into
+    // blocked water or tries to jump to a goal across an enclosure.
+  }
+  return route.path[0];
 }

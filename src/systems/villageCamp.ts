@@ -1,3 +1,4 @@
+import { residentKnown } from "./entityStream";
 import { world as w } from "../engine/state";
 import { villageAround } from "../engine/region";
 import { generatedCars } from "../engine/world";
@@ -23,7 +24,7 @@ export function approachVillageCamp(){
   generatedCars.add(k);
   for(let i=0;i<3;i++){
     let id=4_000_000_100+Math.floor(sample(seedKey(w.seed),v.camp.x,v.camp.z,811+i)*2_000_000_000);
-    while(w.people.some(s=>s.id===id))id++;
+    while(residentKnown(id))id++;
     const p={x:v.camp.x+(i===2?.35:i===1?2:-2),z:v.camp.z+(i===2?-3.2:.6)};
     w.people.push({...p,id,camp:true,station:{...p,floor:1},
       dwelling:{...v.camp,id:k,kind:"hearth",seated:i<2},

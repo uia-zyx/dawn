@@ -1,7 +1,8 @@
+import { graphicsProfile, parseGraphicsPreset, nextResolution, frameSummary } from "../config/graphicsPresets";
 import { cameraHeight, cameraDepth, screenToGroundZ, aimGround } from "../config/cameraView";
 import { EnvironmentSurface } from "./environmentSurface";
 import { Material } from "@babylonjs/core/Materials/material";
-import { playerHeight } from "./state";
+import { playerHeight, world } from "./state";
 import { elevation } from "../engine/region";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -50,10 +51,12 @@ sun.diffuse = Color3.FromHexString("#ffe1ac");
 sun.shadowMinZ = 1;
 sun.shadowMaxZ = 100;
 sun.shadowFrustumSize = 58;
-export const lowPower = /swiftshader|llvmpipe|software/i.test(
-  engine.getGlInfo().renderer,
-);
-const shadowSize = lowPower ? 768 : 2048;
+const softwareRenderer=/swiftshader|llvmpipe|software/i.test(engine.getGlInfo().renderer);
+function chosenPreset(){try{return parseGraphicsPreset(localStorage.getItem("ds.quality"));}catch{return "auto" as const;}}
+export const graphicsPreset=chosenPreset();
+export const graphics=graphicsProfile(graphicsPreset,softwareRenderer);
+export const lowPower=graphics.lowDetail;
+const shadowSize=graphics.shadowSize;
 const shadows = new ShadowGenerator(shadowSize, sun);
 shadows.usePercentageCloserFiltering = true;
 shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
@@ -78,6 +81,12 @@ shadowMap.onBeforeBindObservable.add(()=>{
 export function setSunAnchor(x:number,y:number,z:number,dx:number,dy:number,dz:number){
   pending.set(x,y,z);
   pendingDirection.set(dx,dy,dz);
+  // A fast driver can move several metres between low-FPS render frames.
+  // Never reuse the previous vehicle's shadow during driving: a stale
+  // shadow map looks like a second dark car sitting behind the vehicle.
+  // Stationary/slow gameplay retains its existing two-frame shadow budget.
+  const cadence=world.player.car&&Math.abs(world.player.car.speed)>2?1:2;
+  if(shadowMap.refreshRate!==cadence)shadowMap.refreshRate=cadence;
   if(!scene.shadowsEnabled || !sun.shadowEnabled) {
     sun.direction.copyFrom(pendingDirection);
     anchorSun(x,y,z);
@@ -125,21 +134,25 @@ export function projection(target: number, smooth: number) {
   camera.orthoLeft = -top * aspect;
   camera.orthoRight = top * aspect;
 }
-let resolution = lowPower ? 0.55 : 1,
-  frames = 0,
-  total = 0;
-export function adapt(seconds: number) {
-  if (seconds > 0.5) return;
-  frames++;
-  total += seconds;
-  if (frames < 50) return;
-  const before = resolution;
-  resolution = Math.min(
-    1,
-    Math.max(0.5, resolution + (total > 2 ? -0.12 : total < 0.86 ? 0.07 : 0)),
-  );
-  if (before !== resolution) resize();
-  frames = total = 0;
+let resolution:number=graphics.start;
+let frames:number[]=[];
+let measured=frameSummary([]);
+export function graphicsDiagnostics(){
+  return {...measured,scale:resolution,width:engine.getRenderWidth(),height:engine.getRenderHeight(),
+    preset:graphics.active,software:softwareRenderer};
+}
+export function adapt(seconds:number) {
+  if(!Number.isFinite(seconds)||seconds<=0)return;
+  // Include slow frames in the diagnostic; do not lower resolution solely
+  // because of a suspended tab (that context resets the sample window).
+  if(seconds>1){frames=[];return;}
+  frames.push(seconds);
+  if(frames.length<50)return;
+  measured=frameSummary(frames);
+  const old=resolution;
+  resolution=nextResolution(resolution,measured.meanMs/1000,graphics);
+  if(resolution!==old)resize();
+  frames=[];
 }
 function resize() {
   engine.setSize(

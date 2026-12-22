@@ -1,3 +1,6 @@
+import { cancelObservationWhenAway } from "./fieldOperations";
+import { streamEntities } from "./entityStream";
+import { SimulationClock } from "../config/simulationClock";
 import { hideFallingLeaves, updateFallingLeaves } from "../engine/leafFlight";
 import { updateAnimals } from "./animals";
 import { updateIncendiary } from "./incendiary";
@@ -18,7 +21,7 @@ import { gamepad } from "./gamepad";
 import { balance } from "../config/balance";
 import { updateVitals } from "./survival";
 import { scene, adapt } from "../engine/render";
-import { updateWorld } from "../engine/world";
+import { CHUNK, updateWorld } from "../engine/world";
 import { updateParticles } from "../systems/particles";
 import { updatePlayer } from "../systems/player";
 import { updateZombies } from "../systems/infected";
@@ -35,61 +38,38 @@ addEventListener("pagehide", () => {
   if (world.state === "playing" || world.state === "reading") save();
 });
 scene.shadowsEnabled = world.shadows;
+addEventListener("visibilitychange",()=>{clock.reset();previous=performance.now();});
 export let autosave = 0;
 // Основной игровой цикл
 
-export let previous = performance.now();
-
-export function loop(now: number) {
-  requestAnimationFrame(loop);
-
-  if (world.state === "playing") adapt((now - previous) / 1000);
-  let dt = Math.min(0.04, (now - previous) / 1000);
-  const dtFilm = (now - previous) / 1000;
-  previous = now;
-
-  if (world.state === "film") {
-    hideFallingLeaves();
-    filmFrame(dtFilm);
-    return;
-  }
-  gamepad();
-  if (world.state === "playing") {
-    if(!canAdvanceFrame()){
-      // No damage, movement or world clock while the first visible frame
-      // is being prepared. Keep rendering so shader compilation can finish.
-      hideFallingLeaves();
-      updateWorld();
-      updateCityLife(0);
-      updateCamera(0,true);
-      renderModels();
-      lighting();
-      drawFrame();
-      return;
-    }
+const clock=new SimulationClock();
+function simulate(dt:number) {
     world.elapsed += dt;
 
     updateWeather(dt);
     world.groundWetness=groundWetnessStep(world.groundWetness,sky.rain,sky.storm,dt);
     if(!episodeActive(world.episode))updateZone();
     if(!peaceful(world.episode))updateVitals(dt);
-    if (world.state !== "playing") return;
+    if (world.state !== "playing") return false;
     const previousX=world.player.x, previousZ=world.player.z;
     if (!updateEpisodeDrive(dt)) updatePlayer(dt);
-    if (world.state !== "playing") return;
+    if (world.state !== "playing") return false;
     if(!world.survival && !world.ending) {
       const meters=Math.hypot(world.player.x-previousX,world.player.z-previousZ);
       if(world.player.car) world.journey.driven+=meters;
       else world.journey.walked+=meters;
     }
-    updateWorld();
+    cancelObservationWhenAway();
+    // A cross-chunk movement must have collision data before another
+    // substep; otherwise normal geometry/visibility work runs once per frame.
+    if(Math.floor(previousX/CHUNK)!==Math.floor(world.player.x/CHUNK)||
+       Math.floor(previousZ/CHUNK)!==Math.floor(world.player.z/CHUNK))updateWorld();
+    streamEntities();
     updateCityLife(dt);
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
-    flushTrampledGrass();
-    refreshRuts();
     updateIncendiary(dt);
     updateBrushes();
-    if(world.state!=="playing")return;
+    if(world.state!=="playing")return false;
     if(episodeActive(world.episode)){
       updateEpisodePeople(dt);
       if(!peaceful(world.episode))updatePeople(dt,true);
@@ -99,27 +79,62 @@ export function loop(now: number) {
       approachTrailCamps();
       updatePeople(dt);
     }
-    if (world.state !== "playing") return;
+    if (world.state !== "playing") return false;
     if(!peaceful(world.episode))updateZombies(dt);
     if(world.state==="playing")updateAnimals(dt);
 
-    if (world.state !== "playing") return;
+    if (world.state !== "playing") return false;
 
     updateDrops(dt);
     updateVehicleDebris(dt);
     updateParticles(dt);
 
-    updateCamera(dt);
-    updateFallingLeaves();
+    return true;
+}
+export let previous = performance.now();
+
+export function loop(now: number) {
+  requestAnimationFrame(loop);
+  const frameTime=Math.max(0,(now-previous)/1000);
+  previous=now;
+  if (world.state === "film") {
+    clock.reset();
+    hideFallingLeaves();
+    filmFrame(Math.min(frameTime,.2));
+    return;
+  }
+  gamepad();
+  if (world.state !== "playing") {clock.reset();return;}
+  adapt(frameTime);
+  if(!canAdvanceFrame()){
+    clock.reset();
+    // Do not simulate before the first visible frame or while restoring GL.
+    hideFallingLeaves();
+    updateWorld();
+    streamEntities(true);
+    updateCityLife(0);
+    updateCamera(0,true);
     renderModels();
-    updateHUD(dt);
-    if ((autosave += dt) >= balance.saveInterval) {
-      save();
-      autosave = 0;
-    }
     lighting();
     drawFrame();
+    return;
   }
+  const elapsed=clock.advance(frameTime,simulate);
+  if(world.state!=="playing"){clock.reset();return;}
+  // GPU updates, drawing and HUD publishing happen only once per frame,
+  // even when a slow renderer needs several simulation ticks to catch up.
+  flushTrampledGrass();
+  refreshRuts();
+  updateWorld();
+  updateCamera(Math.min(frameTime,.2));
+  updateFallingLeaves();
+  renderModels();
+  updateHUD(elapsed);
+  if((autosave+=elapsed)>=balance.saveInterval){
+    save();
+    autosave=0;
+  }
+  lighting();
+  drawFrame();
 }
-
 requestAnimationFrame(loop);

@@ -13,7 +13,9 @@ import {grassCount,blendFog} from "../src/config/polish";
 import {qualityProfiles} from "../src/config/qualityProfiles";
 import {groundWetnessStep,bogStep,mudDepth,vehicleSpec} from "../src/config/offroad";
 import {waterPhysics,rutGain,wheelHandling} from "../src/config/vehiclePhysics";
-import {transferFuel} from "../src/config/fuelTransfer";
+import {transferFuel,fuelCanisterLiters} from "../src/config/fuelTransfer";
+import {SimulationClock} from "../src/config/simulationClock";
+import {weapons} from "../src/config/weapons";
 import {valleyLight,sunlightDirection} from "../src/config/valleyLight";
 import {cloudLighting} from "../src/config/cloudCover";
 import {rainVisualProfile} from "../src/config/rainSurface";
@@ -24,6 +26,7 @@ import {humanPose} from "../src/engine/humanPose";
 import {legacyChallenge,remoteChallenge,reachStep,tuningMin,tuningMax,signalStrength,type FieldPuzzle} from "../src/config/fieldChallenges";
 import {planExpedition,expeditionFuelPerMeter} from "../src/config/expedition";
 import {story} from "../src/config/expeditionStory";
+import {operations} from "../src/config/fieldOperations";
 import {balance} from "../src/config/balance";
 import {schema} from "../src/config/save";
 const N=1000;
@@ -105,12 +108,12 @@ test("diagnostic audit: 10,000 independent input scenarios on current game funct
  for(let i=0;i<N;i++){
   const s=styles[i%3],spec=vehicleSpec(s),pct=rng(i,12)*100,stock=rng(i,13)*60,can=i%4,depth=rng(i,14)*1.8;
   const f=transferFuel(spec.liters,pct,stock,can),tankAdded=(f.tankPercent-pct)/100*spec.liters;
-  const massDelta=(f.reserve+f.amount)-(stock+(can-f.canisters)*spec.liters*.5);
+  const massDelta=(f.reserve+f.amount)-(stock+(can-f.canisters)*fuelCanisterLiters);
   const w=waterPhysics(depth,depth,rng(i,15),.033,s),bog=bogStep({sink:rng(i,16),last:i%2?1:-1,release:0},rng(i,17),i%2?-1:1,rng(i,18)*8,spec.grip,.033);
   const soil=mudDepth({wet:i%2===0,edge:1+rng(i,19)*12,road:i%2?1:12,h:rng(i,20)*4,patch:rng(i,21)*2-1},rng(i,22));
   const rut=rutGain(soil,1,rng(i,23)*6,rng(i,24),.03),handling=wheelHandling(i%16);
   run("vehicles",s+":"+i,Math.abs(massDelta)<.051&&Math.abs(tankAdded-f.amount)<.051&&unit(w.waterlog)&&unit(w.power)&&unit(bog.sink)&&unit(soil)&&rut>=0&&handling.speed>0&&f.reserve<=60.00001,
-   {tankAdded,waterlog:w.waterlog,bog:bog.sink,rut,canistersOpened:can-f.canisters,canisterLiters:spec.liters*.5},can>f.canisters?"canister_capacity_depends_on_vehicle":"");
+   {tankAdded,waterlog:w.waterlog,bog:bog.sink,rut,canistersOpened:can-f.canisters,canisterLiters:fuelCanisterLiters});
  }
  for(let i=0;i<N;i++){
   let cells:BrushCell[]=[{x:.5,z:.5,born:0}];const mask=(x:number,z:number)=>Math.abs(x)<10&&Math.abs(z)<10&&Math.floor(x)!==3&&(sample(43,Math.floor(x),Math.floor(z),i%233)>.12||x<1);
@@ -143,17 +146,28 @@ test("diagnostic audit: 10,000 independent input scenarios on current game funct
   }
  }
  for(let i=0;i<N;i++){
-  const fps=12+rng(i,41)*108,clockRate=Math.min(.04,1/fps)*fps;
+  const fps=Math.round(12+rng(i,41)*108),clock=new SimulationClock();
+  let elapsed=0;
+  for(let f=0;f<fps*2;f++)clock.advance(1/fps,dt=>{elapsed+=dt;});
+  const clockRate=elapsed/2;
   const s=styles[i%3],capacity=vehicleSpec(s).liters;
   const car={x:rng(i,42)*9e5,z:rng(i,43)*9e5,angle:rng(i,44)*6.28,hp:100,maxHp:160,color:0,speed:rng(i,45)*25,vx:0,vz:0,hitCD:0,fuel:rng(i,46)*100,style:s};
   const valid=schema.shape.cars.safeParse([car]).success,invalidFuel=schema.shape.cars.safeParse([{...car,fuel:101}]).success;
-  const excessiveHP=schema.shape.cars.safeParse([{...car,hp:9999}]).success;
   const player={x:car.x,z:car.z,angle:0,hp:100,step:0,stamina:-20,meds:1,car:-1,invincible:0};
-  const negativeStamina=schema.shape.player.safeParse(player).success;
-  run("save_performance",s+":"+i,valid&&!invalidFuel&&clockRate<=1.00001,{fps,clockRate,excessiveHP,negativeStamina,localFullTankKm:100/balance.fuelPerMeter/1000,expeditionFullTankKm:100/expeditionFuelPerMeter/1000,capacity},clockRate<.95?"low_fps_game_clock_slowdown":"");
+  const fixed=schema.safeParse({player,cars:[{...car,hp:9999}],people:[],choices:[],ending:"",
+     weapons:weapons.map(w=>[w.ammo,Number.isFinite(w.reserve)?w.reserve:null]),currentWeapon:0,
+     elapsed:56,dayTime:15,kills:0,wave:1,waveTime:0,weatherIndex:0,weatherTime:0,
+     generated:[],destroyed:[],collected:[],zombies:[],drops:[]});
+  const excessiveHP=!fixed.success||fixed.data.cars[0].hp>fixed.data.cars[0].maxHp;
+  const negativeStamina=!fixed.success||fixed.data.player.stamina<0;
+  run("save_performance",s+":"+i,valid&&!invalidFuel&&Math.abs(clockRate-1)<.01&&!excessiveHP&&!negativeStamina,
+    {fps,clockRate,excessiveHP,negativeStamina,localFullTankKm:100/balance.fuelPerMeter/1000,expeditionFullTankKm:100/expeditionFuelPerMeter/1000,capacity});
+
  }
  const report={count:rows.length,elapsedMs:Math.round(performance.now()-began),domains:counts,
   missionTypes:story.flat().reduce((s,m)=>(s[m[2]]=(s[m[2]]??0)+1,s),{} as Record<string,number>),
+  fieldOperationPosts:Object.keys(operations).length,
+  fieldOperationTypes:[...new Set(Object.values(operations).flat().map(s=>s[0]))],
   uniqueQuestSignatures:new Set(rows.filter(r=>r.domain==="quests").map(r=>r.metric.signature)).size,
   failures:rows.filter(r=>!r.passed).slice(0,100),
   note:"Diagnostic cases call real runtime functions. No claim of 10,000 full browser playthroughs or FPS measurements."};

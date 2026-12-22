@@ -1,3 +1,5 @@
+import { shapeSecondaryStreets, type StreetRole, type SecondaryStreet } from "./secondaryStreets";
+import { settlementName } from "./settlementNames";
 import { cityIdentity, signaturePoint, type CityIdentity } from "./urbanDecay";
 import { planAmenities, type CityStop, type NeighborhoodYard } from "./cityAmenities";
 import { authorDistrict, type AuthoredDistrict } from "./authoredDistrict";
@@ -8,13 +10,13 @@ export type UrbanClass = "metro" | "town";
 export type Landmark = "office" | "apartments" | "airfield" | "relay" | "base";
 export type UrbanLot = Point & { radius:number; floors:number; landmark:"office"|"apartments"; access:Point[] };
 export type CityPark = Point & { radius:number; name:string };
-export type CityBlock = Point & { use:"courtyard"|"plaza"|"promenade"; park?:CityPark; yard?:NeighborhoodYard };
-export type CityStreet = { a:Point; b:Point; main:boolean };
+export type CityBlock = Point & { use:"courtyard"|"plaza"|"promenade"; park?:CityPark; yard?:NeighborhoodYard; zone?:"residential"|"commerce"|"industrial"|"civic"|"green" };
+export type CityStreet = { a:Point; b:Point; main:boolean; role?:StreetRole };
 export type CityPlan = {
   id:string; kind:UrbanClass; name:string; hub:Point; extent:number; step:number; identity:CityIdentity; signature?:Point;
-  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>; authored?:AuthoredDistrict; yards?:Record<string,NeighborhoodYard>; stops?:CityStop[];
+  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>; authored?:AuthoredDistrict; yards?:Record<string,NeighborhoodYard>; stops?:CityStop[]; secondary?:SecondaryStreet[]; openingStreets?:readonly CityStreet[];
 };
-type ExistingSite = Point & { radius:number; kind:number };
+type ExistingSite = Point & { radius:number; kind:number;access?:Point[] };
 const taxicab=(a:Point,b:Point)=>Math.abs(a.x-b.x)+Math.abs(a.z-b.z);
 const sq=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z));
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
@@ -23,7 +25,6 @@ export function cityClass(seed:number,a:number,b:number):UrbanClass|undefined{
   if(Math.abs(a)<=1&&Math.abs(b)<=1&&Math.abs(a)+Math.abs(b)<=1)return "metro";
   return (a%3===0&&b%3===0)||sample(seed,a,b,6701)<.38?"town":undefined;
 }
-const names=["Лесогорск","Белоречье","Приозёрный","Каменск","Заречный","Реченск","Новые Ключи","Красный Бор","Светлогорск"];
 const quarters=["Центр","Северный квартал","Западный квартал","Восточный квартал","Южный квартал"];
 const parkNames=["Сквер железнодорожников","Парк у пруда","Яблоневый сквер","Парк Маяк","Сад трамвайщиков","Парк Тихий"];
 export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass,
@@ -32,7 +33,7 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
   const step=kind==="metro"?50:47;
   const n=kind==="metro"?(centre?7:6):3;
   const name=kind==="metro" ? "Североречье · "+quarters[centre?0:a<0?2:a>0?3:b<0?1:4] :
-    names[Math.floor(sample(seed,a,b,6702)*names.length)];
+    settlementName(seed,a,b,"town");
   const at=(i:number,j:number):Point=>({x:hub.x+i*step,z:hub.z+j*step});
   const streets:CityStreet[]=[];
   // Statutory entrances/street corridors of the existing seeded region are not moved:
@@ -123,8 +124,8 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
     closest.landmark="office";
   }
   const plan:CityPlan={id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots,blocks,identity:cityIdentity(seed,a,b)};
+  authorDistrict(plan,shore,oldRoad,existing);
   if(kind==="metro"){
-    authorDistrict(plan,shore,oldRoad,existing);
     Object.assign(plan,planAmenities(seed,plan,existing,shore,oldRoad));
     for(const [key,yard] of Object.entries(plan.yards??{}))plan.blocks[key].yard=yard;
   }
@@ -132,6 +133,22 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
     [...existing,...lots].every(s=>sq(p,s)>s.radius+4.0)&&
     Object.values(plan.yards??{}).every(s=>sq(p,s)>Math.max(s.wid,s.dep)+2.4)&&
     (plan.stops??[]).every(s=>sq(p,s)>5.1));
+  // Classify actual lots in the preserved blocks. Land-use labels are not
+  // a separate map painted over occupied yards or empty countryside.
+  const lotsByBlock=new Map<string,UrbanLot[]>();
+  for(const s of lots){
+    const tag=dot(Math.floor((s.x-hub.x)/step),Math.floor((s.z-hub.z)/step));
+    const list=lotsByBlock.get(tag);
+    if(list)list.push(s);else lotsByBlock.set(tag,[s]);
+  }
+  for(const [tag,block] of Object.entries(blocks)){
+    const group=lotsByBlock.get(tag)??[];
+    const n=existing.some(s=>[0,4,8,9,10,11,12,13].includes(s.kind)&&sq(s,block)<s.radius+step*.48);
+    block.zone=block.park?(plan.authored?.x===block.x&&plan.authored?.z===block.z&&plan.authored.name.includes("рынок")?"commerce":"green")
+      :group.some(l=>l.landmark==="office")?"commerce":group.length?"residential":n?"industrial":"civic";
+  }
+  if(centre&&kind==="metro")plan.openingStreets=plan.streets.slice();
+  plan.secondary=shapeSecondaryStreets(plan,seed,existing,shore,oldRoad);
   return plan;
 }
 

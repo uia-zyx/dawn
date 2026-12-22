@@ -13,7 +13,7 @@ with sync_playwright() as api:
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
-    page.add_init_script("""localStorage.setItem("ds.shadows","true");if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
+    page.add_init_script("""localStorage.setItem("ds.shadows","true");if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));
         sessionStorage.removeItem("fixture");}""")
     page.goto("http://localhost/")
     page.fill(".seed input","dawn")
@@ -43,11 +43,14 @@ with sync_playwright() as api:
             target=Path(os.environ["DAWN_ROAD98_SHOTS"])/(name+".png")
             target.write_bytes(raw)
         frames[name]=Image.open(BytesIO(raw)).convert("RGB").crop((180,175,1080,795))
-        before=page.locator("#worldInfo").inner_text().splitlines()[-1]
+        before=page.locator("#worldInfo").evaluate("n=>[n.dataset.worldX,n.dataset.worldZ]")
         page.keyboard.down(key)
-        page.wait_for_timeout(2100)
-        page.keyboard.up(key)
-        assert before!=page.locator("#worldInfo").inner_text().splitlines()[-1],(name,before)
+        try:
+            page.wait_for_function(
+                "([x,z])=>{const p=document.querySelector('#worldInfo')?.dataset;return p&&(p.worldX!==x||p.worldZ!==z)}",
+                arg=before, timeout=30000)
+        finally:
+            page.keyboard.up(key)
         print("PASS",name,before,flush=True)
     dist=ImageStat.Stat(ImageChops.difference(frames["peaceful"],frames["ruptured"])).mean
     assert max(dist)>5,dist

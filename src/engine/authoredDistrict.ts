@@ -46,6 +46,30 @@ const garden:Template={name:"Сад медсанчасти",paths:[[pt(-16,0),pt
  object("parkLamp",1,9,.16,.16,4.1,0x48494a),
  object("playgroundSwing",-5,10,.12,.12,2.65,0x4d7864)]};
 const templates:Record<string,Template>={"0,0":market,"-1,0":waterfront,"0,-1":transit,"1,0":memorial,"0,1":garden};
+const townTemplates:Record<string,Template>={
+  municipal:{name:"Районная площадь",paths:[[pt(-16,1),pt(-5,1),pt(-4,-9),pt(-4,-16)],[pt(-5,1),pt(4,5),pt(16,6)],[pt(4,5),pt(6,16)]],
+    props:[object("civicColumn",3,-5,2.1,2.0,5.6,0x9c8468),object("bench",-10,-4,1.5,.57,.6,0x83634b),
+      object("parkLamp",-10,4,.16,.16,4.0,0x48494a),object("urbanPlanter",8,0,2.4,1.3,.65,0x88816e)]},
+  rail:{name:"Станционная площадь",paths:[[pt(-16,8),pt(-6,6),pt(0,0),pt(6,-4),pt(16,-4)],[pt(0,0),pt(0,10),pt(7,16)]],
+    props:[object("transitShelter",1,-9,6.9,2.6,3,0x64716e),object("railSignal",8,-8,2.1,2.0,5.6,0x9b7758),
+      object("streetSign",-8,-1,.4,.32,2.2,0x596c74),object("bench",9,4,1.65,.62,.56,0x816240),object("parkLamp",-7,7,.16,.16,4.1,0x4c4946)]},
+  water:{name:"Речной причал",paths:[[pt(-16,8),pt(-8,7),pt(-6,1),pt(2,-4),pt(16,-6)],[pt(2,-4),pt(5,3),pt(13,13)]],
+    props:[object("waterStand",-3,-6,2.1,2.0,5.6,0x69837a),object("bench",1,5,1.56,.60,.59,0x887754),
+      object("streetSign",9,-9,.36,.33,1.98,0x628382),object("tree",-10,-9,.65,.65,4.7,0xa88a52),
+      object("urbanPlanter",10,8,2.1,1.2,.56,0x8e8d80)]},
+  garden:{name:"Школьный двор",paths:[[pt(-16,4),pt(-8,4),pt(-4,1),pt(3,4),pt(16,7)],[pt(-4,1),pt(-5,-6),pt(-5,-16)]],
+    props:[object("playTower",4,-6,2.54,2.46,3.15,0xa1825c),object("playgroundSwing",9,-5,.12,.12,2.5,0x51736b),
+      object("sportHoopP",3,10,.29,.30,3.35,0x516660),object("urbanBin",-8,1,.46,.44,.81,0x5d6e63),
+      object("gardenPergola",-8,-7,2.1,2.0,5.6,0x728457)]},
+  industry:{name:"Заводская проходная",paths:[[pt(-16,6),pt(-7,4),pt(-1,4),pt(8,0),pt(16,0)],[pt(-1,4),pt(1,11),pt(1,16)]],
+    props:[object("industrialFrame",0,-6,2.1,2.0,5.6,0x936b4d),object("baseShed",8,-8,4.6,4.9,2.58,0x76776d),
+      object("streetSign",-7,0,.37,.31,2.06,0x756c57),object("urbanBin",6,6,.45,.44,.81,0x696556),
+      object("bench",-9,6,1.7,.58,.58,0x806f58)]},
+  glass:{name:"Торговый пассаж",paths:[[pt(-16,0),pt(-9,0),pt(-5,4),pt(4,4),pt(16,10)],[pt(-5,4),pt(-3,-8),pt(-1,-16)]],
+    props:[object("glassPavilion",6,-6,2.1,2.0,5.6,0x648386),object("marketBooth",1,-7,3.9,2.3,2.8,0xb18a6c),
+     object("marketBooth",9,1,3.2,2.25,2.65,0x718476),object("parkLamp",-8,2,.15,.15,4.2,0x515e5c),
+     object("urbanClock",-7,8,1.05,1,4.35,0x577673)]},
+};
 export type AuthoredDistrict=Point&{name:string;radius:number;paths:Point[][];props:AuthoredProp[];street:boolean};
 const equal=(a:Point,b:Point)=>a.x===b.x&&a.z===b.z;
 const between=(p:Point,s:CityStreet)=>p.x>=Math.min(s.a.x,s.b.x)&&p.x<=Math.max(s.a.x,s.b.x)
@@ -61,7 +85,7 @@ const split=(edges:CityStreet[], target:Point)=>{
 // split graph nodes; saves remain world coordinates in the same city.
 export function authorDistrict(plan:CityPlan,shore:(x:number,z:number)=>number,oldRoad:(x:number,z:number)=>number,
  existing:readonly (Point&{radius:number})[]) {
-  const tpl=templates[plan.id];
+  const tpl=plan.kind==="town"?townTemplates[plan.identity.id]:templates[plan.id];
   if(!tpl)return;
   const absolute=(p:Point,q:Point)=>({x:p.x+q.x,z:p.z+q.z});
   const candidates=plan.parks.filter(p=>{
@@ -83,7 +107,21 @@ export function authorDistrict(plan:CityPlan,shore:(x:number,z:number)=>number,o
   };
   // The market can be placed at one of several dry parks, preferring a
   // connected crooked service road rather than the generic rectangular grid.
-  const p=(plan.id==="0,0"?candidates.find(q=>lane(q)):undefined)??candidates[0];
+  let p=(plan.id==="0,0"?candidates.find(q=>lane(q)):undefined)??candidates[0];
+  if(!p&&plan.kind==="town"){
+    // Some compact towns lack a full-size park. Adapt a vacant square
+    // without moving its streets or converting an occupied housing plot.
+    const options=Object.values(plan.blocks).filter(b=>b.use==="plaza"&&
+      [...existing,...plan.lots].every(s=>Math.max(Math.abs(s.x-b.x),Math.abs(s.z-b.z))>=s.radius+13.8)
+      &&[-12,0,12].every(dx=>[-12,0,12].every(dz=>shore(b.x+dx,b.z+dz)>1.55)));
+    const block=options.sort((a,b)=>Math.hypot(a.x-plan.hub.x,a.z-plan.hub.z)-Math.hypot(b.x-plan.hub.x,b.z-plan.hub.z))[0];
+    if(block){
+      p={x:block.x,z:block.z,radius:12.5,name:tpl.name};
+      block.park=p;
+      block.use="promenade";
+      plan.parks.push(p);
+    }
+  }
   if(!p)return;
   const road=plan.id==="0,0"?lane(p):undefined;
   if(road){
@@ -91,11 +129,12 @@ export function authorDistrict(plan:CityPlan,shore:(x:number,z:number)=>number,o
     for(let i=1;i<road.length;i++)plan.streets.push({a:road[i-1],b:road[i],main:false});
   }
   p.name=tpl.name;
-  const props=tpl.props.map(q=>({...q,...absolute(p,q)})).filter(q=>
+  const scale=p.radius<15?.79:1;
+  const props=tpl.props.map(q=>({...q,...absolute(p,{x:q.x*scale,z:q.z*scale})})).filter(q=>
     shore(q.x,q.z)>1.4 && oldRoad(q.x,q.z)>1 &&
     (!road||road.slice(1).every((b,i)=>segmentDistance(q,road[i],b)>5.9+Math.max(q.w,q.d)*.5)));
   plan.authored={x:p.x,z:p.z,radius:p.radius,name:tpl.name,
-    paths:tpl.paths.map(line=>line.map(q=>absolute(p,q))),props,street:!!road};
+    paths:tpl.paths.map(line=>line.map(q=>absolute(p,{x:q.x*scale,z:q.z*scale}))),props,street:!!road};
 }
 function segmentDistance(p:Point,a:Point,b:Point){
   const x=b.x-a.x,z=b.z-a.z,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1)));
@@ -103,7 +142,7 @@ function segmentDistance(p:Point,a:Point,b:Point){
 }
 export function authoredPath(d:AuthoredDistrict,x:number,z:number) {
   // A stone apron surrounds landmarks instead of stalls sitting in grass.
-  if(d.props.some(p=>["marketBooth","civicFountain","memorial","transitShelter"].includes(p.type)&&
+  if(d.props.some(p=>["marketBooth","civicFountain","memorial","transitShelter","baseShed","playTower","glassPavilion","industrialFrame"].includes(p.type)&&
     Math.abs(x-p.x)<p.w*.5+1.25&&Math.abs(z-p.z)<p.d*.5+1.25))return true;
   return d.paths.some(line=>line.slice(1).some((b,i)=>segmentDistance({x,z},line[i],b)<1.55));
 }
