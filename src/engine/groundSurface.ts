@@ -1,8 +1,11 @@
+import {naturalGroundRelief} from "../config/groundRelief";
+import {seedKey} from "./scenery";
 import { introCampGround } from "./episodeLayout";
 import { sites, terrain } from "./region";
 import { world } from "./state";
 import { gradeWidth, surfaceHeight } from "./groundProfile";
 
+let cachedSeed="",cachedKey=0;
 export function authoredGroundHeight(
   x: number,
   z: number,
@@ -22,5 +25,6 @@ export function authoredGroundHeight(
   }
   const camp =
     world.episode && world.episode.step >= 2 ? introCampGround(x, z) : 0;
-  return surfaceHeight(t, gap, camp, strip);
+  if(cachedSeed!==world.seed){cachedSeed=world.seed;cachedKey=seedKey(world.seed);}
+  return surfaceHeight(t,gap,camp,strip)+naturalGroundRelief(cachedKey,x,z,t,gap,camp,strip);
 }

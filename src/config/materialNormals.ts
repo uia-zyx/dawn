@@ -19,6 +19,22 @@ function noise(u:number,v:number,n:number,lane:number){
   const x0=wrap(i,n),x1=wrap(i+1,n),y0=wrap(j,n),y1=wrap(j+1,n);
   return mix(mix(hash(x0,y0,lane),hash(x1,y0,lane),a),mix(hash(x0,y1,lane),hash(x1,y1,lane),a),b);
 }
+/** Periodic irregular clods. A jittered cellular field gives each clump
+ * a rounded top and a narrow crevice, instead of television-like noise. */
+export function soilClods(u:number,v:number,count=13){
+  const x=u*count,y=v*count,i=Math.floor(x),j=Math.floor(y);
+  let nearest=9,second=9,shape=0;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+    const a=wrap(i+dx,count),b=wrap(j+dy,count);
+    const px=i+dx+.20+.60*hash(a,b,165),py=j+dy+.20+.60*hash(a,b,166);
+    const stretch=.78+.44*hash(a,b,167);
+    const d=Math.hypot((x-px)*stretch,(y-py)/stretch);
+    if(d<nearest){second=nearest;nearest=d;shape=hash(a,b,168);}else if(d<second)second=d;
+  }
+  const ridge=sm((second-nearest)/.31);
+  const cap=sm(1-nearest/.82);
+  return {cap:cap*.69+ridge*.31,shape,crevice:1-ridge};
+}
 export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
   const d=(noise(u,v,7,3)-.5)*.09,e=(noise(u,v,9,7)-.5)*.09;
   const x=u+d,y=v+e;
@@ -28,8 +44,15 @@ export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
     case "stone":return sat(.12+a*.40+b*.28+c*.17+f*.08-.10*sm((.21-b)/.21));
     case "asphalt":return sat(.23+a*.12+b*.08+c*.36+f*.21+.10*sm((c-.67)/.33));
     case "concrete":return sat(.31+a*.19+b*.11+f*.07-.34*sm((.26-c)/.26));
-    case "soil":return sat(.14+a*.29+b*.37+c*.14+f*.12);
-    case "turf":return sat(.23+a*.16+b*.20+c*.26+.12*Math.sin(TAU*(u*27+v*13+b*.3)));
+    case "soil":{
+      const clod=soilClods(x,y),gravel=soilClods(x+.37,y-.21,29);
+      const stone=sm((gravel.shape-.68)/.27)*gravel.cap;
+      return sat(.11+clod.cap*.46+clod.shape*.08+a*.11+b*.07+stone*.14+c*.07+f*.035-clod.crevice*.065);
+    }
+    case "turf":{
+      const tufts=soilClods(x,y,18);
+      return sat(.17+tufts.cap*.42+tufts.shape*.095+a*.12+b*.08+c*.075+f*.035);
+    }
     case "wood":return sat(.45+.16*Math.sin(TAU*(u*19+noise(u,v,7,41)*1.6))+
       .11*Math.sin(TAU*(u*43+noise(u,v,9,42)*.8))+.09*(b-.5)+.07*(f-.5));
     // Fine, aged brick face only; actual masonry joints are drawn as geometry.
@@ -38,7 +61,7 @@ export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
     case "metal":return sat(.48+.025*Math.sin(TAU*(u*21+v*3))+.055*(c-.5));
   }
 }
-const scales:Record<MaterialNormalLayer,number>={stone:.018,asphalt:.012,concrete:.012,soil:.017,turf:.012,wood:.009,brick:.015,fabric:.006,metal:.004};
+const scales:Record<MaterialNormalLayer,number>={stone:.018,asphalt:.012,concrete:.012,soil:.035,turf:.023,wood:.009,brick:.015,fabric:.006,metal:.004};
 export function buildMaterialNormalAtlas(size=normalMapSize) {
   const area=size*size,out=new Uint8Array(area*4*materialNormalLayers.length);
   for(let layer=0;layer<materialNormalLayers.length;layer++){
@@ -50,7 +73,11 @@ export function buildMaterialNormalAtlas(size=normalMapSize) {
       const dx=(get(x+1,y)-get(x-1,y))*strength,dy=(get(x,y+1)-get(x,y-1))*strength;
       const n=1/Math.hypot(dx,dy,1),p=(layer*area+y*size+x)*4;
       out[p]=Math.round((-dx*n*.5+.5)*255);out[p+1]=Math.round((-dy*n*.5+.5)*255);
-      out[p+2]=Math.round((n*.5+.5)*255);out[p+3]=Math.round(heights[y*size+x]*255);
+      // Reconstruct Z from the quantized tangent axes, preventing 8-bit
+      // rounding from shortening/lengthening the normal independently.
+      const qx=2*out[p]/255-1,qy=2*out[p+1]/255-1;
+      const nz=Math.sqrt(Math.max(0,1-qx*qx-qy*qy));
+      out[p+2]=Math.round((nz*.5+.5)*255);out[p+3]=Math.round(heights[y*size+x]*255);
     }
   }
   return out;

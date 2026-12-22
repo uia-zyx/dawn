@@ -157,7 +157,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           soilFines=texture2D(dawnMineralMap,point.yx*2.38+vec2(.63,.19)).g-.5;
         }
         float earthTone=1.+(dawnMottle-.5)*(.17*turf+.075*dirt+.05*rough)
-          +(blades*.20*turf+(soilGrain*.34+soilFines*.20)*dirt);
+          +(blades*.15*turf+(soilGrain*.16+soilFines*.09)*dirt);
         if(rough>.015) {
           float rock=dawnRockDetail(vPositionW,normalize(normalW));
           // Preserve snow highlights without turning the snow into granite.
@@ -176,6 +176,20 @@ export class EnvironmentSurface extends MaterialPluginBase{
           // granular soot/ash material. Cut geometry inherits the same mask.
           // No huge per-vertex random charcoal colors or diagonal bands.
           float scorch=smoothstep(.06,.89,dawnWinterV.z)*(1.-sealed*.92);
+          float soilHeightShade=.5;
+          ${this.groundNormalMap?`
+          // DAWN_VOLUME_SOIL: the exact same height channel used by the
+          // native terrain normal supplies subtle crevice occlusion and
+          // warm exposed grains. No additional image or shadow pass.
+          vec2 soilUV=point*.76,soilDX=dFdx(soilUV),soilDY=dFdy(soilUV);
+          if(dirt+turf>.06&&dawnSurfaceParams.w>.5){
+            soilHeightShade=dawnSurfaceSlope(soilUV,soilDX,soilDY,3.).z;
+            float crevice=smoothstep(.22,.48,soilHeightShade);
+            float high=smoothstep(.51,.78,soilHeightShade);
+            vec3 soilTone=mix(vec3(.76,.73,.68),vec3(1.09,1.07,1.01),crevice)+vec3(.11,.085,.055)*high;
+            baseColor.rgb*=mix(vec3(1.),soilTone,clamp(dirt*.83+turf*.22,0.,1.));
+          }
+          `:""}
           float ashDust=.5;
           if(scorch>.003){
             float ashGrit=texture2D(dawnMineralMap,dawnRotate(point)*1.92+vec2(.19,.57)).r;
@@ -193,6 +207,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
             burnt=mix(burnt,vec3(.51,.46,.39),dust);
             float flecks=(1.-smoothstep(.12,.28,ashGrit))*.42;
             burnt=mix(burnt,vec3(.19,.177,.16),flecks);
+            burnt*=.86+soilHeightShade*.28;
             baseColor.rgb=mix(baseColor.rgb,burnt,scorch);
           }
           float snowShelf=smoothstep(.34,.80,normalW.y);
@@ -228,7 +243,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
               vec2 slope=vec2(0.);
               if(foliage<.98)slope+=dawnSurfaceSlope(uv,ux,uy,3.).xy*(1.-foliage);
               if(foliage>.02)slope+=dawnSurfaceSlope(uv,ux,uy,4.).xy*foliage;
-              gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*weightGround*.78;
+              gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*weightGround*1.16;
             }
             if(rough>.02)gradient+=dawnTriplanarSlope(n,vPositionW,px,py,0.,.49)*rough*1.12;
             if(sealed>.02){
@@ -243,7 +258,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           // Normal strength of snow and paint stays subtle. WetTerrain
           // then flattens puddle normals and adds actual ripple perturbations.
           gradient*= (1.-snow*.78)*(1.-wet*.30)*(1.-scorch*.25)*(1.-sealed*smoothstep(.90,.96,cover.y)*.87);
-          normalW=dawnMappedNormal(n,gradient,.42);
+          normalW=dawnMappedNormal(n,gradient,mix(.42,.64,clamp(dirt+turf,0.,1.)));
           // Keep the unresolved texels from turning into sharp specular
           // shimmer, especially on wet roads at grazing view angles.
           dawnTerrainRoughness=clamp(dawnTerrainRoughness+min(.035,length(gradient)*.045),.23,.99);

@@ -307,6 +307,40 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
     boulder(cx,cz,size,stretch*size,face,kind==="snow"?"snow":"scree");
     rocks++;
   }
+  // Small natural clods and embedded pebbles share the land mesh. A
+  // fixed budget is independent of grass density, travel or draw distance.
+  // They are purely surface detail (under a boot/tire), not new colliders.
+  let clods=0;
+  const clodBudget=lowPower?14:38;
+  for(let i=1;i<31&&clods<clodBudget;i+=2)for(let j=1;j<31&&clods<clodBudget;j+=2){
+    const t=c.groundSamples[i*32+j],x=c.x0+i,z=c.z0+j,k=i*33+j;
+    if(t.edge<.55||t.road<4.2||t.campPath||t.surface&&t.surface!=="park"||campClearing(x,z)||
+      excavated.has(cell(x,z))||rutAt(x,z)>.065||tireTrackAt(x,z)[1]>.10||
+      plots.some(p=>Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<p.radius+1.6))continue;
+    const ash=grassMark(collected,cell(x,z))==="ash",cover=surface[k*4]??0;
+    const roll=sample(seed,x,z,11941);
+    // Exposed ground gets most of the relief; grass still has occasional
+    // grey pebbles and dark earth visible between clumps.
+    if(roll< (ash?.69:.79+cover*.12))continue;
+    const cx=x+.25+.5*sample(seed,x,z,11942),cz=z+.25+.5*sample(seed,x,z,11943);
+    const radius=.07+Math.pow(sample(seed,x,z,11944),1.25)*.21;
+    const pebble=sample(seed,x,z,11945)>.48, y=groundY(cx,cz),h=radius*(pebble?.62:.35);
+    const col=pebble?mixSurface(0x64645b,0x9d9986,roll):mixSurface(ash?0x433d33:0x68513a,0x8e785b,roll*.72);
+    const at=positions.length/3,turn=roll*Math.PI*2;
+    for(let n=0;n<6;n++){
+      const angle=turn+n*Math.PI/3,spread=radius*(.76+sample(seed,x,z,11950+n)*.44);
+      const px=cx+Math.cos(angle)*spread,pz=cz+Math.sin(angle)*spread*.72;
+      vertex(px,groundY(px,pz)-.01,pz,col,1,pebble?surfaceWeights(0,1,0):surfaceWeights());
+    }
+    for(let n=0;n<6;n++){
+      const angle=turn+n*Math.PI/3,spread=radius*.47;
+      vertex(cx+Math.cos(angle)*spread,y+h*(.64+.24*sample(seed,x,z,11960+n)),cz+Math.sin(angle)*spread*.72,
+        col,1,pebble?surfaceWeights(0,1,0):surfaceWeights());
+    }
+    vertex(cx,y+h,cz,col,1,pebble?surfaceWeights(0,1,0):surfaceWeights());
+    for(let n=0;n<6;n++){const q=(n+1)%6;indices.push(at+n,at+q,at+6+n,at+q,at+6+q,at+6+n,at+6+n,at+6+q,at+12);}
+    clods++;
+  }
   VertexData.ComputeNormals(positions, indices, normals);
   for (let i = 0; i < groundVertices; i += 3)
     if (normals[i + 1] < 0) {
