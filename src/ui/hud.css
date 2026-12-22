@@ -254,3 +254,6 @@
     min-height: 44px;
   }
 }
+
+#hud .hud-seat-action {pointer-events:auto;background:transparent;color:inherit;border:0;padding:0;cursor:pointer;font:inherit;text-transform:none;text-shadow:inherit;min-width:0;width:auto;}
+#hud .hud-seat-action:hover,#hud .hud-seat-action:focus-visible {text-decoration:underline;}

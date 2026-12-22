@@ -1,3 +1,4 @@
+import { buildingDecay, reclaimCity, blendTone } from "./urbanDecay";
 import { urbanSkin, drawUrbanGroundFace, type UrbanSkin } from "./urbanArchitecture";
 import { campClearing } from "./region";
 import { compoundFixtures, compoundFloor } from "./compoundPlan";
@@ -281,6 +282,31 @@ export function createChunk(cx: number, cz: number) {
       }
     }
   if(district&&!campClearing(x0+16,z0+16)) {
+    const {signature,identity}=district;
+    const ruin=!peaceful(world.episode);
+    if(signature)add(identity.landmark,signature.x,signature.z,2.1,2.0,230,identity.accent,5.6);
+    if(ruin){
+      if(signature){
+        const x=signature.x+(identity.salt%2===0?-3.8:3.8),z=signature.z-3.1;
+        const t=terrain(x,z);
+        if(t.edge>4&&t.road>6.8&&!atBuilding({x,z},3.4)&&
+          !route.some(p=>Math.hypot(p.x-x,p.z-z)<9.0)){
+          const [w,d]=equipmentFootprint("wreck");
+          add("wreck",x,z,w,d,180,0x766550,1.8);
+        }
+      }
+      // Low rubble and sunken debris are decorative. Keep the two driving
+      // lanes, entry thresholds, and all expedition collision unchanged.
+      for(let ix=1;ix<31;ix+=3)for(let iz=1;iz<31;iz+=3){
+        const x=x0+ix+.52,z=z0+iz+.46,t=chunk.groundSamples[ix*32+iz];
+        if(!t||t.campPath||t.road<4.2||reclaimCity(sceneSeed,identity,t,x,z)<.40||
+          sample(sceneSeed,x,z,9369)<.52||atBuilding({x,z},1.6))continue;
+        const r=sample(sceneSeed,x,z,9370),m=sample(sceneSeed,x,z,9371);
+        ground(x,.11+r*.12,z,.23+r*.68,.18+r*.21,.20+m*.69,m>.53?0x70695e:0x5d5b50);
+        ground(x+.31,.081,z-.38,.16+r*.35,.14,.21+m*.27,0x897a63);
+        if(m>.79)ground(x-.38,.07,z+.19,.51,.10,.39,0x705048);
+      }
+    }
     if(district.authored)for(const p of district.authored.props)add(p.type,p.x,p.z,p.w,p.d,180,p.color,p.height);
     for(const park of district.parks) {
       if(district.authored?.x===park.x&&district.authored.z===park.z)continue;
@@ -295,6 +321,7 @@ export function createChunk(cx: number, cz: number) {
         }
       }
       add("streetSign",park.x+2.6,park.z+park.radius-2,.35,.3,80,0x59644b,2.0);
+      if (park.radius >= 9) add("playgroundSwing",park.x,park.z+2.7,.12,.12,120,0x4d7864,2.65);
     }
     // Each square has one furnished center, with walking access left
     // open along both axes. Coordinates are deterministic and chunk-owned.
@@ -304,7 +331,7 @@ export function createChunk(cx: number, cz: number) {
       bz1=Math.floor((z0+44-district.hub.z)/district.step);
     function paving(x:number,z:number,w:number,d:number,color:number,h=.023){
       const a=Math.max(x0,x-w/2),b=Math.min(x0+32,x+w/2),c=Math.max(z0,z-d/2),e=Math.min(z0+32,z+d/2);
-      if(b>a&&e>c)ground((a+b)/2,h,(c+e)/2,b-a,.017,e-c,color);
+      if(b>a&&e>c)ground((a+b)/2,h,(c+e)/2,b-a,.017,e-c,ruin?blendTone(color,0x645f52,.51):color);
     }
     for(const stop of district.stops??[]){
       const {x,z,side,vertical}=stop;
@@ -436,8 +463,9 @@ export function createChunk(cx: number, cz: number) {
       }
       continue;
     }
-    const skin=site.urban||kind>=14&&kind<=16&&townDistrictAt(x,z)
-      ?urbanSkin(sceneSeed,x,z,kind,site.landmark==="office"):undefined;
+    const siteDistrict=townDistrictAt(x,z);
+    const skin=site.urban||kind>=14&&kind<=16&&siteDistrict
+      ?urbanSkin(sceneSeed,x,z,kind,site.landmark==="office",siteDistrict?.identity):undefined;
     const color = skin?.wall??(site.infrastructure==="house" ? 0x907861 :
       wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length]);
     if ([4, 8, 11, 12].includes(kind)) {
@@ -655,6 +683,45 @@ export function rebuildChunk(chunk: Chunk) {
     if (o.type.startsWith("infra")) {
       if(o.type==="infraPole")batch.offset=0;
       drawInfrastructure(batch,o.type,x,z);
+    } else if(["civicColumn","waterStand","railSignal","gardenPergola","industrialFrame","glassPavilion"].includes(o.type)){
+      const ruin=!peaceful(world.episode),metal=ruin?0x635747:color;
+      batch.box(x,.13,z,2.41,.26,2.32,0x827d70);
+      if(o.type==="waterStand"){
+        for(const a of [-1,1])for(const b of [-1,1])batch.box(x+a*.72,1.48,z+b*.72,.19,2.86,.19,metal);
+        for(let i=0;i<5;i++){
+          const d=i===0||i===4?1.86:2.25;
+          batch.box(x,3.11+i*.40,z,d,.40,d,i===4?0x75837b:metal);
+        }
+        batch.box(x+.39,5.1,z,.17,.55,.16,metal);
+      }else if(o.type==="railSignal"){
+        batch.box(x,1.89,z,.19,3.69,.2,metal);
+        batch.box(x,3.86,z,.81,1.24,.27,0x464941);
+        for(let i=0;i<3;i++)batch.box(x,3.49+i*.36,z+.153,.21,.23,.06,
+          ruin?0x786952:[0x758067,0xc0ad66,0xa46e4c][i]);
+        batch.box(x+.69,3.51,z,1.25,.12,.19,metal);
+      }else if(o.type==="gardenPergola"){
+        for(const a of [-1,1])for(const b of [-1,1])batch.box(x+a*.93,1.31,z+b*.87,.17,2.51,.17,metal);
+        for(let i=-2;i<=2;i++)if(!ruin||i!==1)batch.box(x+i*.49,2.61,z,.21,.20,2.42,metal);
+        batch.box(x,.52,z+.54,1.69,.19,.59,0x8c785a);
+      }else if(o.type==="industrialFrame"){
+        for(const a of [-1,1]){
+          batch.box(x+a*.79,1.87,z,.31,3.48,.65,metal);
+          batch.box(x+a*.79,2.08,z+.34,.09,2.56,.09,0x95836a);
+        }
+        batch.box(x,3.62,z,2.02,.35,.60,metal);
+        if(!ruin)batch.box(x+.37,3.12,z,.17,.81,.36,0x807056);
+      }else if(o.type==="glassPavilion"){
+        for(const a of [-1,1])batch.box(x+a*.85,1.26,z-.73,.12,2.47,.12,metal);
+        batch.box(x,.96,z-.73,1.85,1.53,.08,ruin?0x536663:0x799792);
+        batch.box(x,2.53,z,ruin?1.58:2.23,.14,1.99,metal);
+        if(!ruin)batch.box(x,2.62,z,2.04,.04,1.78,0x839d99);
+      }else{
+        batch.box(x,.32,z,1.55,.37,1.57,0x9b8e73);
+        batch.box(x,1.74,z,.92,2.51,.95,metal);
+        batch.box(x,3.11,z,1.11,.26,1.12,0xa7997d);
+        if(!ruin)batch.box(x,3.49,z,.64,.59,.65,metal);
+        batch.box(x,1.21,z+.52,.51,.49,.09,0x625747);
+      }
     } else if (o.type==="factoryPress"){
       batch.box(x,.57,z,w,1.14,d,color);
       batch.box(x,height-.24,z,w,.48,d*.67,0x59665f);
@@ -727,6 +794,15 @@ export function rebuildChunk(chunk: Chunk) {
         batch.box(x,.33+shelf*.45,z+d*.52,w*.91,.035,.04,0x3e3a32);
         batch.box(x,.46+shelf*.45,z+d*.54,w*.4,.043,.063,0xb2a58a);
       }
+    } else if (o.type === "playgroundSwing") {
+      const rail=0x5b8d77;
+      batch.box(x,2.55,z,2.63,.13,.15,color);
+      for(const side of [-1,1]){
+        for(const zDir of [-1,1])
+          batch.box(x+side*1.14,1.30,z+zDir*.355,.12,2.60,.12,rail,0,
+            Math.atan2(-zDir*.71,2.50));
+        batch.box(x+side*1.14,.77,z,.11,.11,.93,color);
+      }
     } else if (o.type === "bench") {
       batch.box(x,.48,z,w,.16,d,color);
       for(const a of [-1,1])batch.box(x+a*.54,.21,z,.15,.41,.42,0x5a4a39);
@@ -778,7 +854,8 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x, 1, z, 2.04, 0.32, 2.04, 0xddd5bb);
     } else if(o.facade&&!upper&&(o.type==="wall"||o.type==="window"||o.type==="door")){
       drawUrbanGroundFace((dx,y,dz,ow,oh,od,c)=>batch.box(x+dx,y,z+dz,ow,oh,od,c),o.facade,w,d,o.type,
-        world.openDoors.has(o.id),o.hp<o.maxHp*.50,sample(sceneSeed,x,z,8687));
+        world.openDoors.has(o.id),o.hp<o.maxHp*.50,sample(sceneSeed,x,z,8687),
+        peaceful(world.episode)?0:buildingDecay(sceneSeed,x,z));
     } else if (o.type === "window") {
       batch.box(x, 0.57, z, w, 1.14, d, color);
       batch.box(x, 2.38, z, w, 0.44, d, color);

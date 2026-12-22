@@ -1,3 +1,5 @@
+import { paintSwings, seatPose } from "../systems/seat";
+import { humanPose, meleePoseDuration, poseState } from "./humanPose";
 import { cameraDepth, screenToGroundZ } from "../config/cameraView";
 import { drawRain } from "./rainVisual";
 import { cityDrivers, cityPedestrians } from "../systems/cityLife";
@@ -18,6 +20,7 @@ import { buildings } from "./buildings";
 import { elevation } from "../engine/region";
 import { drawZones } from "../systems/anomalies";
 import { drawTrailCamps, isCampSeated } from "../systems/encounterCamps";
+import { drawAnimals } from "./animalModels";
 import { paintSeated } from "./campPeople";
 import { drawFires } from "../systems/camp";
 import { swimming } from "./river";
@@ -40,6 +43,9 @@ export function localBox(
   color: number,
   scale = 1,
   rounded = false,
+  pitch = 0,
+  roll = 0,
+  articulated = false,
 ) {
   let a = entity.angle || 0;
   let c = Math.cos(a);
@@ -53,15 +59,16 @@ export function localBox(
     elevations.set(entity,base);
   }
   const batch=rounded&&bodyVolumes.count<bodyVolumes.capacity?bodyVolumes:dynamic;
+  const heightScale=!articulated && entity === world.player && world.crouching ? .68 : 1;
   batch.box(
     entity.x + (lx * c + lz * s) * scale,
-    base + y * scale * (entity === world.player && world.crouching ? 0.68 : 1),
+    base + y * scale * heightScale,
     entity.z + (-lx * s + lz * c) * scale,
     w * scale,
-    h * scale * (entity === world.player && world.crouching ? 0.68 : 1),
+    h * scale * heightScale,
     d * scale,
     color,
-    a,
+    a,pitch,roll,
   );
 }
 
@@ -162,121 +169,151 @@ function drawInfected(e: Person, fall=0) {
   }
 }
 
-export function drawPerson(e: Person, zombie = false) {
+type Joint={x:number;y:number;z:number};
+const joint=(x:number,y:number,z:number):Joint=>({x,y,z});
+const blendJoint=(a:Joint,b:Joint,t:number)=>joint(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);
+
+export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, player=e===world.player) {
   if(zombie)return drawInfected(e);
-  const scale=1, skin=0xe7ae7b;
-  const shirt=e.type==="civilian"?civilianLook(e.outfit??0).coat:0x70683b;
-  const pants=0x27364b;
-  const walk=e.moving?Math.sin(e.step)*(world.running?.25:.17):0;
-  const bob = Math.abs(walk) * 0.36 + 0.018 * Math.sin(world.elapsed * 3.1);
-  const reload=Math.sin(Math.PI*Math.min(1,world.reloadTime/weapons[world.currentWeapon].reload));
-  const kick=world.flash*1.4;
+  const seat=player?seatPose():undefined;
+  if(seat)e={...e,x:seat.x,z:seat.z,angle:seat.angle,
+    heightOffset:seat.y-.72-elevation(seat.x,seat.z)};
+  const civilian=e.type==="civilian", film=world.state==="film";
+  const outfit=civilianLook(e.outfit??0);
+  const skin=0xe7ae7b, shirt=civilian?outfit.coat:0x70683b, pants=0x27364b, boot=0x242826;
+  const a=player?poseState(world.player):undefined;
+  const near=film||Math.abs(e.x-world.player.x)+Math.abs(e.z-world.player.z)<(lowPower?18:29);
+  const weapon=weapons[world.currentWeapon];
+  const elapsed=film?e.step/9:world.elapsed;
+  const meleeAge=elapsed-(a?.meleeAt??-1e6);
+  const hurtAge=elapsed-(a?.hurtAt??-1e6);
+  const pose=humanPose({time:elapsed+(player?0:(e.outfit??0)*.39), phase:a?.phase??e.step,
+    move:a?.move??(e.moving?1:0),run:a?.run??(film&&e.moving?.74:0),
+    low:a?.low??0,swim:a?.swim??0,strafe:a?.strafe??0,forward:a?.forward??1,
+    aim:!civilian?(player?a?.aim??0:.68):0,
+    reload:player&&world.reloadTime>0?1-world.reloadTime/weapon.reload:0,
+    melee:player&&meleeAge>=0&&meleeAge<meleePoseDuration?meleeAge/meleePoseDuration:0,
+    hit:player?(hurtAge>=0?Math.max(0,1-hurtAge/.43):0):(e.flash??0)*4,
+    recoil:player?world.flash/.095:0,health:e.hp});
+  const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0)=>
+    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true);
+  const rotate=(p:Joint,pitch:number,center:Joint)=>{
+    const y=p.y-center.y,z=p.z-center.z,c=Math.cos(pitch),s=Math.sin(pitch);
+    return joint(p.x,center.y+y*c-z*s,center.z+y*s+z*c);
+  };
+  const chest=(x:number,y:number,z:number)=>{
+    const p=rotate(joint(x,y,z),seat ? -.08+seat.swing*.38 : pose.lean,joint(0,.71,0));
+    return seat?joint(p.x,p.y+pose.bob*.35,p.z):joint(p.x+pose.sway,p.y+pose.bob-pose.drop,p.z);
+  };
+  const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>
+    put(chest(x,y,z),w,h,d,col,seat?-.08+seat.swing*.38:pose.lean);
+  const bone=(a:Joint,b:Joint,w:number,d:number,col:number)=>{
+    if(a.y>b.y)[a,b]=[b,a];
+    const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,length=Math.hypot(x,y,z);
+    if(length<.012)return;
+    put(blendJoint(a,b,.5),w,length+.065,d,col,Math.asin(z/length),Math.atan2(-x,y));
+  };
 
-  const b = (
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    color: number,
-  ) => (Math.min(w,h,d)>.075 && (e.type==="civilian"||z<.45||color===skin||color===shirt)
-    ? localBody : localBox)(e, x, y + (y > 0.65 ? bob : 0), z, w, h, d, color, scale);
-
-  // Тень
-
-  if (world.state !== "film") b(0, 0.075, 0.05, 0.92, 0.025, 0.62, 0x354734);
-
-  // Ноги
-
-  b(-0.17, 0.38, walk, 0.26, 0.6, 0.29, pants);
-  b(0.17, 0.38, -walk, 0.26, 0.6, 0.29, pants);
-
-  b(-0.17, 0.13, walk + 0.06, 0.29, 0.2, 0.42, 0x242826);
-  b(0.17, 0.13, -walk + 0.06, 0.29, 0.2, 0.42, 0x242826);
-
-  // Торс
-
-  b(0, 0.94, 0, 0.71, 0.72, 0.42, shirt);
-
-  // Голова
-
-  b(0, 1.58, 0, 0.49, 0.57, 0.49, skin);
-
-  // Глаза
-
-  b(-0.108, 1.59, 0.240, 0.052, 0.048, 0.024, 0x252b32);
-
-  b(0.108, 1.59, 0.240, 0.052, 0.048, 0.024, 0x252b32);
-
-    if (e.type === "civilian") {
-      b(0, 1.59, -0.208, 0.49, 0.44, 0.14, 0x42322b);
-      b(0, 1.83, -0.044, 0.50, 0.15, 0.47, 0x42322b);
-      b(0, 1.48, 0.241, 0.11, 0.028, 0.02, 0x863e2c);
-      b(0, 1.41, 0.03, 0.56, 0.12, 0.46, shirt);
-      b(0, 0.84, 0.225, 0.7, 0.08, 0.04, 0x42302a);
-      b(0.18, 1.04, 0.23, 0.21, 0.16, 0.03, 0xbc916b);
-      b(-0.16, 1.04, 0.23, 0.19, 0.16, 0.03, 0x413b32);
-      b(0, 1, -0.28, 0.53, 0.6, 0.22, civilianLook(e.outfit ?? 0).gear);
-      if ((e.flash ?? 0) > 0) b(0, 1, 0.04, 0.74, 0.66, 0.49, 0xffb19c);
-
-      for (const side of [-1, 1]) {
-        b(side * 0.42, 1, walk * side, 0.19, 0.56, 0.27, shirt);
-        b(side * 0.42, 0.65, 0.05 + walk * side, 0.18, 0.2, 0.2, skin);
-      }
-      return;
+  if(!film&&!seat&&pose.guard<.45)localBox(e,0,.052,.025,.79,.023,.55,0x354734);
+  else if(!seat&&pose.guard>=.45 && player){
+    // Surface strokes and widening wake stay above world water, independent
+    // of the lowered character origin used by swimming.
+    const surface=waterDepth(e)+.64;
+    const wave=(elapsed*1.5)%1;
+    put(joint(0,surface-.035,-.38-wave*.48),.43+wave*.52,.015,.075,0x709a9d);
+    for(const side of [-1,1]){
+      const stroke=pose.stroke(side);
+      put(joint(stroke.x,surface-.03,stroke.z-.12),.20,.018,.37,0x799fa1);
     }
-    // Каска, бронежилет и рюкзак
+  }
 
-    b(0, 1.85, 0, 0.58, 0.26, 0.55, 0x36483b);
-    b(0, 1.76, 0.25, 0.60, 0.09, 0.29, 0x485d42);
-    b(0, 0.98, 0.22, 0.57, 0.56, 0.13, 0x435243);
-    b(0, 0.96, -0.28, 0.59, 0.65, 0.27, 0x685036);
+  for(const s of [-1,1]){
+    const f=pose.leg(s);
+    const foot=seat?joint(s*.18,.29+Math.max(0,seat.swing)*.22,.47+seat.swing*.32):joint(f.x,f.y,f.z);
+    const hip=chest(s*.15,.72,-.03);
+    const knee=seat?joint(s*.17,.65,.42+seat.swing*.19):blendJoint(hip,foot,.54);
+    if(!seat)knee.z+=f.bend;
+    if(near){
+      bone(hip,knee,.245,.242,pants);
+      bone(knee,foot,.206,.198,pants);
+    }else bone(hip,foot,.25,.24,pants);
+    put(joint(foot.x,foot.y,foot.z+.039),.27,.19,.38,boot,seat?seat.swing*.75:-.30*(f.y-.11));
+  }
 
-    b(-0.37, 1.03, 0.23, 0.2, 0.21, 0.55, shirt);
-    b(0.37, 1.03, 0.23, 0.2, 0.21, 0.55, shirt);
+  b(0,.95,0,.70,.70,.43,shirt);
+  b(0,1.31,.025,.24,.21,.23,skin);
+  b(0,1.58,0,.49,.56,.49,skin);
+  for(const s of [-1,1])b(s*.10,1.60,.237,.052,.048,.024,0x252b32);
 
-    for (const side of [-1, 1]) {
-      b(side * 0.23, 1.03, -0.43, 0.075, 0.62, 0.06, 0x302a20);
-      b(side * 0.23, 0.77, 0.27, 0.15, 0.19, 0.12, 0x74623d);
-      b(side * 0.3, 1.6, 0.02, 0.08, 0.23, 0.22, 0x342c28);
+  if(civilian){
+    b(0,1.595,-.208,.49,.44,.14,0x42322b);
+    b(0,1.83,-.044,.50,.15,.47,0x42322b);
+    b(0,1.49,.241,.11,.028,.02,0x863e2c);
+    b(0,1.39,.03,.56,.11,.45,shirt);
+    b(0,.84,.225,.70,.068,.035,0x42302a);
+    b(.18,1.04,.23,.21,.16,.03,0xbc916b);
+    b(-.16,1.04,.23,.19,.16,.03,0x413b32);
+    b(0,1,-.28,.53,.58,.22,outfit.gear);
+  }else{
+    b(0,1.84,0,.58,.25,.55,0x36483b);
+    b(0,1.755,.25,.60,.09,.29,0x485d42);
+    b(0,.98,.22,.57,.56,.13,0x435243);
+    b(0,.96,-.28,.59,.65,.27,0x685036);
+    b(0,.91,-.45,.32,.28,.12,0x927447);
+    b(.39,1.12,.16,.16,.10,.27,0xc66027);
+    for(const s of [-1,1])
+      b(s*.23,.77,.27,.15,.19,.12,0x74623d);
+  }
+
+  const raised=pose.gunAim, kick=pose.recoil;
+  const melee=pose.strike+pose.windup*.45;
+  const grip=joint(.23-.08*pose.loading-.42*melee,.98+.16*raised-.18*pose.loading+.10*kick-.14*melee,
+    .40+.18*raised-.20*pose.loading-.19*kick-.16*melee);
+  const long=world.currentWeapon===0?.55:1.04;
+  const gunPitch=.35-.42*raised+.58*pose.loading-.34*kick+.48*melee;
+  const mount=(x:number,y:number,z:number)=>
+    chest(grip.x+x,grip.y+y*Math.cos(gunPitch)-z*Math.sin(gunPitch),
+      grip.z+y*Math.sin(gunPitch)+z*Math.cos(gunPitch));
+  const held=!seat&&!civilian&&pose.guard<.47;
+  for(const s of [-1,1]){
+    const shoulder=chest(s*.344,1.19,.02);
+    const counter=-pose.gait*s*pose.amplitude;
+    let hand=chest(s*.42,.63+Math.abs(counter)*.55,counter+.07);
+    if(held&&!civilian){
+      const onGun=s>0?mount(0,-.074,.015):
+        mount(-.12-.08*pose.magazine,-.035-.29*pose.magazine,long*.30+.05-.18*pose.magazine);
+      hand=blendJoint(hand,onGun,s>0?1:1-.53*(a?.run??0));
     }
-    b(0, 0.91, -0.45, 0.32, 0.28, 0.12, 0x927447);
-    b(0.39, 1.12, 0.16, 0.18, 0.11, 0.31, 0xc66027);
-    b(-0.29, 1.04 - reload * 0.25, 0.53, 0.18, 0.2, 0.22, skin);
-    b(0.29, 1.04, 0.53, 0.18, 0.2, 0.22, skin);
-
-    const w = weapons[world.currentWeapon];
-
-    let length = world.currentWeapon === 0 ? 0.55 : 1.05;
-
-    const gz = 0.65 - kick - reload * 0.21,
-      gy = 1.13 + kick * 0.44 - reload * 0.12;
-    b(0.18, gy, gz, 0.19, 0.19, length, w.color);
-    b(0.18, gy - 0.15, gz - 0.12, 0.13, 0.24, 0.12, 0x352e26);
-    b(0.18, gy + 0.13, gz + 0.12, 0.06, 0.09, 0.07, 0x14191c);
-    if (world.currentWeapon === 3)
-      b(0.18, gy + 0.18, gz, 0.14, 0.13, 0.46, 0x1f2827);
-    if (world.currentWeapon === 2)
-      b(0.18, gy - 0.1, gz + 0.24, 0.22, 0.12, 0.33, 0x5d3925);
-    if (kick > 0)
-      b(
-        0.18,
-        gy,
-        gz + length / 2 + 0.19,
-        0.17 + kick,
-        0.17 + kick,
-        0.3,
-        0xffdb77,
-      );
-
-    b(0.18, gy, gz + length / 2, 0.12, 0.12, 0.18, 0x1c2224);
-
-    if (world.currentWeapon >= 4)
-      b(0.18, 1.15, 0.88, 0.98, 0.08, 0.08, w.color);
-    if (world.currentWeapon === 1) {
-      b(0.18, 0.95 - reload * 0.39, gz, 0.16, 0.32, 0.2, 0x262d29);
+    if(!seat&&!civilian&&s>0&&(pose.windup>0||pose.strike>0)){
+      hand=blendJoint(hand,chest(.45+.20*pose.windup,.97+.12*pose.windup,-.30),pose.windup);
+      hand=blendJoint(hand,chest(.18-.20*pose.strike,1.12,.98),pose.strike);
     }
+    if(!seat&&pose.guard>0){
+      const stroke=pose.stroke(s);
+      hand=blendJoint(hand,chest(stroke.x,stroke.y,stroke.z),pose.guard);
+    }
+    if(seat)hand=seat.kind==="swing"
+      ?chest(s*.34,1.14,.20):chest(s*.22,.79,.34);
+    const elbow=blendJoint(shoulder,hand,.55);
+    elbow.x+=s*.10;elbow.y-=.13;
+    if(near){bone(shoulder,elbow,.187,.219,shirt);bone(elbow,hand,.159,.173,shirt);}
+    else bone(shoulder,hand,.18,.21,shirt);
+    put(hand,.143,.163,.163,skin,pose.lean);
+  }
+
+  if(held){
+    const gun=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>
+      put(mount(x,y,z),w,h,d,col,pose.lean+gunPitch);
+    gun(0,0,long*.33,.17,.15,long,weapon.color);
+    gun(0,-.146,-.075,.115,.22,.13,0x352e26);
+    gun(0,.10,.12,.064,.07,.07,0x14191c);
+    if(world.currentWeapon===3)gun(0,.13,.14,.12,.11,.39,0x1f2827);
+    if(world.currentWeapon===2)gun(0,-.09,.29,.21,.10,.32,0x5d3925);
+    if(world.currentWeapon===1||pose.loading>.13)
+      gun(-.03-.11*pose.magazine,-.124-.27*pose.magazine,.13-.13*pose.magazine,.12,.23,.147,0x262d29);
+    if(kick>.17)gun(0,0,long*.90,.18+kick*.15,.15+kick*.16,.23+kick*.10,0xffdb77);
+    if(world.currentWeapon>=4)gun(0,.025,.30,.70,.075,.09,weapon.color);
+  }
 }
 
 export function drawCar(car: Car) {
@@ -465,7 +502,9 @@ export function renderModels() {
   if(!disarmed())drawZones();
   drawFires();
   drawTrailCamps();
+  drawAnimals();
   renderLure();
+  paintSwings();
   if (world.floor === 1) beacon();
   const activeHouse = atBuilding(world.player);
   {
@@ -546,7 +585,7 @@ export function renderModels() {
   }
   if (!world.player.car) {
     const civilian={...world.player,type:"civilian",outfit:7,heightOffset:playerHeight()};
-    drawPerson(disarmed()?civilian:world.player);
+    drawPerson(disarmed()?civilian:world.player,false,true);
   }
 
   for (const z of world.zombies) {

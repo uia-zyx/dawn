@@ -1,3 +1,4 @@
+import {qualityProfiles} from "../config/qualityProfiles";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -31,8 +32,8 @@ class ContactShade extends MaterialPluginBase{
   bindForSubMesh(b:UniformBuffer){
     const active=world.state==="playing"&&!suspended;
     const sun=valleyLight(world.dayTime,sky.storm).sun;
-    const gain=active?.72:0;
-    const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*.70:0;
+    const gain=active?qualityProfiles.contact.ambient:0;
+    const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*qualityProfiles.contact.canopy:0;
     b.updateFloat4("dawnContactParams",ox,oz,1/span,groundBase);
     b.updateFloat4("dawnContactGains",gain,shade,0,0);
     b.setTexture("dawnContactMap",this.field);

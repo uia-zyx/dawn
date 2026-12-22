@@ -1,3 +1,4 @@
+import {qualityProfiles} from "./qualityProfiles";
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (x: number) => {
   const t = clamp(x);
@@ -46,15 +47,16 @@ export function cloudLighting(
   lightning: number,
   enabled: boolean,
   reducedMotion: boolean,
+  profile=qualityProfiles.cloud,
 ) {
   const diffuseWeather = Math.max(storm, rain * 0.83, snow * 0.67);
   const t = reducedMotion ? 0 : time;
   // This changes a shared uniform, never a texture, mesh or shadow map.
   return {
-    x: wrap(-t * 0.0061 - 0.34, 1),
-    z: wrap(t * 0.0035 + 0.18, 1),
+    x: wrap(-t * profile.drift - 0.34, 1),
+    z: wrap(t * profile.drift * (.0035/.0061) + 0.18, 1),
     strength: enabled
-      ? 0.30 *
+      ? profile.strength *
         smooth(sunlight * 2.4) *
         (1 - diffuseWeather * 0.83) *
         (1 - clamp(lightning))

@@ -1,3 +1,5 @@
+import { clearSeat, updateSeat } from "./seat";
+import { approachPose, poseState } from "../engine/humanPose";
 import { disarmed } from "./episode";
 import { rutAt } from "../engine/ruts";
 import { footingStep, mudDepth, tireSoil } from "../config/offroad";
@@ -22,6 +24,7 @@ export function updatePlayer(dt: number) {
 
   world.running = false;
   world.crouching = false;
+  if (updateSeat(dt)) return;
   if (world.player.car) {
     updateDriving(dt);
     return;
@@ -73,6 +76,7 @@ export function updatePlayer(dt: number) {
 
   world.player.stamina = clamp(world.player.stamina, 0, 100);
 
+  const priorX=world.player.x,priorZ=world.player.z;
   if (world.player.moving) {
     world.player.step += dt * (running ? 14 : 9);
 
@@ -88,6 +92,21 @@ export function updatePlayer(dt: number) {
     );
   }
 
+  const p=world.player;
+  const a=poseState(p);
+  const movedX=p.x-priorX,movedZ=p.z-priorZ, movement=Math.hypot(movedX,movedZ);
+  const motion=Math.min(1,movement/Math.max(.0001,speed*dt)*1.28);
+  a.move=approachPose(a.move,motion,dt,13);
+  a.run=approachPose(a.run,running?1:0,dt,9);
+  a.low=approachPose(a.low,world.crouching?1:0,dt,12);
+  a.swim=approachPose(a.swim,swimming(p)?1:0,dt,9);
+  a.aim=approachPose(a.aim,world.mouseDown||world.flash>0||world.shootCD>0&&world.gunshot>.35?1:0,dt,12);
+  if(movement>.00001){
+    const c=Math.cos(p.angle),s=Math.sin(p.angle);
+    a.strafe=approachPose(a.strafe,(movedX*c-movedZ*s)/movement,dt,16);
+    a.forward=approachPose(a.forward,(movedX*s+movedZ*c)/movement,dt,16);
+  }
+  a.phase=(a.phase+dt*a.move*(9.6+a.run*4.9-a.low*2))%(Math.PI*2);
   world.shootCD -= dt;
 
   if (world.reloadTime > 0) {
@@ -116,10 +135,12 @@ export function updatePlayer(dt: number) {
 
 export function hurtPlayer(amount: number) {
   if (world.player.invincible > 0) return;
+  clearSeat();
 
   if (amount >= 10 && Math.random() < 0.23) world.vitals.bleeding = true;
   world.player.hp -= amount * world.difficulty;
   world.player.invincible = 0.43;
+  poseState(world.player).hurtAt=world.elapsed;
 
   world.damageFlash = 0.7;
   world.shake = 0.22;

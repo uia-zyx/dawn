@@ -1,3 +1,4 @@
+import {qualityProfiles} from "./qualityProfiles";
 export type Footprint = {x:number;z:number;rx:number;rz:number;falloff:number;strength:number;rect?:boolean};
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const smooth=(x:number)=>{const a=clamp(x);return a*a*(3-2*a);};
@@ -28,4 +29,9 @@ export function canopyProjection(x:number,z:number,height:number,radius:number,d
     {x:ax+radius*.43,z:az-radius*.38,rx:radius*.58,rz:radius*.54,falloff:radius*.5,strength:strength*.45},
     {x:ax-radius*.43,z:az+radius*.33,rx:radius*.61,rz:radius*.56,falloff:radius*.45,strength:strength*.47},
   ];
+}
+
+/** The two shader attenuation terms at ground level, averaged over RGB. */
+export function contactLightLevel(contact:number,crown:number,profile=qualityProfiles.contact){
+  return 1-contact*profile.ambient*.3466667-crown*profile.canopy*.3733333;
 }

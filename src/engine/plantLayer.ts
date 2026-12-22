@@ -17,6 +17,8 @@ import { cell, elevation, terrain } from "./region";
 import { crownDesign, type Card } from "./plantDesign";
 import { sample, seedKey } from "./scenery";
 import type { Chunk } from "./types";
+import { groundLeaves, leafBudget, leafSource } from "./leafDesign";
+import { habitat } from "./biomes";
 import { world } from "./state";
 
 const tileSize=128, atlasSlots=16;
@@ -99,7 +101,8 @@ function makeAtlas() {
   ctx.restore();
   atlas.update(false);return atlas;
 }
-const material=new StandardMaterial("plants-cutout",scene);
+export const plantMaterial=new StandardMaterial("plants-cutout",scene);
+const material=plantMaterial;
 new EnvironmentSurface(material,"plant",lowPower);
 material.diffuseTexture=makeAtlas();
 material.transparencyMode=Material.MATERIAL_ALPHATEST;
@@ -112,11 +115,11 @@ material.ambientColor=new Color3(.13,.13,.13);
 material.emissiveColor=new Color3(.020,.020,.020);
 material.maxSimultaneousLights=4;
 
-interface Layer { grass:Card[]; edit:number; built:number; crownCount:number; mesh?:Mesh; }
+interface Layer { grass:Card[]; edit:number; built:number; crownCount:number; litter:Omit<Card,"y">[]; mesh?:Mesh; }
 const layers=new WeakMap<Chunk,Layer>();
 function getLayer(c:Chunk) {
   let layer=layers.get(c);
-  if(!layer){layer={grass:[],edit:0,built:-1,crownCount:-1};layers.set(c,layer);}
+  if(!layer){layer={grass:[],edit:0,built:-1,crownCount:-1,litter:[]};layers.set(c,layer);}
   return layer;
 }
 export function supplyGrass(c:Chunk,cards:Card[]) {
@@ -128,8 +131,10 @@ export function rebuildPlants(c:Chunk) {
   const l=getLayer(c);
   const crowns=c.objects.filter(p => p.hp>0 && (p.type==="pine"||p.type==="tree"));
   if(l.built===l.edit&&l.crownCount===crowns.length) return;
+  const recache=l.crownCount!==crowns.length;
   l.built=l.edit;
   l.crownCount=crowns.length;
+  const litter:Omit<Card,"y">[]=[];
   const pos:number[]=[], uv:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[], attributes:number[]=[];
   const seed=seedKey(world.seed);
   const card=(p:Card)=>{
@@ -148,7 +153,7 @@ export function rebuildPlants(c:Chunk) {
       uv.push((texture+.5+sx*(.5-edge))*sheet,.5-sy*(.5-edge));
       const tint=tintSurface(p.tint,standing?(sy<0?.84:1.04):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
-      attributes.push(Number(groundCover&&p.tile!==12),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
+      attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
         Number(groundCover&&!standing),0);
       if(curved){
         const slope=.31*Math.sin(p.tilt),nx=-a*slope+sx*b*.29-sy*a*.22,nz=b*slope+sx*a*.29+sy*b*.22;
@@ -173,6 +178,16 @@ export function rebuildPlants(c:Chunk) {
     const t=terrain(o.x,o.z);
     const tree=crownDesign(seed,o.x,o.z,elevation(o.x,o.z),o.type==="pine",t.wet,lowPower);
     for(const p of tree.cards)card(p);
+    if(recache&&o.type==="tree"){
+      const source=leafSource(seed,o.x,o.z,0,tree.height,tree.radius,t.wet);
+      for(const brush of groundLeaves(source,lowPower)){
+        const i=Math.floor(brush.x-c.x0),j=Math.floor(brush.z-c.z0);
+        if(i<0||j<0||i>31||j>31)continue;
+        const ground=c.groundSamples[i*32+j];
+        if(!ground||ground.edge<0||habitat(ground)==="snow")continue;
+        litter.push(brush);
+      }
+    }
     for(const part of tree.stems){
       const shape=stemMesh(part,woodSides(lowPower)),index=pos.length/3;
       for(let i=0;i<shape.pos.length;i++)pos.push(shape.pos[i]);
@@ -185,6 +200,16 @@ export function rebuildPlants(c:Chunk) {
       }
       for(const n of shape.indices)indices.push(index+n);
     }
+  }
+  if(recache){
+    const limit=lowPower?leafBudget.groundLow:leafBudget.ground;
+    l.litter=litter.length>limit?litter.sort((a,b)=>sample(seed,a.x,a.z,866)-sample(seed,b.x,b.z,866)).slice(0,limit):litter;
+  }
+  for(const p of l.litter){
+    const mark=grassMark(collected,cell(p.x,p.z));
+    if(mark==="ash")continue;
+    card({...p,y:elevation(p.x,p.z)+(p.tile===15?.050:.068),
+      tint:scaleColor(p.tint,mark==="flat"?.69:.79)});
   }
   if(!indices.length){l.mesh?.dispose();l.mesh=undefined;return;}
   const mesh=l.mesh??(l.mesh=new Mesh("textured-vegetation:"+c.key,scene));

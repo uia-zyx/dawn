@@ -1,3 +1,4 @@
+import { nearbyRoadStory } from "../systems/roadStories";
 import { localGuide } from "../config/cityGuide";
 import { activeOfficePoint, openingRoadPath } from "../systems/episode";
 import { mission, routeArrow } from "../systems/expedition";
@@ -183,8 +184,38 @@ export function marker() {
   ctx.strokeStyle = "#181411";
   ctx.strokeRect(-5, -5, 10, 10);
   ctx.restore();
+  const side=nearbyRoadStory(39);
+  if(side){
+    const x=80+(side.x-world.player.x)*2.1*(world.zone===4?-1:1);
+    const z=80+(side.z-world.player.z)*2.1;
+    ctx.fillStyle="#8ce5c5";
+    ctx.strokeStyle="#132b25";
+    ctx.beginPath();
+    ctx.arc(x,z,4.4,0,Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+function storyBeacon(){
+  const target=nearbyRoadStory(30);
+  if(!target)return;
+  const {x,z,s}=target;
+  const before=dynamic.offset;
+  dynamic.offset+=Math.max(0,elevation(x,z));
+  const color=0x5e7568, edge=0x89d7ba;
+  if(s.prop==="frame"){
+    dynamic.box(x,.45,z,.17,.9,.16,0x645743);
+    dynamic.box(x,.84,z,.58,.17,.13,edge);
+  }else{
+    dynamic.box(x,.29,z,.74,.58,.51,color);
+    dynamic.box(x,.59,z,.79,.07,.55,0x505854);
+    dynamic.box(x,.635,z,.35,.025,.07,edge);
+    if(s.prop==="radio")dynamic.box(x-.28,.93,z,.044,.66,.05,0x8e998a);
+  }
+  dynamic.offset=before;
 }
 export function beacon() {
+  storyBeacon();
   const g = goal();
   if (!g || dist(g, world.player) > 38) return;
   const { x, z } = g;

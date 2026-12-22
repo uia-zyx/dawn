@@ -1,3 +1,4 @@
+import {qualityProfiles} from "./qualityProfiles";
 export type VehicleStyle = "sedan" | "pickup" | "van";
 const styles = {
   sedan: { liters: 48, top: 25, power: 14, grip: 1 },
@@ -7,9 +8,9 @@ const styles = {
 export const vehicleSpec = (style?: VehicleStyle) => styles[style ?? "sedan"];
 const unit=(n:number)=>Math.max(0,Math.min(1,n));
 /** Accumulated ground saturation: slow drainage after a weather front passes. */
-export function groundWetnessStep(old:number,rain:number,storm:number,dt:number) {
+export function groundWetnessStep(old:number,rain:number,storm:number,dt:number,profile=qualityProfiles.moisture) {
   const raining=unit(rain), target=raining>0.015 ? unit(raining*(.91+.09*storm)) : 0;
-  const rate=target>old ? 1/22 : 1/125;
+  const rate=target>old ? 1/profile.wetting : 1/profile.drain;
   return unit(target+(old-target)*Math.exp(-Math.max(0,dt)*rate));
 }
 export type Soil = { wet:boolean; edge:number; road:number; h:number; patch:number;
@@ -23,7 +24,7 @@ export function mudDepth(t:Soil, moisture:number) {
   return unit((natural+rain)*(t.campPath?.65:1));
 }
 export type Bog = { sink:number; last:number; release:number; };
-export function bogStep(old:Bog, depth:number, throttle:number, speed:number, grip:number, dt:number):Bog {
+export function bogStep(old:Bog, depth:number, throttle:number, speed:number, grip:number, dt:number,profile=qualityProfiles.bog):Bog {
   const d=unit(depth), v=Math.abs(speed), traction=Math.max(.35,grip);
   const change = throttle !== 0 && old.last !== 0 && Math.sign(throttle)!==Math.sign(old.last);
   const rock=change && old.release<=.30 && v<2.8 && d>.45;
@@ -31,11 +32,11 @@ export function bogStep(old:Bog, depth:number, throttle:number, speed:number, gr
   // actual motion or a fresh backing attempt helps climb out.
   const effort = d>.44 && throttle!==0 && v<5.4;
   const slip=unit(1-v/5.4);
-  const gain = effort ? Math.max(0,d-.34)*(.43+slip*.54)/traction :
+  const gain = effort ? Math.max(0,d-.34)*(.43+slip*.54)/traction*profile.effort :
     d<.30 ? -.72 : v>2.2 ? -(.24+(1-d)*.27) : d>.65 ? -.018 : -.14;
   const release=rock ? 1.25 : Math.max(0,old.release-dt);
   return {
-    sink: unit(old.sink+gain*dt*(release>.30&&gain>0?.16:1)-(rock?.25:0)-(release>.30&&throttle&&v>.20?dt*.23:0)),
+    sink: unit(old.sink+gain*dt*(release>.30&&gain>0?.16:1)-(rock?profile.relief:0)-(release>.30&&throttle&&v>.20?dt*.23:0)),
     last: throttle || old.last, release,
   };
 }

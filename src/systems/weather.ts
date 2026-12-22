@@ -1,3 +1,4 @@
+import {qualityProfiles} from "../config/qualityProfiles";
 import { blendRainFilm } from "../config/rainSurface";
 import { terrain, elevation } from "../engine/region";
 import { isMountain, localPrecipitation } from "../engine/biomes";
@@ -127,6 +128,7 @@ export function updateWeather(dt: number) {
     scene.fogDensity,
     Math.max(weather.fog, localFog ? 0.022 : 0),
     dt,
+    qualityProfiles.fog,
   );
 
   {

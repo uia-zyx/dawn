@@ -1,3 +1,4 @@
+import { petJournalActions } from "./petStory";
 import { finalChallenge, legacyChallenge } from "../config/fieldChallenges";
 import {
   fieldDone,
@@ -75,6 +76,7 @@ export function journal() {
         .join("\n"),
     [
       ["Вернуться", resumeGame],
+      ...petJournalActions(journal),
       ...(!world.survival
         ? [
             [

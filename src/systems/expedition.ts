@@ -1,3 +1,4 @@
+import { roadStoryJournal, roadStoryLead } from "./roadStories";
 import { remoteChallenge } from "../config/fieldChallenges";
 import { lockField, solvedKey } from "./fieldProgress";
 import { expedition } from "../engine/region";
@@ -68,7 +69,7 @@ export function journalSummary(m: Mission) {
         ]
       : []),
     "М → «Маршрут» показывает путь. Голубая метка мини-карты ведёт по дороге; жёлтая показывает сюжетную цель.",
-  ].join("\n");
+  ].join("\n") + roadStoryJournal();
 }
 export function provision(m?: Mission, shared = true) {
   const p = w.player,
@@ -197,6 +198,7 @@ function resolvePost(
   show(`${m.chapter + 1}/3 · ${m.title}`, echo + m.scene, [
     [m.yes, () => decide(true)],
     [m.no, () => decide(false)],
+    ...roadStoryLead(m,()=>resolvePost(m,n,onChapter,onFinal)),
     ["Отойти", resumeGame],
   ]);
 }

@@ -1,3 +1,4 @@
+import { hurtAnimal, wildlife } from "./animals";
 import { onPlayerFloor, wound } from "./survivors";
 import { elevation } from "../engine/region";
 import { weapons } from "../config/weapons";
@@ -90,6 +91,12 @@ export function shoot() {
           target = person;
         }
       }
+    if(world.floor===1&&!world.lift)
+      for(const animal of wildlife()){
+        if(animal.hp<=0||animal.height>1.55)continue;
+        const x=animal.x-world.player.x,z=animal.z-world.player.z,along=x*vx+z*vz;
+        if(along>0&&along<nearest&&Math.abs(x*vz-z*vx)<animal.radius+.10){nearest=along;target=animal;}
+      }
     // Проверка препятствий
 
     for (let t = 0.35; t < nearest; t += 0.19) {
@@ -111,7 +118,8 @@ export function shoot() {
       }
     }
 
-    if (target && "id" in target) wound(target, w.damage, true);
+    if(target&&"animalId" in target)hurtAnimal(target,w.damage);
+    else if (target && "id" in target) wound(target, w.damage, true);
     else if (target) {
       target.hp -= w.damage;
       target.flash = 0.11;

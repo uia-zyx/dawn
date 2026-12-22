@@ -18,6 +18,7 @@ export const actions: Record<string, string> = {
   KeyB: "Бросить коктейль",
   KeyR: "Перезарядка",
   KeyF: "Аптечка",
+  KeyH: "Питомец",
   Space: "Ручник",
 };
 export const bindings: Record<string, string> = Object.fromEntries(
@@ -26,6 +27,8 @@ export const bindings: Record<string, string> = Object.fromEntries(
 try {
   Object.assign(bindings, JSON.parse(localStorage.getItem("ds.keys") || "{}"));
 } catch {}
+if (Object.keys(actions).some(k=>k!=="KeyH"&&bindings[k]===bindings.KeyH))
+  bindings.KeyH=["KeyU","KeyN","KeyK","KeyO"].find(code=>!Object.values(bindings).includes(code))??"";
 if (Object.keys(actions).some(k=>k!=="KeyY"&&bindings[k]===bindings.KeyY))
   bindings.KeyY = ["KeyU","KeyH","KeyB","KeyN"].find(code=>!Object.values(bindings).includes(code)) ?? "";
 if (Object.keys(actions).some(k=>k!=="KeyB"&&bindings[k]===bindings.KeyB))

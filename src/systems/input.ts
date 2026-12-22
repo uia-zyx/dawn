@@ -1,3 +1,4 @@
+import { petMenu } from "./petStory";
 import { disarmed } from "./episode";
 import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
 import { throwLure } from "./lure";
@@ -93,6 +94,7 @@ addEventListener("keydown", (e) => {
   if (code === "KeyG") return excavate();
   if (code === "KeyQ") return contact();
   if (code === "KeyJ") return journal();
+  if (code === "KeyH") return petMenu();
   if (code === "KeyE") interact();
   if (code === "KeyI") return inventory();
   if (code === "KeyV") melee();

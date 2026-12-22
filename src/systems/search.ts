@@ -1,3 +1,4 @@
+import { roadStoryAction } from "./roadStories";
 import { nearbyTrailSupplies } from "./encounterCamps";
 import { tapeAction } from "./recordings";
 import { world as w } from "../engine/state";
@@ -38,6 +39,8 @@ export function collect(o: Prop, only?: string) {
 }
 export function nearbyAction() {
   if (w.player.car) return;
+  const side=roadStoryAction();
+  if(side)return side;
   const s = atBuilding(w.player);
   if (!s) {
     const camp=nearbyTrailSupplies();

@@ -1,3 +1,4 @@
+import { clearSeat } from "./seat";
 import { introControlled, placeEpisodePeople, placeEpisodePlayer } from "./episode";
 import { planEpisode } from "../engine/episodeLayout";
 import { initializeWeatherView } from "./weather";
@@ -121,7 +122,9 @@ export function resumeGame() {
   useUI.setState({ menu: false, paused: false, atlas: false });
 }
 export function launch(load: boolean, free = false) {
+  clearSeat();
   world.survival = free;
+  if(!load)world.pet=undefined;
   if(!load){world.episode=free?null:{step:0,morning:false};world.groundWetness=0;world.mud=0;world.footSink=0;}
   if (!free) {
     world.difficulty = 1;

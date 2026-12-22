@@ -79,6 +79,7 @@ export function save() {
       destroyed: [...destroyed],
       collected: [...collected],
       people: world.people,
+      pet: world.pet,
       zombies: world.zombies,
       restingPacked: resting().map(z=>[
         Math.round(z.x*100)/100,Math.round(z.z*100)/100,Number(z.angle.toFixed(3)),z.hp,
@@ -107,6 +108,7 @@ export function save() {
 }
 export function restore(s: Snapshot) {
   world.people = s.people;
+  world.pet = s.pet;
   world.front = s.weatherIndex;
   world.groundWetness=s.groundWetness ?? ([1,4].includes(s.weatherIndex)? .55:0);
   world.floor = s.floor;

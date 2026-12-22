@@ -285,6 +285,15 @@ export function Atlas() {
         ctx.strokeText(district.name, x + 5, y - 7);
         ctx.fillText(district.name, x + 5, y - 7);
       }
+      if(district.signature&&scale<=2.1){
+        const sx=px(district.signature.x),sy=pz(district.signature.z);
+        if(sx>=0&&sx<=width&&sy>=0&&sy<=600){
+          ctx.fillStyle="#c6a579";
+          ctx.fillRect(sx-3,sy-3,7,7);
+          ctx.fillStyle="#584339";
+          ctx.fillRect(sx-1,sy-1,3,3);
+        }
+      }
       if(scale<=1.5){
         for(const stop of district.stops??[]){
           const sx=px(stop.x),sy=pz(stop.z);
@@ -438,6 +447,9 @@ export function Atlas() {
             z: center.z + (e.clientY / innerHeight - 0.5) * 600 * scale,
           };
           const district = townDistrictAt(pos.x, pos.z);
+          if(district?.signature&&dist(pos,district.signature)<9&&scale<=2.1){
+            setLabel(district.name+" · "+district.identity.label);return;
+          }
           const stop=district?.stops?.find(s=>dist(s,pos)<5.4&&scale<=1.5);
           const yard=Object.values(district?.yards??{}).find(y=>Math.abs(pos.x-y.x)<y.wid&&Math.abs(pos.z-y.z)<y.dep);
           if(stop){setLabel("Остановка «"+stop.name+"» · Маршрут № "+stop.route);return;}

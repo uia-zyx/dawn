@@ -1,8 +1,9 @@
+import {qualityProfiles} from "./qualityProfiles";
 export const balance = {
   walk: 4.7,
-  sprint: 8,
+  sprint: qualityProfiles.movement.sprint,
   crouch: 2.1,
-  staminaCost: 22,
+  staminaCost: qualityProfiles.movement.staminaCost,
   saveInterval: 15,
   maxInfected: 12,
   fuelPerMeter: 0.028,

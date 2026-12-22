@@ -118,6 +118,17 @@ export function drawForestAtlas(ctx:CanvasRenderingContext2D,size:number){
         a*1.43,138+rand(i,729)*87,i%2===0);
     }
   });
+  // One loose leaf, shared by ground litter and the animated leaf batch.
+  section(15,()=>{
+    leaf(62,60,47,26,-.32,225,true);
+    stroke(7,81,22,74,2.8,171);
+    for(let i=0;i<16;i++){
+      const side=i%2?1:-1,d=rand(i,119)*48;
+      const x=34+d,y=59+side*rand(i,829)*12;
+      ctx.fillStyle=gray(176+rand(i,739)*38);
+      ctx.beginPath();ctx.ellipse(x,y,1+rand(i,94)*2,rand(i,12)+.43,-.32,0,Math.PI*2);ctx.fill();
+    }
+  });
   for(const slot of [13,14])section(slot,()=>{
     const birch=slot===14;
     const bar=ctx.createLinearGradient(0,0,128,0);

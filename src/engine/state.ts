@@ -1,3 +1,4 @@
+import type { PetDog } from "../config/animals";
 import type { BrushCell } from "../config/brushSpread";
 import type { Episode } from "../config/episode";
 import { initialJourney } from "../config/expedition";
@@ -38,6 +39,7 @@ export const world = {
   reloadTime: 0,
   people: [] as Survivor[],
   zombies: [] as Zombie[],
+  pet: undefined as PetDog | undefined,
   particles: [] as Particle[],
   drops: [] as Drop[],
   tracers: [] as Tracer[],

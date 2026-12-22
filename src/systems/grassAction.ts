@@ -1,6 +1,8 @@
+import { peaceful } from "../config/episode";
+import { reclaimCity } from "../engine/urbanDecay";
 import { brushInterval, brushLife, frontier, type BrushCell } from "../config/brushSpread";
 import { world as w } from "../engine/state";
-import { atBuilding,cell,excavated,terrain } from "../engine/region";
+import { atBuilding,campClearing,cell,excavated,terrain,townDistrictAt } from "../engine/region";
 import { landscape } from "../engine/landscape";
 import { chunks,collected } from "../engine/world";
 import { arable,fieldAt,seedKey } from "../engine/scenery";
@@ -15,6 +17,13 @@ let touched="",lastRefresh=-10,flatQueue:string[]=[];
 const chunkAt=(x:number,z:number)=>chunks.get(Math.floor(x/32)+","+Math.floor(z/32));
 function hasGrass(x:number,z:number){
   const t=terrain(x,z),kind=habitat(t);
+  if(t.surface&&t.surface!=="park"){
+    const id=townDistrictAt(x,z)?.identity;
+    const centerX=Math.floor(x)+.5,centerZ=Math.floor(z)+.5;
+    return !!id&&!peaceful(w.episode)&&!t.campPath&&!campClearing(x,z)&&
+      !atBuilding({x:centerX,z:centerZ},1.15)&&!excavated.has(cell(x,z))&&
+      reclaimCity(seedKey(w.seed),id,terrain(centerX,centerZ),centerX,centerZ)>.13;
+  }
   return t.edge>=.35&&!t.campPath&&(!t.surface||t.surface==="park")&&t.road>=4.6&&kind!=="snow"&&kind!=="rock"&&
     !atBuilding({x,z},.45)&&!excavated.has(cell(x,z));
 }

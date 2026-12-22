@@ -1,3 +1,4 @@
+import { cityIdentity, signaturePoint, type CityIdentity } from "./urbanDecay";
 import { planAmenities, type CityStop, type NeighborhoodYard } from "./cityAmenities";
 import { authorDistrict, type AuthoredDistrict } from "./authoredDistrict";
 import type { Point } from "./types";
@@ -10,7 +11,7 @@ export type CityPark = Point & { radius:number; name:string };
 export type CityBlock = Point & { use:"courtyard"|"plaza"|"promenade"; park?:CityPark; yard?:NeighborhoodYard };
 export type CityStreet = { a:Point; b:Point; main:boolean };
 export type CityPlan = {
-  id:string; kind:UrbanClass; name:string; hub:Point; extent:number; step:number;
+  id:string; kind:UrbanClass; name:string; hub:Point; extent:number; step:number; identity:CityIdentity; signature?:Point;
   streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>; authored?:AuthoredDistrict; yards?:Record<string,NeighborhoodYard>; stops?:CityStop[];
 };
 type ExistingSite = Point & { radius:number; kind:number };
@@ -121,12 +122,16 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
     const closest=lots.reduce((a,b)=>taxicab(a,hub)<taxicab(b,hub)?a:b);
     closest.landmark="office";
   }
-  const plan:CityPlan={id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots,blocks};
+  const plan:CityPlan={id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots,blocks,identity:cityIdentity(seed,a,b)};
   if(kind==="metro"){
     authorDistrict(plan,shore,oldRoad,existing);
     Object.assign(plan,planAmenities(seed,plan,existing,shore,oldRoad));
     for(const [key,yard] of Object.entries(plan.yards??{}))plan.blocks[key].yard=yard;
   }
+  plan.signature=signaturePoint(plan,plan.identity,p=>shore(p.x,p.z)>4&&oldRoad(p.x,p.z)>2.5&&
+    [...existing,...lots].every(s=>sq(p,s)>s.radius+4.0)&&
+    Object.values(plan.yards??{}).every(s=>sq(p,s)>Math.max(s.wid,s.dep)+2.4)&&
+    (plan.stops??[]).every(s=>sq(p,s)>5.1));
   return plan;
 }
 

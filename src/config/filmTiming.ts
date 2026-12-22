@@ -1,2 +1,3 @@
 import { readingDuration } from "./polish";
-export const subtitleDuration = readingDuration;
+import {qualityProfiles} from "./qualityProfiles";
+export const subtitleDuration = (line:string)=>readingDuration(line,qualityProfiles.reading);

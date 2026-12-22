@@ -1,3 +1,4 @@
+import {qualityProfiles} from "./qualityProfiles";
 import type { VehicleStyle } from "./offroad";
 export type Panels = { front:number; rear:number; left:number; right:number };
 export type Panel = keyof Panels;
@@ -33,9 +34,9 @@ export function waterPhysics(depth:number,intake:number,old:number,dt:number,sty
     top:1-top*.83,
   };
 }
-export function rutGain(depth:number,load:number,speed:number,slip:number,dt:number) {
+export function rutGain(depth:number,load:number,speed:number,slip:number,dt:number,profile=qualityProfiles.rut) {
   if(depth<.28||load<=0)return 0;
-  return Math.max(0,(depth-.27)*load*(.12+Math.min(1,Math.abs(speed)/7)*.34+unit(slip)*.41)*dt);
+  return Math.max(0,(depth-.27)*load*(.12+Math.min(1,Math.abs(speed)/7)*profile.rolling+unit(slip)*profile.slip)*dt);
 }
 
 export const wheelPositions = [

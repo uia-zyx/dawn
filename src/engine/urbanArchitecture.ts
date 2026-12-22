@@ -1,3 +1,4 @@
+import { blendTone, type CityIdentity } from "./urbanDecay";
 import { sample } from "./scenery";
 
 export type UrbanStyle="brick"|"panel"|"municipal"|"glass";
@@ -14,9 +15,23 @@ const skins:Record<UrbanStyle,UrbanSkin>={
   municipal:{style:"municipal",wall:0xb59d76,course:0x8d795c,frame:0x897863,roof:0x5c6358,seam:0x747c67,cap:0xbcae88,sky:0x779397,glass:0x3e555a,sill:0xd8c6a4},
   glass:{style:"glass",wall:0x7b8985,course:0x445957,frame:0x667772,roof:0x687775,seam:0x87908a,cap:0x93a39a,sky:0x7199a6,glass:0x3d5761,sill:0x9daea7},
 };
-export function urbanSkin(seed:number,x:number,z:number,kind:number,office=false):UrbanSkin {
+const citySkins=new WeakMap<CityIdentity,Map<UrbanStyle,UrbanSkin>>();
+export function urbanSkin(seed:number,x:number,z:number,kind:number,office=false,id?:CityIdentity):UrbanSkin {
   const f=sample(seed,x,z,8681);
-  return skins[office||kind===16?(f>.43?"glass":"municipal"):kind===15||f<.45?"brick":"panel"];
+  const primary=office||kind===16?(id?.style==="brick"||id?.style==="municipal"?
+    (f>.67?"glass":"municipal"):f>.33?"glass":"municipal"):
+    id&&id.style!=="glass"&&f<.67?id.style:kind===15||f<.45?"brick":"panel";
+  if(!id)return skins[primary];
+  let batch=citySkins.get(id);
+  if(!batch){batch=new Map();citySkins.set(id,batch);}
+  const previous=batch.get(primary);
+  if(previous)return previous;
+  const base=skins[primary];
+  const skin={...base,wall:blendTone(base.wall,id.tint,.38),course:blendTone(base.course,id.accent,.35),
+    cap:blendTone(base.cap,id.accent,.32),roof:blendTone(base.roof,id.tint,.19),
+    frame:blendTone(base.frame,id.accent,.21)};
+  batch.set(primary,skin);
+  return skin;
 }
 function view(box:BuildingFace,r:number,side:number,south:boolean) {
   return (along:number,y:number,offset:number,w:number,h:number,d:number,color:number)=>{
@@ -34,10 +49,25 @@ function glazing(s:UrbanSkin,roll:number,lit:boolean,warm:boolean,quiet:boolean)
 }
 
 export function drawUrbanStorey(box:BuildingFace,seed:number,x:number,z:number,r:number,level:number,
- s:UrbanSkin,side:number,detail:boolean,lit:boolean,warm:boolean,quiet:boolean){
+ s:UrbanSkin,side:number,detail:boolean,lit:boolean,warm:boolean,quiet:boolean,decay=0,brokenCorner=false){
   const y=level*2.8,w=r*2+1;
   box(0,y+.045,0,w+.03,.20,w+.03,s.course);
-  box(0,y+1.39,0,w,2.61,w,s.wall);
+  if(brokenCorner){
+    const wall=blendTone(s.wall,0x514b43,.42);
+    // The top storey is a damaged shell; the intact rear section and
+    // exposed slab still correspond to the existing interior/cutaway floor.
+    box(-side*r*.28,y+1.39,-r*.23,w*.73,2.61,w*.72,wall);
+    box(-side*(r+.06),y+.92,r*.62,.44,1.81,w*.34,s.wall);
+    box(side*r*.24,y+.28,r*.55,w*.43,.46,.88,0x57524b);
+    box(side*r*.31,y+.72,-r*.01,w*.29,1.31,w*.31,s.course);
+    for(let i=0;i<5;i++){
+      const a=sample(seed,x+i,z,9360),b=sample(seed,x,z+i,9361);
+      box(side*(r*.23+b*r*.65),y+.28+a*.25,-r*.03+b*r*.82,1+a*.71,.33+a*.32,.75+a*.44,
+        i%2?s.course:0x84806d);
+    }
+    return;
+  }
+  box(0,y+1.39,0,w,2.61,w,decay?blendTone(s.wall,0x65594b,decay*.24):s.wall);
   for(const f of [true,false]){
     const face=view(box,r,side,f), office=s.style==="glass";
     const count=Math.max(2,Math.floor((w-.65)/(office?2.45:3.26))), gap=(w-.75)/count;
@@ -48,7 +78,22 @@ export function drawUrbanStorey(box:BuildingFace,seed:number,x:number,z:number,r
     }
     for(let i=0;i<count;i++){
       const cursor=(i+.5-count/2)*gap;
-      const hit=glazing(s,sample(seed,x+level*3+i,z+100*Number(f),8682),lit,warm,quiet);
+      const roll=sample(seed,x+level*3+i,z+100*Number(f),8682);
+      const hit=glazing(s,roll,lit,warm,quiet);
+      if(decay&&sample(seed,x+i+level*12,z+Number(f)*100,9362)<decay*.80){
+        const span=gap*(office?.89:.60);
+        face(cursor,y+1.5,.543,span,1.33,.102,0x292d2a);
+        if(roll<.47){
+          face(cursor,y+1.30,.634,span+.11,.23,.076,0x856a50);
+          face(cursor+.10,y+1.62,.633,span-.13,.20,.078,0x75614b);
+          if(detail)face(cursor-.14,y+1.86,.631,span*.68,.16,.069,0x927c60);
+        }else{
+          face(cursor+span*.32,y+1.24,.624,span*.22,.59,.050,0x687d79);
+          face(cursor-span*.31,y+1.88,.626,span*.29,.37,.056,0x465d59);
+          if(detail)face(cursor,y+.79,.629,span,.09,.13,0x70695b);
+        }
+        continue;
+      }
       if(office){
         face(cursor,y+1.55,.515,gap*.92,1.58,.08,hit.pane);
         face(cursor,y+2.1,.565,gap*.91,.38,.034,hit.sky);
@@ -84,9 +129,22 @@ export function drawUrbanStorey(box:BuildingFace,seed:number,x:number,z:number,r
 }
 
 export function drawUrbanRoof(box:BuildingFace,seed:number,x:number,z:number,r:number,
- h:number,s:UrbanSkin,detail:boolean) {
+ h:number,s:UrbanSkin,detail:boolean,decay=0,brokenCorner=false,side=1) {
   const w=r*2+1.4;
-  box(0,h,0,w,.35,w,s.roof);
+  if(brokenCorner){
+    const rem=side<0?1:-1;
+    box(rem*r*.29,h,0,w*.71,.34,w,blendTone(s.roof,0x3d4038,.48));
+    box(side*r*.74,h-2.78,-r*.46,w*.25,.32,w*.48,s.course);
+    box(rem*(r+.53),h+.24,0,.26,.45,w-.41,s.cap);
+    box(rem*r*.34,h+.30,-r-.47,w*.61,.51,.24,s.cap);
+    if(detail)for(let i=0;i<7;i++){
+      const t=sample(seed,x+i,z,9365);
+      box(rem*(r*.66-t*r*.64),h+.23+(i%3)*.10,-r*.73+i*r*.22,.69+t*1.14,.36+t*.48,.6+t*.77,
+        i%3===0?0x635f55:s.course);
+    }
+    return;
+  }
+  box(0,h,0,w,.35,w,decay?blendTone(s.roof,0x454738,decay*.50):s.roof);
   for(const side of [-1,1]){
     box(side*(r+.55),h+.32,0,.26,.56,w,s.cap);
     box(0,h+.32,side*(r+.55),w,.56,.26,s.cap);
@@ -100,6 +158,10 @@ export function drawUrbanRoof(box:BuildingFace,seed:number,x:number,z:number,r:n
   for(let i=-r+1.1;i<r-.7;i+=1.38){
     if(across)box(i,h+.19,0,.046,.023,w-.94,s.seam);
     else box(0,h+.19,i,w-.94,.023,.046,s.seam);
+  }
+  if(decay)for(let i=0;i<(decay>.67?5:3);i++){
+    const a=sample(seed,x+i,z,9363),b=sample(seed,x,z+i,9364);
+    box((a-.5)*r*1.64,h+.20,(b-.5)*r*1.74,1.2+a*2.7,.062,1.4+b*2.2,i%2?s.course:0x555943);
   }
   for(const a of [-1,1]){
     const dx=a*r*.56, dz=a*r*.29+(roll-.5)*2;
@@ -137,7 +199,7 @@ export function drawUrbanRoof(box:BuildingFace,seed:number,x:number,z:number,r:n
 }
 
 export function drawUrbanGroundFace(box:BuildingFace,s:UrbanSkin,w:number,d:number,kind:"window"|"door"|"wall",
- open:boolean,broken:boolean,roll:number){
+ open:boolean,broken:boolean,roll:number,decay=0){
   const trans=w<d,width=Math.max(w,d),depth=Math.min(w,d);
   const at=(u:number,y:number,v:number,ww:number,hh:number,dd:number,c:number)=>{
     if(trans)box(v,y,u,dd,hh,ww,c);else box(u,y,v,ww,hh,dd,c);
@@ -160,9 +222,14 @@ export function drawUrbanGroundFace(box:BuildingFace,s:UrbanSkin,w:number,d:numb
     at(0,1.84,0,width-.37,.35,depth+.10,s.sky);
     at(-.28,1.46,0,.068,1.17,depth+.13,s.sill);
     at(0,.89,0,width+.05,.105,depth+.28,s.sill);
+    if(decay>.18&&roll<.68){
+      at(0,1.32,0,width*.88,.22,depth+.15,0x846548);
+      at(.08,1.60,0,width*.78,.21,depth+.15,0x715946);
+      at(-.14,1.86,0,width*.66,.17,depth+.15,0x8e7259);
+    }
     return;
   }
-  at(0,1.28,0,width,2.56,depth,broken?0x78695e:s.wall);
+  at(0,1.28,0,width,2.56,depth,broken?0x78695e:decay?blendTone(s.wall,0x65594b,decay*.26):s.wall);
   at(0,.21,0,width,.32,depth+.096,s.course);
   at(0,2.44,0,width,.12,depth+.12,s.cap);
   if(s.style==="brick"){

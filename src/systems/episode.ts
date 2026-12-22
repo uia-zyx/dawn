@@ -1,3 +1,5 @@
+import { meetStoryPet,petJournalActions } from "./petStory";
+import { leavingCamp } from "../config/petStory";
 import { activateCampBasin } from "../engine/region";
 import { createElement } from "react";
 import { officeStops } from "../config/office";
@@ -262,7 +264,7 @@ export function enterEpisodeJournal() {
       officeStops.length +
       "\nНа мини-карте голубая метка ведёт по дороге, жёлтая показывает место задачи.\n\n"
     : "";
-  const actions:Action[]=[["Вернуться", resumeGame], ...commuteActions()];
+  const actions:Action[]=[["Вернуться", resumeGame], ...commuteActions(), ...petJournalActions(enterEpisodeJournal)];
   if (office) actions.push(["Пропустить задание", () => {
     if (!morningTask()) return confirmOfficeSkip(officeIndex(), enterEpisodeJournal);
     show("Пропустить утреннюю сводку?",
@@ -461,6 +463,7 @@ export function episodeContact() {
           }
         } else if (stage === 4) {
           w.player.invincible = Math.max(w.player.invincible, 3);
+          if(leavingCamp(stage,w.survival))meetStoryPet();
         }
         resumeGame();
         save();

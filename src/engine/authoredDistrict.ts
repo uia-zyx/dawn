@@ -43,7 +43,8 @@ const garden:Template={name:"Сад медсанчасти",paths:[[pt(-16,0),pt
  props:[object("transitShelter",-9,-10,4.7,2.5,2.7,0x82948b),object("bench",-6,6,1.7,.6,.58,0x77583e),
  object("bench",10,1,1.7,.6,.58,0x77583e),object("urbanPlanter",5,-7,3,1.5,.68,0x8b8576),
  object("tree",-13,12,.8,.8,4.6,0xa27348),object("tree",13,-12,.7,.7,5.1,0xa27348),
- object("parkLamp",1,9,.16,.16,4.1,0x48494a)]};
+ object("parkLamp",1,9,.16,.16,4.1,0x48494a),
+ object("playgroundSwing",-5,10,.12,.12,2.65,0x4d7864)]};
 const templates:Record<string,Template>={"0,0":market,"-1,0":waterfront,"0,-1":transit,"1,0":memorial,"0,1":garden};
 export type AuthoredDistrict=Point&{name:string;radius:number;paths:Point[][];props:AuthoredProp[];street:boolean};
 const equal=(a:Point,b:Point)=>a.x===b.x&&a.z===b.z;

@@ -52,6 +52,7 @@ const zombie = body.extend({
   settled: flag.optional(),
 });
 export const schema = z.object({
+  pet: point.extend({name:z.string().min(1).max(35),angle:num,step:num,hp:num.min(0).max(100),waiting:flag.default(false)}).optional(),
   seen: z.array(z.int().min(0).max(6)).default([]),
   cache: flag.default(false),
   rawWater: num.default(0),

@@ -194,6 +194,8 @@ export class VoxelBatch {
     d: number,
     color: number,
     angle = 0,
+    pitch = 0,
+    roll = 0,
   ) {
     if (this.count >= this.capacity) return;
     const c = Math.cos(angle),
@@ -201,11 +203,16 @@ export class VoxelBatch {
     const i = this.count * 16,
       j = this.count++ * 4,
       m = this.matrices;
-    m[i] = c * w;
-    m[i + 2] = -s * w;
-    m[i + 5] = h;
-    m[i + 8] = s * d;
-    m[i + 10] = c * d;
+    if(pitch||roll){
+      const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
+      m[i]=c*cr*w; m[i+1]=sr*w; m[i+2]=-s*cr*w;
+      m[i+4]=(-c*sr*cp+s*sp)*h; m[i+5]=cr*cp*h; m[i+6]=(s*sr*cp+c*sp)*h;
+      m[i+8]=(c*sr*sp+s*cp)*d; m[i+9]=-cr*sp*d; m[i+10]=(-s*sr*sp+c*cp)*d;
+    }else{
+      m[i]=c*w; m[i+1]=0; m[i+2]=-s*w;
+      m[i+4]=0; m[i+5]=h; m[i+6]=0;
+      m[i+8]=s*d; m[i+9]=0; m[i+10]=c*d;
+    }
     m[i + 12] = x;
     m[i + 13] = y + this.offset;
     m[i + 14] = z;

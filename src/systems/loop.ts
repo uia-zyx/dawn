@@ -1,3 +1,5 @@
+import { hideFallingLeaves, updateFallingLeaves } from "../engine/leafFlight";
+import { updateAnimals } from "./animals";
 import { updateIncendiary } from "./incendiary";
 import { updateCityLife } from "./cityLife";
 import { episodeActive, peaceful } from "../config/episode";
@@ -47,6 +49,7 @@ export function loop(now: number) {
   previous = now;
 
   if (world.state === "film") {
+    hideFallingLeaves();
     filmFrame(dtFilm);
     return;
   }
@@ -55,6 +58,7 @@ export function loop(now: number) {
     if(!canAdvanceFrame()){
       // No damage, movement or world clock while the first visible frame
       // is being prepared. Keep rendering so shader compilation can finish.
+      hideFallingLeaves();
       updateWorld();
       updateCityLife(0);
       updateCamera(0,true);
@@ -96,6 +100,7 @@ export function loop(now: number) {
     }
     if (world.state !== "playing") return;
     if(!peaceful(world.episode))updateZombies(dt);
+    if(world.state==="playing")updateAnimals(dt);
 
     if (world.state !== "playing") return;
 
@@ -104,6 +109,7 @@ export function loop(now: number) {
     updateParticles(dt);
 
     updateCamera(dt);
+    updateFallingLeaves();
     renderModels();
     updateHUD(dt);
     if ((autosave += dt) >= balance.saveInterval) {

@@ -1,0 +1,317 @@
+{
+  "candidateVariants": 102010,
+  "scenarioChecks": 24000,
+  "iterations": 126010,
+  "worldChecks": 12000,
+  "storyChecks": 12000,
+  "metros": 185,
+  "towns": 5201,
+  "score": "lower is better; heuristic simulation, not player-study or FPS",
+  "sha256": "45228a985b581ff85eda9c7c2a18fe152d69953b9fd82aef375876dcc476b0b9",
+  "domains": [
+    {
+      "domain": "grass",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "density": 3.7,
+          "patchWeight": 3,
+          "lowScale": 0.4
+        },
+        "score": 0.12118211805555555,
+        "metrics": {
+          "high": 5.09375,
+          "low": 1.7291666666666667,
+          "bare": 2,
+          "variation": 6
+        }
+      },
+      "winner": {
+        "params": {
+          "density": 3.85,
+          "patchWeight": 3,
+          "lowScale": 0.398
+        },
+        "score": 0.0016031250000000028,
+        "metrics": {
+          "high": 5.25,
+          "low": 1.78125,
+          "bare": 0,
+          "variation": 6
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "fog",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "rise": 6.25,
+          "clear": 8.95
+        },
+        "score": 0.07450376175231081,
+        "metrics": {
+          "arrive": 0.0116362158053321,
+          "clear": 0.00756970586278178,
+          "maxStep": 0.0000547871045222725
+        }
+      },
+      "winner": {
+        "params": {
+          "rise": 5.9,
+          "clear": 8.58
+        },
+        "score": 0.0001444964149756427,
+        "metrics": {
+          "arrive": 0.011845618444321747,
+          "clear": 0.007411193676108143,
+          "maxStep": 0.00005802801509778403
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "reading",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "lead": 2.5,
+          "charsPerSecond": 13.16
+        },
+        "score": 0.16998101424497786,
+        "metrics": {
+          "average": 10.200257189618892,
+          "early": 8
+        }
+      },
+      "winner": {
+        "params": {
+          "lead": 2.428,
+          "charsPerSecond": 12.35
+        },
+        "score": 0.002282123267472684,
+        "metrics": {
+          "average": 10.47070819059483,
+          "early": 0
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "moisture",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "wetting": 22,
+          "drain": 125
+        },
+        "score": 0.00787478529128864,
+        "metrics": {
+          "first": 0.044436963731715684,
+          "wet": 0.9346025967701398,
+          "dry": 0.8289181432843619,
+          "late": 0.5783165648202541,
+          "residual": 0.0006977610352205784
+        }
+      },
+      "winner": {
+        "params": {
+          "wetting": 19.36,
+          "drain": 112.6
+        },
+        "score": 0.00531541802197005,
+        "metrics": {
+          "first": 0.05034155685042074,
+          "wet": 0.9549135514718177,
+          "dry": 0.8358138278231605,
+          "late": 0.5604618265238014,
+          "residual": 0.0003226218483062251
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "bog",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "effort": 1,
+          "relief": 0.25
+        },
+        "score": 0.31453230720000014,
+        "metrics": {
+          "initial": 0.7856800000000006,
+          "advantage": 0.14168000000000136,
+          "idle": 0.964,
+          "rock": 0.70846976,
+          "recovered": 1,
+          "solid": 0
+        }
+      },
+      "winner": {
+        "params": {
+          "effort": 0.9,
+          "relief": 0.31
+        },
+        "score": 0.20653149958702796,
+        "metrics": {
+          "initial": 0.7071120000000005,
+          "advantage": 0.12751200000000062,
+          "idle": 0.964,
+          "rock": 0.6481027839999999,
+          "recovered": 0.8913557120000012,
+          "solid": 0
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "rut",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "rolling": 0.34,
+          "slip": 0.41
+        },
+        "score": 9.852958444925402,
+        "metrics": {
+          "spin": 0.03055552685714285,
+          "roll": 0.013892685714285714,
+          "dry": 0
+        }
+      },
+      "winner": {
+        "params": {
+          "rolling": 0.39,
+          "slip": 0.413
+        },
+        "score": 3.5015421805014886,
+        "metrics": {
+          "spin": 0.031102655771428567,
+          "roll": 0.01513157714285714,
+          "dry": 0
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "rain",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "count": 1000,
+          "opacity": 0.56
+        },
+        "score": 0.002775000000000068,
+        "metrics": {
+          "visible": 425.6,
+          "heavy": 710.0000000000001,
+          "low": 560
+        }
+      },
+      "winner": {
+        "params": {
+          "count": 996,
+          "opacity": 0.562
+        },
+        "score": 0.002210395449469436,
+        "metrics": {
+          "visible": 425.41152000000005,
+          "heavy": 709.152,
+          "low": 558
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "cloud",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "strength": 0.3,
+          "drift": 0.0061
+        },
+        "score": 0.010541000000000016,
+        "metrics": {
+          "strength": 0.3,
+          "drift": 0.2379,
+          "storm": 0.05100000000000001
+        }
+      },
+      "winner": {
+        "params": {
+          "strength": 0.29,
+          "drift": 0.00615
+        },
+        "score": 0.000051250000000001754,
+        "metrics": {
+          "strength": 0.29,
+          "drift": 0.2398499999999999,
+          "storm": 0.04930000000000001
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "contact",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "ambient": 0.72,
+          "canopy": 0.7
+        },
+        "score": 0.00015864395489440577,
+        "metrics": {
+          "wall": 0.7730133212,
+          "underTree": 0.699520006,
+          "darkest": 0.53505066606,
+          "unoccluded": 1
+        }
+      },
+      "winner": {
+        "params": {
+          "ambient": 0.7007,
+          "canopy": 0.6719
+        },
+        "score": 4.91275970048131e-8,
+        "metrics": {
+          "wall": 0.779794921463,
+          "underTree": 0.7100840856151,
+          "darkest": 0.5506856791263999,
+          "unoccluded": 1
+        }
+      },
+      "improved": true
+    },
+    {
+      "domain": "movement",
+      "variants": 10201,
+      "baseline": {
+        "params": {
+          "sprint": 8,
+          "staminaCost": 22
+        },
+        "score": 0.07117768595041292,
+        "metrics": {
+          "runTime": 4.545454545454546,
+          "distance": 36.36363636363637,
+          "sprint": 8
+        }
+      },
+      "winner": {
+        "params": {
+          "sprint": 7.97,
+          "staminaCost": 21.48
+        },
+        "score": 0.00003221663139164227,
+        "metrics": {
+          "runTime": 4.655493482309125,
+          "distance": 37.10428305400372,
+          "sprint": 7.97
+        }
+      },
+      "improved": true
+    }
+  ]
+}

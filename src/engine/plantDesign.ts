@@ -2,7 +2,7 @@ import { sample } from "./scenery";
 import type { Stem, Vec } from "./forestArt";
 
 // A tile of the shared RGBA atlas.
-export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5, flower:8, fern:11, litter:12 } as const;
+export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5, flower:8, fern:11, litter:12, looseLeaf:15 } as const;
 export type PlantTile=typeof plantTile[keyof typeof plantTile];
 export type Card = Readonly<{
   x:number; y:number; z:number; width:number; height:number;
@@ -14,11 +14,15 @@ export const plantBudget = {
   grassCards:1550, grassCardsLow:850,
 } as const;
 
+export function crownSize(seed:number,x:number,z:number,pine:boolean,wet:boolean){
+  const h=sample(seed,x,z,0),r=sample(seed,x,z,1);
+  return {height:pine?5.0+h*3.4:wet?3.7+h*2.1:4.2+h*3,
+    radius:pine?1.18+r*.81:1.55+r*.92};
+}
 export function crownDesign(seed:number, x:number, z:number, base:number, pine:boolean, wet:boolean, low:boolean) {
   const rand=(n:number)=>sample(seed,x,z,n);
   const species=pine?(rand(8)>.68?"redpine":"spruce"):wet?"alder":rand(8)>.63?"birch":"oak";
-  const height=pine?5.0+rand(0)*3.4:wet?3.7+rand(0)*2.1:4.2+rand(0)*3;
-  const radius=pine?1.18+rand(1)*.81:1.55+rand(1)*.92;
+  const {height,radius}=crownSize(seed,x,z,pine,wet);
   const angle=rand(2)*Math.PI*2;
   const tone=pine?[0x315644,0x45734a,0x639457,0x849f62]
     : wet?[0x475e35,0x699148,0x8fa852,0xaab66b]

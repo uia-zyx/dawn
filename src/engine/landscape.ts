@@ -1,3 +1,6 @@
+import { peaceful } from "../config/episode";
+import { blendTone, reclaimCity } from "./urbanDecay";
+import {qualityProfiles} from "../config/qualityProfiles";
 import { EnvironmentSurface } from "./environmentSurface";
 import { vegetationCover, vegetationPalette, tintSurface, surfaceWeights, type SurfaceWeights } from "./surfacePalette";
 import { WetTerrain } from "./wetTerrain";
@@ -57,6 +60,8 @@ export function syncStoneMeshes(c:Chunk) {
 export function landscape(c: Chunk) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
+  const district=townDistrictAt(c.x0+16,c.z0+16);
+  const decay=district&&!peaceful(world.episode)&&!campClearing(c.x0+16,c.z0+16)?district.identity:undefined;
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
   const mats:RankedPlant[]=[], accents:RankedPlant[]=[], understory:RankedPlant[]=[];
   const ridges:Array<{kind:"rock"|"snow";patch:number;vertex:number}>=[];
@@ -144,12 +149,15 @@ export function landscape(c: Chunk) {
                 : ordinary ? green.ground : t.forest>.12?0x626044:0x85724d;
 
       const urbanKind=t.surface==="park"?0:citySurfaceSubtype(t.surface)||(urbanYard?citySurface.paving:0);
+      const reclaim=decay&&urbanKind&&near>7.5&&!ash&&camp<.28&&!t.campPath
+        ?reclaimCity(seed,decay,t,x,z):0;
+      const reclaimedColor=reclaim>0?blendTone(color,blendTone(0x736e4f,0x596c43,reclaim),reclaim*.52):color;
       const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road || t.surface && t.surface!=="park" ? .045 : .18;
       vertex(
         x,
         y - 0.025,
         z,
-        color,
+        reclaimedColor,
         (.97 + .12 * sample(seed,x,z,8)) *
           (1+t.patch*patchTone) *
           (t.edge>=0&&t.edge<.8&&!road ? .85 : 1),
@@ -162,7 +170,6 @@ export function landscape(c: Chunk) {
       }
     }
   const bounds={x0:c.x0,z0:c.z0,x1:c.x0+32,z1:c.z0+32};
-  const district=townDistrictAt(c.x0+16,c.z0+16);
   if(district) {
     // All pavers and paint are part of the existing terrain draw call. Bridge
     // decks are uninterrupted dry surfaces over the independent water plane.
@@ -174,7 +181,10 @@ export function landscape(c: Chunk) {
       const start=positions.length/3;
       for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]]){
         const depth=excavated.get(cell(x,z))??0;
-        vertex(x,floor-depth,z,tint,.965+.07*sample(seed,x,z,417),urbanSurfaceWeights(subtype));
+        const drift=decay&&["asphalt","pavement","curb","seam"].includes(kind)?
+          sample(seed,Math.floor(x/8),Math.floor(z/8),9354)*.26:0;
+        vertex(x,floor-depth,z,drift?blendTone(tint,0x665e48,drift):tint,
+          .965+.07*sample(seed,x,z,417),urbanSurfaceWeights(subtype));
       }
       indices.push(start,start+1,start+2,start+2,start+1,start+3);
       if(kind==="bridgeEdge"){
@@ -259,14 +269,37 @@ export function landscape(c: Chunk) {
       const k = i * 33 + j,
         x = c.x0 + i,
         z = c.z0 + j;
+      const t = c.groundSamples[i*32+j];
+      if(t.campPath||world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
+      if(decay&&t.surface&&t.surface!=="park"&&!excavated.has(cell(x,z))&&
+        rutAt(x+.5,z+.5)<.065&&grassMark(collected,cell(x,z))!=="ash"&&
+        !plots.some(p=>Math.max(Math.abs(x+.5-p.x),Math.abs(z+.5-p.z))<p.radius+1.15)){
+        const reclaim=reclaimCity(seed,decay,t,x+.5,z+.5);
+        if(reclaim>.13){
+          const q=sample(seed,x,z,9355),a=.29+q*.45,b=.22+sample(seed,x,z,9356)*.56;
+          const base=Math.max(t.street<=5.9?.029:-Infinity,groundY(x+a,z+b));
+          const span=(.76+reclaim*.57)*(.80+q*.37), hue=blendTone(0x757854,0x84934e,q*.64+reclaim*.31);
+          const roll=sample(seed,x,z,9357),angle=roll*Math.PI*2;
+          mats.push({rank:roll*.72,card:{x:x+a,y:base+.05,z:z+b,tile:plantTile.meadow,
+            width:span,height:span*.93,tint:blendTone(hue,0x566744,.23),rotation:angle,tilt:.076}});
+          if(roll<reclaim*.93){
+            const h=.24+sample(seed,x,z,9358)*.46+reclaim*.39;
+            const card:Card={x:x+a,y:base+h*.44,z:z+b,tile:plantTile.grass,width:h*.74+.28,height:h,
+              tint:hue,rotation:angle,tilt:1.28};
+            accents.push({card,rank:roll*.69});
+            if(!lowPower&&roll<reclaim*.34)
+              accents.push({card:{...card,width:card.width*.86,rotation:angle+1.63},rank:roll*.69+.17});
+          }
+        }
+        // Existing natural park/field code stays untouched.
+        continue;
+      }
       if (
         (colors[k * 4 + 1] >= colors[k * 4] &&
           colors[k * 4 + 2] > colors[k * 4 + 1]) ||
         (excavated.has(cell(x, z))||rutAt(x+.5,z+.5)>.063||grassMark(collected,cell(x,z))==="ash")
       )
         continue;
-      const t = c.groundSamples[i*32+j];
-      if(t.campPath||world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
       if (
         t.edge < 0 || (t.surface && t.surface!=="park") ||
         t.road < 4 ||
@@ -316,7 +349,7 @@ export function landscape(c: Chunk) {
         }});
       }
       const amount=t.surface==="park" ? .42 : field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
-        : grassCount(t.patch,rng(),t.wet,lowPower)*(kind==="marsh" ? (lowPower?.62:.52) : lowPower?.60:.49)*cover;
+        : grassCount(t.patch,rng(),t.wet,lowPower,qualityProfiles.grass)*(kind==="marsh" ? (lowPower?.62:.52) : lowPower?.60:.49)*cover;
       const full=Math.floor(amount);
       const count=full+Number(rng()<amount-full);
       for(let n=0;n<count;n++){

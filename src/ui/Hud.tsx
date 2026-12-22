@@ -1,3 +1,5 @@
+import { seatPose, seatHint, toggleSeat } from "../systems/seat";
+import { petMenu } from "../systems/petStory";
 import { officeStops } from "../config/office";
 import {
   canTakeCommute,
@@ -33,7 +35,7 @@ import { habitat, habitatLabel } from "../engine/biomes";
 import { cityBlockAt, cityPark } from "../engine/urbanPlan";
 import { terrain, townDistrictAt } from "../engine/region";
 import { sheltered } from "../systems/survival";
-import { Clock3, CircleHelp } from "lucide-react";
+import { Clock3, CircleHelp, PawPrint } from "lucide-react";
 import "./hud.css";
 
 export function publishHUD() {
@@ -110,7 +112,7 @@ export function Hud() {
         ? (townDistrictAt(p.x, p.z)?.name ?? biome)
         : biome;
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
-  const tip =
+  const tip = seatPose() ? seatHint() :
     (person && !door && !action
       ? "[E] " + nameOf(person) + (range <= 3 ? " · [Q] СЮЖЕТ" : "")
       : "") ||
@@ -125,9 +127,9 @@ export function Hud() {
           ? "[E] " + action.label
           : door
             ? "[E] ДВЕРЬ"
-            : !disarmed() && nearestCar()
+            : seatHint() || (!disarmed() && nearestCar()
               ? "[E] СЕСТЬ В МАШИНУ"
-              : "");
+              : ""));
   return (
     <div id="hud" style={{ display: menu ? "none" : "block" }}>
       <div id="hudTop">
@@ -352,9 +354,17 @@ export function Hud() {
           <CircleHelp size={17} aria-hidden="true" />
           <span>Управление</span>
         </button>
+        {w.pet && (
+          <button type="button" className="hud-help-button" style={{marginLeft:5}}
+            aria-label={"Питомец · "+w.pet.name} onClick={()=>petMenu()}>
+            <PawPrint size={17} aria-hidden="true"/>
+            <span>{w.pet.name}{w.pet.hp<55?" · "+Math.ceil(w.pet.hp)+"%":""}</span>
+          </button>
+        )}
       </div>
       <div id="tip">
-        {[
+        {tip&&tip===seatHint() ? <button type="button" className="hud-seat-action"
+          onPointerDown={(e)=>e.stopPropagation()} onClick={()=>toggleSeat()}>{tip}</button> : [
           tip,
           !disarmed() && !c && nearbyFuel() ? fuelHint() : "",
           !disarmed() && canRefuel() ? refuelHint() : "",

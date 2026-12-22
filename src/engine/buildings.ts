@@ -1,3 +1,4 @@
+import { buildingDecay } from "./urbanDecay";
 import { urbanSkin, drawUrbanRoof, drawUrbanStorey } from "./urbanArchitecture";
 import { peaceful } from "../config/episode";
 import { valleyLight } from "../config/valleyLight";
@@ -39,8 +40,12 @@ export function buildings() {
   for(const {site,inside,near,side} of nearby){
     const {x,z,radius:r,floors:n,kind}=site;
     const s=site;
-    const urban=s.urban||kind>=14&&kind<=16&&townDistrictAt(x,z);
-    const skin=urban?urbanSkin(seed,x,z,kind,s.landmark==="office"):undefined;
+    const district=townDistrictAt(x,z);
+    const urban=s.urban||kind>=14&&kind<=16&&district;
+    const skin=urban?urbanSkin(seed,x,z,kind,s.landmark==="office",district?.identity):undefined;
+    const decay=!quiet&&skin?buildingDecay(seed,x,z,district?.identity):0;
+    const collapse=decay>.74&&n>=4;
+    const brokenSide=sample(seed,x,z,9366)>.46?1:-1;
     const box = (
       a: number,
       h: number,
@@ -59,7 +64,7 @@ export function buildings() {
       level++
     ) {
       if(!inside&&skin){
-        drawUrbanStorey(box,seed,x,z,r,level,skin,side,near,lit,warm,quiet);
+        drawUrbanStorey(box,seed,x,z,r,level,skin,collapse&&level===n-1?brokenSide:side,near,lit,warm,quiet,decay,collapse&&level===n-1);
         continue;
       }
       const y = level * 2.8;
@@ -175,7 +180,7 @@ export function buildings() {
       continue;
     }
     const y = n * storey;
-    if(skin){drawUrbanRoof(box,seed,x,z,r,y,skin,near);continue;}
+    if(skin){drawUrbanRoof(box,seed,x,z,r,y,skin,near,decay,collapse,brokenSide);continue;}
     if(near&&kind===13){
       for(const side of [-1,1]){
         const bx=side*(r*.54),bz=-r*.35;
