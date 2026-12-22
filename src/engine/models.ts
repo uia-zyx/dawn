@@ -1,3 +1,4 @@
+import {drawPendingTireTracks} from "./pendingTireTracks";
 import {entityPixelStyle} from "../config/entityPixelArt";
 import {voxelHead} from "../config/voxelPerson";
 import { vehicleSurface,type SurfaceFamily } from "../config/pbrSurfaces";
@@ -521,6 +522,7 @@ function drawLooseWheel(t:NonNullable<Car["looseWheels"]>[number]){
 export function renderModels() {
   elevations=new WeakMap();
   dynamic.begin();
+  drawPendingTireTracks(dynamic);
   buildings();
   if(world.episode&&world.episode.step>=2&&episodeMap)for(const p of episodeMap.props){
     if(p.type!=="storyTentTop"||dist(world.player,p)>35)continue;

@@ -49,6 +49,22 @@ with sync_playwright() as api:
  p.keyboard.press("Escape");back=raw_save(p)["player"]
  assert (back["x"]-moved["x"])*sx+(back["z"]-moved["z"])*sz<-.9,(back,moved)
  assert math.sin(back["angle"])*sx+math.cos(back["angle"])*sz>.85,back
+ # The new hybrid setting keeps A/D fixed on the screen even when the
+ # hero faces down, where fully cursor-relative strafe used to reverse them.
+ p.keyboard.press("Escape");p.mouse.move(500,620)
+ p.keyboard.down("d")
+ try:
+  p.wait_for_function(r"""x=>{const a=document.querySelector('#worldInfo')?.innerText.match(/X (-?\d+)/);return a&&+a[1]>x+1.1;}""",arg=back["x"],timeout=35000)
+ finally:p.keyboard.up("d")
+ p.keyboard.press("Escape");right=raw_save(p)["player"]
+ assert right["x"]>back["x"]+1.0,(back,right)
+ p.keyboard.press("Escape");p.mouse.move(500,620)
+ p.keyboard.down("a")
+ try:
+  p.wait_for_function(r"""x=>{const a=document.querySelector('#worldInfo')?.innerText.match(/X (-?\d+)/);return a&&+a[1]<x-1.1;}""",arg=right["x"],timeout=35000)
+ finally:p.keyboard.up("a")
+ p.keyboard.press("Escape");left=raw_save(p)["player"]
+ assert left["x"]<right["x"]-1.0,(right,left)
  assert not errors,errors
- print("PASS W follows cursor, S moves back without changing aim in real gameplay",flush=True)
+ print("PASS W/S follow cursor, A/D consistently go left/right in real default hybrid gameplay",flush=True)
  b.close()

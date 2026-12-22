@@ -10,3 +10,18 @@ export function markGrass(marks:Set<string>,key:string,mark:GrassMark){
   if(mark==="ash")marks.delete(flatKey(key));
   marks.add(mark==="ash"?ashKey(key):flatKey(key));return true;
 }
+
+// At a one-metre terrain vertex, average the four incident vegetation
+// cells. Full burn scars have a uniform semantic mask; only the outer edge
+// feathers. Neighboring chunks use the identical world-coordinate mask.
+export function ashCoverage(marks:ReadonlySet<string>,x:number,z:number){
+  let amount=0;
+  for(const dx of [-1,0])for(const dz of [-1,0])
+    if(grassMark(marks,(Math.floor(x)+dx)+","+(Math.floor(z)+dz))==="ash")amount+=.25;
+  return amount;
+}
+
+const nonBurningSurface=new Set(["asphalt","sidewalk","crossing","parkPath","plaza","promenade"]);
+export function ashSurfaceAllowed(road:boolean,foundation:boolean,shoreDistance:number,campPath?:boolean,surface?:string){
+  return !road&&!foundation&&shoreDistance>=.35&&!campPath&&!nonBurningSurface.has(surface??"");
+}

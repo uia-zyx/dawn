@@ -1,3 +1,4 @@
+import {keys as driveKeys} from "./input";
 import { growVegetationClock, RecoveryQueue, recoverySpan, type RecoveryMark } from "../config/vegetationRecovery";
 import { peaceful } from "../config/episode";
 import { reclaimCity } from "../engine/urbanDecay";
@@ -46,10 +47,18 @@ function grow(){
     if(!collected.delete("grass-"+kind+":"+k))return;
     if(kind==="ash")markRecovered(k,"flat",w.vegetationClock+recoverySpan.flat*.65);
     const [x,z]=k.split(",").map(Number),c=chunkAt(x,z);
-    if(c)(kind==="ash"?grounds:waiting).add(c);
+    if(kind==="ash")dirtyAshGround(x,z);else if(c)waiting.add(c);
   });
 }
 const chunkAt=(x:number,z:number)=>chunks.get(Math.floor(x/32)+","+Math.floor(z/32));
+function dirtyAshGround(x:number,z:number){
+  // The shared terrain vertex mask touches the four corners of the cell;
+  // refresh both owner chunks at a streamed seam.
+  const i=Math.floor(x),j=Math.floor(z);
+  for(const dx of [-.01,1.01])for(const dz of [-.01,1.01]){
+    const c=chunkAt(i+dx,j+dz);if(c)grounds.add(c);
+  }
+}
 function hasGrass(x:number,z:number,t=terrain(x,z)){
   const kind=habitat(t);
   if(t.surface&&t.surface!=="park"){
@@ -73,12 +82,13 @@ export function trampleGrass(dx:number,dz:number){
   if(c&&markRecovered(k,"flat"))waiting.add(c);
 }
 export function flushTrampledGrass(){
-  if((!waiting.size&&!grounds.size)||w.elapsed>=lastRefresh&&w.elapsed-lastRefresh<.26)return;
+  if(w.player.car&&(Math.hypot(w.player.car.vx,w.player.car.vz)>.85||driveKeys.KeyW||driveKeys.KeyS))return;
+  if((!waiting.size&&!grounds.size)||w.elapsed>=lastRefresh&&w.elapsed-lastRefresh<.35)return;
   lastRefresh=w.elapsed;
-  let budget=2;
+  let budget=1;
   for(const c of grounds){
     grounds.delete(c);waiting.delete(c);
-    if(chunks.get(c.key)===c){landscape(c);c.dirty=true;if(--budget<=0)return;}
+    if(chunks.get(c.key)===c){landscape(c);if(--budget<=0)return;}
   }
   for(const c of waiting){
     waiting.delete(c);
@@ -109,8 +119,7 @@ function available(x:number,z:number){
 function paintCells(cells:readonly BrushCell[]){
   for(const {x,z} of cells){
     if(!markRecovered(cell(x,z),"ash"))continue;
-    const c=chunkAt(x,z);
-    if(c)grounds.add(c);
+    dirtyAshGround(x,z);
   }
 }
 export function startBrush(f:Brush){

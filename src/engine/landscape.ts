@@ -1,3 +1,4 @@
+import {finishPendingChunk} from "./pendingTireTracks";
 import {tireTrackAt,tireTrackCell,tireTrackDepth} from "./tireTracks";
 import {campGroundDetail} from "../config/campWardArt";
 import { buildRoadCuts, cutCell, drapeRoad, roadCutAt, splitCutCell } from "./roadCutGrid";
@@ -28,7 +29,7 @@ import { elevation, groundCorner, heights, terrain, cell, excavated, sites, town
 import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { collected } from "./world";
-import { grassMark } from "./grassMarks";
+import { ashCoverage, ashSurfaceAllowed, grassMark } from "./grassMarks";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
 import { grassHeight, habitat } from "./biomes";
@@ -55,7 +56,7 @@ export function syncStoneMeshes(c:Chunk) {
   const count=c.objects.reduce((n,prop)=>n+Number(prop.type==="rock"),0);
   if(count!==stoneCounts.get(c))landscape(c);
 }
-export function landscape(c: Chunk, tracksOnly=false) {
+export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const district=townDistrictAt(c.x0+16,c.z0+16);
@@ -83,10 +84,10 @@ export function landscape(c: Chunk, tracksOnly=false) {
     uvs: number[] = [], surface: number[] = [];
   const winter:number[]=[];
   const vertex = (x: number, y: number, z: number, col: number, l: number,
-    masks:SurfaceWeights=surfaceWeights(), frost:readonly [number,number]=[0,0]) => {
+    masks:SurfaceWeights=surfaceWeights(), frost:readonly [number,number]=[0,0], ash=0) => {
     positions.push(x, y, z);
     surface.push(...masks);
-    winter.push(...frost);
+    winter.push(...frost,ash);
     uvs.push((x+y*.52)/6.5,(z+y*.34)/6.5);
     colors.push(
       (((col >> 16) & 255) * l) / 255,
@@ -125,12 +126,14 @@ export function landscape(c: Chunk, tracksOnly=false) {
       const civic=t.surface==="courtyard"||t.surface==="plaza"||t.surface==="promenade"?t.surface:undefined;
       const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
       const complex=pad?plots.find(p=>p.compound&&Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=p.radius):undefined;
-      const ash=grassMark(collected,cell(x,z))==="ash";
+      const burnable=ashSurfaceAllowed(road,pad||!!complex,t.edge,t.campPath,t.surface);
+      const ash=burnable&&grassMark(collected,cell(x,z))==="ash";
+      const scorch=burnable?ashCoverage(collected,x,z):0;
       const ordinary=!complex&&!pad&&!road&&!civic&&(!urbanYard||t.surface==="park")&&!field&&!ash&&rut<.036&&camp<.49;
       const prepared=camp>.65&&episodeMap&&!road&&t.edge>=0&&!civic?campGroundDetail(x-episodeMap.center.x,z-episodeMap.center.z):undefined;
       const cover=ordinary?vegetationCover(t,kind,near-6):prepared?.grass??0;
       const green=vegetationPalette(t,kind,cover);
-      const color = complex?.compound&&t.edge>=0?compoundFloor(complex,complex.compound,x,z):prepared ? mixSurface(prepared.gravel?0x817b6a:0x756950,0x69784b,prepared.grass) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : ash ? (sample(seed,x,z,712)>.76?0x504438:sample(seed,x,z,713)>.55?0x302b29:0x3e3530) :
+      const color = complex?.compound&&t.edge>=0?compoundFloor(complex,complex.compound,x,z):prepared ? mixSurface(prepared.gravel?0x817b6a:0x756950,0x69784b,prepared.grass) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : ash ? 0x756b5a :
         t.campPath && camp<.55 && !pad ? 0x938063 :
         strip ? 0x484c52 :
         t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d5e5e:0x49494a) :
@@ -148,7 +151,7 @@ export function landscape(c: Chunk, tracksOnly=false) {
           ? t.road>2.65 ? 0x626052 : 0x44464b
           : kind==="snow" ? 0xd9e4ed
           : t.edge < 1.6
-            ? (t.edge<.55 ? 0x685544 : 0xad946b)
+            ? mixSurface(0x79654e,0xad9878,clamp((t.edge+.05)/1.65,0,1))
             : kind==="rock"
                 ? 0x726963
                 : ordinary ? green.ground : t.forest>.12?0x626044:0x85724d;
@@ -163,12 +166,12 @@ export function landscape(c: Chunk, tracksOnly=false) {
         y - 0.025,
         z,
         reclaimedColor,
-        (.97 + .12 * sample(seed,x,z,8)) *
+        (scorch>.95 ? 1 : .97 + .12 * sample(seed,x,z,8)) *
           (1+t.patch*patchTone) *
           (t.edge>=0&&t.edge<.8&&!road ? .85 : 1),
         prepared?surfaceWeights(cover,prepared.gravel?.50:.12):urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
           road||strip||civic||urbanYard||t.surface&&t.surface!=="park"&&t.surface!=="parkPath"?1:0),
-        winterSurface(y,t.snowline,!!t.massif),
+        winterSurface(y,t.snowline,!!t.massif),scorch,
       );
       if (i < 32 && j < 32 && !cutCell(cuts,x,z)) {
         const n = i * 33 + j;
@@ -191,7 +194,7 @@ export function landscape(c: Chunk, tracksOnly=false) {
         const color=mixSurface(clean,road?0x363639:0x58452d,Math.min(.86,wear*1.25));
         const masks=[0,1,2,3].map(l=>mix(surface,4,l)) as SurfaceWeights;
         if(!road&&wear>0){const transfer=masks[0]*Math.min(1,wear*1.35);masks[0]-=transfer;masks[3]+=transfer;}
-        vertex(p.x,y,p.z,color,1,masks);
+        vertex(p.x,y,p.z,color,1,masks,[mix(winter,3,0),mix(winter,3,1)],mix(winter,3,2));
       }
       indices.push(start,start+1,start+2);
     });
@@ -461,10 +464,11 @@ export function landscape(c: Chunk, tracksOnly=false) {
   data.uvs = uvs;
   data.applyToMesh(mesh, true);
   mesh.setVerticesData("dawnSurface",surface,false,4);
-  mesh.setVerticesData("dawnWinter",winter,false,2);
+  mesh.setVerticesData("dawnWinter",winter,false,3);
   mesh.material = earth;
   mesh.receiveShadows = true;
-  if(tracksOnly)refreshGrass(c);
+  finishPendingChunk(c.key);
+  if(tracksOnly){if(updateTrackPlants)refreshGrass(c);}
   else {
     supplyGrass(c,budgetGrass(mats,accents,lowPower,understory));
     rebuildPlants(c);

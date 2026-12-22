@@ -1,3 +1,4 @@
+import {clearPendingTireTracks,finishPendingChunk} from "./pendingTireTracks";
 import {approachingChunks} from "../config/chunkPrefetch";
 import {medicalBed,equipmentParts as medicalEquipment} from "../config/campWardArt";
 import {wallSegments} from "./doorGeometry";
@@ -67,7 +68,7 @@ export const carColors = [
   0xb83e3a, 0x316095, 0xd7a641, 0x47794a, 0xe1e1d9, 0x55545b,
 ];
 
-export function createChunk(cx: number, cz: number) {
+export function createChunk(cx: number, cz: number, deferVisual=false) {
   const x0 = cx * 32,
     z0 = cz * 32,
     key = cx + "," + cz,
@@ -83,6 +84,7 @@ export function createChunk(cx: number, cz: number) {
     groundSamples: [],
     corners: [],
     dirty: true,
+    visualReady:false,
     tiles: [],
   };
   chunks.set(key, chunk);
@@ -679,9 +681,14 @@ export function createChunk(cx: number, cz: number) {
       }
     }
   }
+  if(!deferVisual)finishChunkVisual(chunk);
+  else chunk.batch.mesh.setEnabled(false);
+}
+function finishChunkVisual(chunk:Chunk){
   landscape(chunk);
-  surface(chunk, chunk.tiles);
+  surface(chunk,chunk.tiles);
   rebuildChunk(chunk);
+  chunk.visualReady=true;
 }
 export function rebuildChunk(chunk: Chunk) {
   syncStoneMeshes(chunk);
@@ -1235,20 +1242,22 @@ export function rebuildChunk(chunk: Chunk) {
   chunk.dirty = false;
 }
 
-let previousSector="",lastPrefetch=-Infinity;
+let previousSector="",lastPrefetch=-Infinity,skipPaintOnce=false;
 export let lastCX = Infinity;
 export let lastCZ = Infinity;
 
 export function resetWorldChunks(){
+  clearPendingTireTracks();
   for(const chunk of chunks.values()){
     disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch.dispose();
   }
-  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";lastPrefetch=-Infinity;
+  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";lastPrefetch=-Infinity;skipPaintOnce=false;
 }
-export function updateWorld(prefetch=false) {
+export function updateWorld(prefetch=false,paintDeferred=false) {
   let cx = Math.floor(world.player.x / CHUNK);
   let cz = Math.floor(world.player.z / CHUNK);
 
+  const first=!Number.isFinite(lastCX)||!Number.isFinite(lastCZ);
   const crossed=cx!==lastCX||cz!==lastCZ;
   if (crossed) {
     lastCX = cx;
@@ -1258,7 +1267,11 @@ export function updateWorld(prefetch=false) {
       for (let z = cz - 1; z <= cz + 1; z++) {
         const key = x + "," + z;
 
-        if (!chunks.has(key)) createChunk(x, z);
+        if(!chunks.has(key)){
+          const defer=!first&&!!world.player.car&&(x!==cx||z!==cz);
+          createChunk(x,z,defer);
+          if(defer)skipPaintOnce=true;
+        }
       }
     }
 
@@ -1271,7 +1284,7 @@ export function updateWorld(prefetch=false) {
         chunk.land?.dispose();
         chunk.water?.dispose();
         chunk.batch.dispose();
-        chunks.delete(key);
+        chunks.delete(key);finishPendingChunk(key);
         dropRoadCuts(key);
         for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
           const px=chunk.x0+i,pz=chunk.z0+j;
@@ -1295,11 +1308,26 @@ export function updateWorld(prefetch=false) {
   // Prewarm at most one neighboring tile between frames, never in the
   // same frame as a boundary load or tire mesh rebuild.
   const car=world.player.car;
+  let metadataBuilt=false;
+  // A collision-ready tile at the actual player's location is always
+  // rendered immediately. The newly approached outer ring can wait.
+  const current=chunks.get(cx+","+cz);
+  if(current?.visualReady===false){finishChunkVisual(current);metadataBuilt=true;}
   if(prefetch&&!crossed&&car&&chunks.size<14&&(world.elapsed<lastPrefetch||world.elapsed-lastPrefetch>.20)){
     const next=approachingChunks(car.x,car.z,car.vx,car.vz,CHUNK).find(p=>!chunks.has(p.x+","+p.z));
-    if(next){lastPrefetch=world.elapsed;createChunk(next.x,next.z);}
+    if(next){lastPrefetch=world.elapsed;createChunk(next.x,next.z,true);metadataBuilt=true;}
+  }
+  const skip=skipPaintOnce;
+  if(paintDeferred)skipPaintOnce=false;
+  if(paintDeferred&&!skip&&!metadataBuilt&&!crossed){
+    const pending=[...chunks.values()].filter(c=>c.visualReady===false&&
+      (prefetch||Math.max(Math.abs(c.x0/32-cx),Math.abs(c.z0/32-cz))<=1));
+    pending.sort((a,b)=>Math.hypot(a.x0+16-world.player.x,a.z0+16-world.player.z)-
+      Math.hypot(b.x0+16-world.player.x,b.z0+16-world.player.z));
+    if(pending.length)finishChunkVisual(pending[0]);
   }
   for (const chunk of chunks.values()) {
+    if(chunk.visualReady===false)continue;
     if (chunk.dirty) rebuildChunk(chunk);
     const visible =
       Math.abs(chunk.x0 + 16 - world.player.x) < camera.orthoRight! + 21 &&

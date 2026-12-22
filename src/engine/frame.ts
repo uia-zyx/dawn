@@ -154,7 +154,9 @@ function check(now:number, stamp:number) {
       if(compatible&&mode==="auto"&&!lost)useFallback(false);
       ready=true;
       blackFrames=0;
-      nextCheck=now+5200;
+      // A healthy native frame does not need repeated synchronous GPU readback.
+      // Resize, context events, camera/renderer transitions and draw errors re-arm.
+      nextCheck=Infinity;
       setStatus("","webgl");
       return;
     }
@@ -199,6 +201,9 @@ export function drawFrame(filmKey?:number) {
       // active camera/light/instance variants, not hypothetical materials.
       // The game clock is held by canAdvanceFrame until pixels are present.
       scene.render();
+      // A genuinely empty active-mesh set can indicate a runtime scene
+      // failure without a context event. Re-arm cheaply only then.
+      if(!film&&ready&&!compatible&&scene.getActiveMeshes().length===0)armFrameCheck();
       const now=performance.now();
       if(now>=nextCheck)check(now,sequence);
     } finally {engine.endFrame();}

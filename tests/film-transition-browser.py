@@ -18,7 +18,7 @@ with sync_playwright() as api:
  p.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
  p.add_init_script(r"""localStorage.setItem("ds.shadows","false");localStorage.setItem("ds.quality","__QUALITY__");
  if(sessionStorage.fixture){const s=JSON.parse(sessionStorage.fixture);s.savedRevision=Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1;localStorage.setItem("ds.save.2",JSON.stringify(s));sessionStorage.removeItem("fixture");}
- window.transitionProof={terrain:0,blocks:0,boundTerrain:false,boundBlocks:false,filmBlocks:0,blankFrames:0,simulateBlank:false,canvasVisits:0,atlas:0,warmingSeen:false};
+ window.transitionProof={terrain:0,blocks:0,boundTerrain:false,boundBlocks:false,filmBlocks:0,blankFrames:0,simulateBlank:false,canvasVisits:0,atlas:0,warmingSeen:false,probes:0};
  let old;new MutationObserver(()=>{const a=document.querySelector('#game')?.dataset.renderer;if(a&&a!==old){old=a;if(a==="canvas")transitionProof.canvasVisits++;}if(transitionProof.blankFrames>0&&!document.querySelector("#film")&&document.querySelector("#game")?.dataset.rendererStatus==="warming"&&!document.querySelector("#renderer-status")?.hidden)transitionProof.warmingSeen=true;}).observe(document,{subtree:true,attributes:true,childList:true});
  const q=WebGL2RenderingContext.prototype,source=q.shaderSource,link=q.linkProgram,use=q.useProgram,upload=q.texImage3D,read=q.readPixels;
  const sources=new WeakMap(),programs=new WeakMap(),atlases=new WeakSet(),active=new WeakMap(),seen=new WeakSet();
@@ -43,6 +43,7 @@ with sync_playwright() as api:
  }return f.apply(this,args)};
  }
  q.readPixels=function(...a){const ret=read.apply(this,a);
+ if(a[2]===12&&a[3]===12)transitionProof.probes++;
  if(transitionProof.simulateBlank&&!document.querySelector("#film")&&a[2]===12&&a[3]===12){
   a[6].fill(0);if(a[0]===Math.floor(this.drawingBufferWidth*.82)-6)transitionProof.blankFrames++;
   if(transitionProof.blankFrames>=4)transitionProof.simulateBlank=false;
@@ -71,4 +72,12 @@ with sync_playwright() as api:
  p.screenshot(path=shots/("camp-after-film-"+quality+".png"))
  assert not errors,errors
  print("PASS genuine PBR film and camp frames with normal atlas, 4 temporary blank probes, no Canvas fallback",quality,result,flush=True)
+ # Former steady-state probes ran every 5.2s (or 15s in the first
+ # release candidate) and synchronized the GPU. Healthy frames should
+ # now advance without any readback until an actual transition.
+ before=p.evaluate("transitionProof.probes")
+ p.wait_for_timeout(16000)
+ assert p.evaluate("transitionProof.probes")==before,(before,p.evaluate("transitionProof"))
+ assert not errors,errors
+ print("PASS no synchronous framebuffer probes during 16 seconds of healthy 3D",flush=True)
  b.close()

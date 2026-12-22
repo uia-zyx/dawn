@@ -115,6 +115,7 @@ export interface Chunk {
   ground: number[][];
   batch: VoxelBatch;
   dirty: boolean;
+  visualReady?: boolean;
 }
 export interface Prop extends Point {
   facade?: import("./urbanArchitecture").UrbanSkin;

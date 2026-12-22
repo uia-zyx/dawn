@@ -46,12 +46,15 @@ with sync_playwright() as api:
  load(field);p.wait_for_selector("#carHealth")
  # A stuck car may crawl rather than reach a fixed distance; persistent tire
  # marks are checked after a measured amount of actual simulation instead.
- p.keyboard.down("w")
- try:
-  p.wait_for_function("""t=>{const s=JSON.parse(localStorage.getItem('ds.save.2'));return s&&s.elapsed>=t+2&&s.tireTracks?.some(r=>r[3]===0&&r[1]>.02);}""",arg=field["elapsed"],timeout=55000)
- finally:p.keyboard.up("w")
- p.keyboard.press("Escape")
- soil=raw_save(p);ground=[r for r in soil["tireTracks"] if r[3]==0]
+ for attempt in range(20):
+  p.keyboard.down("w")
+  p.wait_for_timeout(650)
+  p.keyboard.up("w")
+  p.keyboard.press("Escape")
+  soil=raw_save(p);ground=[r for r in soil["tireTracks"] if r[3]==0]
+  if soil["elapsed"]>=field["elapsed"]+1.5 and len(ground)>15 and max(r[1] for r in ground)>.025:break
+  p.keyboard.press("Escape")
+ else:raise AssertionError(("not enough simulated driving",soil["elapsed"],ground[:5]))
  assert len(ground)>15 and max(r[1] for r in ground)>.025,(len(ground),ground[:4])
  assert max(r[1] for r in ground)>max(r[1] for r in marks)
  load(soil);p.keyboard.press("e");p.wait_for_selector("#carHealth",state="hidden")

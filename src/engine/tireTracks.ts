@@ -3,29 +3,35 @@ export const trackResolution=4;
 const limit=70000;
 export type TireTrace=[depth:number,wear:number,road:0|1];
 const nodes=new Map<string,TireTrace>();
-const cellRefs=new Map<string,number>();
+const cellRefs=new Map<number,Map<number,number>>();
+type SavedTrace=readonly [string,number,number,0|1];
+const cachedRecords=new Map<string,SavedTrace>();
 const key=(x:number,z:number)=>x+","+z;
 const zero:TireTrace=[0,0,0];
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 function cellReferences(qx:number,qz:number,delta:number){
   const x=qx/4,z=qz/4;
   for(let i=Math.ceil(x-1);i<=Math.floor(x);i++)for(let j=Math.ceil(z-1);j<=Math.floor(z);j++){
-    const k=key(i,j),n=(cellRefs.get(k)??0)+delta;
-    if(n>0)cellRefs.set(k,n);else cellRefs.delete(k);
+    let row=cellRefs.get(i);
+    if(!row){if(delta<0)continue;row=new Map();cellRefs.set(i,row);}
+    const n=(row.get(j)??0)+delta;
+    if(n>0)row.set(j,n);else row.delete(j);
+    if(!row.size)cellRefs.delete(i);
   }
 }
 function set(qx:number,qz:number,trace:TireTrace){
   const k=key(qx,qz);
   if(!nodes.has(k))cellReferences(qx,qz,1);
   nodes.set(k,trace);
+  cachedRecords.set(k,[k,Math.round(trace[0]*100000)/100000,Math.round(trace[1]*1000)/1000,trace[2]]);
 }
-export function clearTireTracks(){nodes.clear();cellRefs.clear();}
-export function tireTrackRecords(){return [...nodes].map(([k,[d,w,r]])=>[k,Number(d.toFixed(5)),Number(w.toFixed(3)),r] as const);}
+export function clearTireTracks(){nodes.clear();cellRefs.clear();cachedRecords.clear();}
+export function tireTrackRecords(){return Array.from(cachedRecords.values());}
 export function restoreTireTracks(records:readonly (readonly [string,number,number,0|1])[]){
   clearTireTracks();
   for(const [k,d,w,r] of records){const [x,z]=k.split(",").map(Number);set(x,z,[d,w,r]);}
 }
-export const tireTrackCell=(x:number,z:number)=>cellRefs.has(key(x,z));
+export const tireTrackCell=(x:number,z:number)=>cellRefs.get(x)?.has(z)??false;
 export function tireTrackAt(x:number,z:number):TireTrace {
   if(!nodes.size||!tireTrackCell(Math.floor(x),Math.floor(z)))return zero;
   const px=x*4,pz=z*4,i=Math.floor(px),j=Math.floor(pz),u=px-i,v=pz-j;
@@ -68,7 +74,7 @@ export function pressTireTrace(x:number,z:number,input:TrackLoad):Array<{x:numbe
     }
   while(nodes.size>limit){
     const oldKey=nodes.keys().next().value!;
-    nodes.delete(oldKey);const [x,z]=oldKey.split(",").map(Number);
+    nodes.delete(oldKey);cachedRecords.delete(oldKey);const [x,z]=oldKey.split(",").map(Number);
     cellReferences(x,z,-1);
     changed.push({x:x/4,z:z/4});
   }

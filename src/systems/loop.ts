@@ -137,7 +137,7 @@ export function loop(now: number) {
   // even when a slow renderer needs several simulation ticks to catch up.
   flushTrampledGrass();
   const terrainRebuilt=refreshRuts();
-  updateWorld(!terrainRebuilt);
+  updateWorld(!terrainRebuilt&&frameTime<.045,!terrainRebuilt);
   updateCamera(Math.min(frameTime,.2));
   updateFallingLeaves();
   renderModels();

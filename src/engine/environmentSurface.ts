@@ -108,7 +108,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
       const winter=this.kind==="earth"&&this.physical;
       return {
         CUSTOM_VERTEX_DEFINITIONS:tag+"attribute vec4 dawnSurface; varying vec4 dawnSurfaceV;"+
-          (winter?"attribute vec2 dawnWinter; varying vec2 dawnWinterV;":""),
+          (winter?"attribute vec3 dawnWinter; varying vec3 dawnWinterV;":""),
         CUSTOM_VERTEX_UPDATE_POSITION:this.kind==="plant"?`
           dawnSurfaceV=dawnSurface;
           // anchored bases and horizontal mats stay on the ground; only
@@ -126,7 +126,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
     const common=tag+"uniform sampler2D dawnSurfaceDetail; "+varying;
     if(this.kind==="earth"){
       const features=this.physical?`
-        varying vec2 dawnWinterV;
+        varying vec3 dawnWinterV;
         float dawnTerrainRoughness;
         vec3 dawnGroundNormal(vec3 n,vec3 p,float h){
           vec3 a=dFdx(p),b=dFdy(p);
@@ -149,8 +149,15 @@ export class EnvironmentSurface extends MaterialPluginBase{
         float sealed=cover.z;
         float rough=cover.y*(1.-sealed);
         float dirt=cover.w;
-        float earthTone=1.+(dawnMottle-.5)*(.17*turf+.19*dirt+.05*rough)
-          +(blades*.20*turf+stone*.14*dirt);
+        // Exposed soil has fine nondirectional mineral grains; keep
+        // centimetre detail even where there are no grass cards.
+        float soilGrain=0.,soilFines=0.;
+        if(dirt>.015){
+          soilGrain=texture2D(dawnMineralMap,dawnRotate(point)*1.37+vec2(.17,.61)).r-.5;
+          soilFines=texture2D(dawnMineralMap,point.yx*2.38+vec2(.63,.19)).g-.5;
+        }
+        float earthTone=1.+(dawnMottle-.5)*(.17*turf+.075*dirt+.05*rough)
+          +(blades*.20*turf+(soilGrain*.34+soilFines*.20)*dirt);
         if(rough>.015) {
           float rock=dawnRockDetail(vPositionW,normalize(normalW));
           // Preserve snow highlights without turning the snow into granite.
@@ -165,6 +172,29 @@ export class EnvironmentSurface extends MaterialPluginBase{
         baseColor.rgb*=1.-dirt*dawnSurfaceParams.y*.12;
         ${urbanGroundDiffuseGLSL}
         ${this.physical?`
+          // DAWN_ASH_SURFACE: archived grass burns select their own matte,
+          // granular soot/ash material. Cut geometry inherits the same mask.
+          // No huge per-vertex random charcoal colors or diagonal bands.
+          float scorch=smoothstep(.06,.89,dawnWinterV.z)*(1.-sealed*.92);
+          float ashDust=.5;
+          if(scorch>.003){
+            float ashGrit=texture2D(dawnMineralMap,dawnRotate(point)*1.92+vec2(.19,.57)).r;
+            ashDust=texture2D(dawnSurfaceDetail,point.yx*1.41+vec2(.73,.11)).b;
+            float ashPatch=texture2D(dawnMineralMap,point*.54+vec2(.38,.23)).g;
+            // Different scale and rotation for the low-frequency burn
+            // deposits: dark charcoal islands among dusty brown soil.
+            // Fine ash clumps modulate a small range, never salt-white.
+            float broad=texture2D(dawnSurfaceDetail,dawnRotate(point)*.13+vec2(.31,.67)).r;
+            float deposits=smoothstep(.23,.77,broad*.78+ashPatch*.22);
+            vec3 burnt=mix(vec3(.285,.258,.234),vec3(.485,.414,.332),deposits);
+            float clumps=smoothstep(.20,.80,ashGrit*.55+ashDust*.45);
+            burnt*=.91+clumps*.18;
+            float dust=smoothstep(.68,.92,ashDust)*smoothstep(.46,.79,ashPatch)*.19;
+            burnt=mix(burnt,vec3(.51,.46,.39),dust);
+            float flecks=(1.-smoothstep(.12,.28,ashGrit))*.42;
+            burnt=mix(burnt,vec3(.19,.177,.16),flecks);
+            baseColor.rgb=mix(baseColor.rgb,burnt,scorch);
+          }
           float snowShelf=smoothstep(.34,.80,normalW.y);
           float drift=smoothstep(.22,.74,dawnMottle*.70+grain.r*.30);
           float snow=clamp(snowShelf*(dawnWinterV.x*(.72+drift*.28)
@@ -174,7 +204,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           float roadRough=mix(.82,.67,concrete);
           float roughDry=clamp(.94*dirt+.87*turf+.73*rough+roadRough*sealed,.53,.98);
           float wet=clamp(dawnSurfaceParams.y,0.,1.)*(1.-snow);
-          dawnTerrainRoughness=clamp(mix(roughDry-wet*(.16+.26*sealed)+stone*.09,.91,snow),.23,.99);
+          dawnTerrainRoughness=clamp(mix(mix(roughDry,.88+ashDust*.065,scorch)-wet*(.16+.26*sealed)+stone*.09,.91,snow),.23,.99);
           ${this.groundNormalMap?`
           // DAWN_NORMAL_HEIGHT_TERRAIN: linear mip-filtered normals sampled
           // from semantic height layers. Flat water/snow are not rough rocks.
@@ -212,7 +242,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           }
           // Normal strength of snow and paint stays subtle. WetTerrain
           // then flattens puddle normals and adds actual ripple perturbations.
-          gradient*= (1.-snow*.78)*(1.-wet*.30)*(1.-sealed*smoothstep(.90,.96,cover.y)*.87);
+          gradient*= (1.-snow*.78)*(1.-wet*.30)*(1.-scorch*.25)*(1.-sealed*smoothstep(.90,.96,cover.y)*.87);
           normalW=dawnMappedNormal(n,gradient,.42);
           // Keep the unresolved texels from turning into sharp specular
           // shimmer, especially on wet roads at grazing view angles.
