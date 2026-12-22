@@ -1,6 +1,7 @@
 import packageInfo from "../../package.json";
 import { graphicsLabels, parseGraphicsPreset, type GraphicsPreset } from "../config/graphicsPresets";
 import { rendererLabel, toggleRenderer } from "../engine/frame";
+import {filmGrainEnabled,toggleFilmGrain} from "../engine/filmGrain";
 import { useState } from "react";
 import {
   Compass,
@@ -13,7 +14,7 @@ import {
 import { useUI, show, type Action } from "./store";
 import { launch, resumeGame } from "../systems/session";
 import { goal } from "../systems/radio";
-import { saved, exportSave, importSave } from "../systems/save";
+import { saved, exportSave, importSave, lastCheckpoint, restoreCheckpoint } from "../systems/save";
 import { world } from "../engine/state";
 import { scene, graphics, graphicsPreset, graphicsDiagnostics } from "../engine/render";
 const back: Action = ["Назад", () => {}];
@@ -67,6 +68,7 @@ function settings() {
       toggleRenderer();
       settings();
     }],
+    ["Плёночное зерно · "+(filmGrainEnabled()?"вкл":"выкл"),()=>{toggleFilmGrain();settings();}],
     ["Качество · "+graphicsLabels[currentQuality()],qualityMenu],
     ["Диагностика FPS",diagnostics],
     ...(saved || (world.state === "paused" && !world.survival)
@@ -109,6 +111,11 @@ export function Menu() {
   const paused = useUI((s) => s.paused);
   const menu = useUI((s) => s.menu);
   if (!menu) return null;
+  const checkpoint=(!paused||!world.survival)?lastCheckpoint(paused?world.seed:saved?.seed??null):undefined;
+  const openCheckpoint=()=>checkpoint&&show("Контрольная точка",
+    checkpoint.title+"\nЭтот снимок заменит обычное сохранение только при подтверждении. Более поздние решения и предметы будут отменены.",[
+      ["Восстановить",()=>{void restoreCheckpoint(checkpoint.seed)}],back
+    ]);
   return (
     <div id="menu">
       <div className="top">
@@ -139,6 +146,9 @@ export function Menu() {
           <Play fill="currentColor" />
           {paused || saved ? "ПРОДОЛЖИТЬ" : "НОВАЯ ИГРА"}
         </button>
+        {checkpoint&&<button id="checkpoint" onClick={openCheckpoint}>
+          <Play /> КОНТРОЛЬНАЯ ТОЧКА
+        </button>}
         {!paused && (
           <label className="seed">
             СИД НОВОЙ ИГРЫ

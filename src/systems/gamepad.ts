@@ -1,6 +1,7 @@
 import { world } from "../engine/state";
 import { bindings } from "../config/controls";
-import { keys, mouse } from "./input";
+import { keys } from "./input";
+import {setAimScreen} from "../engine/aimPointState";
 let held = new Set<string>();
 let firing = false;
 export function gamepad() {
@@ -13,11 +14,7 @@ export function gamepad() {
     if (y < -0.28) next.add("KeyW");
     if (y > 0.28) next.add("KeyS");
     if (Math.hypot(a, b) > 0.25) {
-      mouse.x = innerWidth / 2 + a * innerHeight * 0.38;
-      mouse.y = innerHeight / 2 + b * innerHeight * 0.27;
-      const cursor = document.getElementById("crosshair")!;
-      cursor.style.left = mouse.x + "px";
-      cursor.style.top = mouse.y + "px";
+      setAimScreen(innerWidth/2+a*innerHeight*.38,innerHeight/2+b*innerHeight*.27);
     }
     const codes = [
       "KeyE",

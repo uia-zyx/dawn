@@ -1,3 +1,4 @@
+import {aimScreen} from "../engine/aimPointState";
 import { dachaPrompt } from "../systems/dachaDrive";
 import { seatPose, seatHint, toggleSeat } from "../systems/seat";
 import { petMenu } from "../systems/petStory";
@@ -123,11 +124,11 @@ export function Hud() {
       : "") ||
     stairHint() ||
     dachaPrompt() ||
-    (c ? "[E] ВЫЙТИ" : action
-      ? "[E] "+action.label
-      : doorTip ? doorTip+(storyTip?" · "+storyTip:"")
-      : storyTip || seatHint() || (!disarmed() && nearestCar()
-        ? "[E] СЕСТЬ В МАШИНУ" : ""));
+    (doorTip&&!action ? doorTip+(storyTip?" · "+storyTip:"")
+      : storyTip || (c ? "[E] ВЫЙТИ" : action
+        ? "[E] "+action.label
+        : seatHint() || (!disarmed() && nearestCar()
+          ? "[E] СЕСТЬ В МАШИНУ" : "")));
   return (
     <div id="hud" style={{ display: menu ? "none" : "block" }}>
       <div id="hudTop">
@@ -371,7 +372,7 @@ export function Hud() {
           .join(" · ")}
       </div>
       <div id="message">{w.messageTime > 0 ? message : ""}</div>
-      <div id="crosshair" hidden={!!c || disarmed()} />
+      <div id="crosshair" aria-hidden="true" style={{left:aimScreen.x,top:aimScreen.y}} />
       <div id="damage" style={{ opacity: w.damageFlash }} />
     </div>
   );

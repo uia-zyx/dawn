@@ -257,7 +257,9 @@ with sync_playwright() as api:
     fixture["vitals"]["bleeding"]=True
     load(fixture)
     page.get_by_text("Вы погибли",exact=True).wait_for()
-    select()
+    page.get_by_role("button",name="С начала · "+original,exact=True).click()
+    if page.get_by_role("button",name="Начать заново",exact=True).count():
+        page.get_by_role("button",name="Начать заново",exact=True).click()
     page.wait_for_function("document.querySelector('#wave')?.innerText.includes('У подъезда')")
     reset=read()
     assert reset["seed"]==original and reset["choices"]==[] and reset["player"]["hp"]==100

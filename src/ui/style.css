@@ -169,30 +169,16 @@ canvas {
 }
 
 #crosshair {
-  width: 22px;
-  height: 22px;
+  width: 7px;
+  height: 7px;
   position: absolute;
   transform: translate(-50%, -50%);
-}
-
-#crosshair:before,
-#crosshair:after {
-  content: "";
-  position: absolute;
-  background: #fff;
-  box-shadow: 0 0 2px black;
-}
-
-#crosshair:before {
-  width: 2px;
-  height: 22px;
-  left: 10px;
-}
-
-#crosshair:after {
-  height: 2px;
-  width: 22px;
-  top: 10px;
+  border-radius: 50%;
+  background: #fff7dd;
+  border: 1px solid #1a1b18;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.4);
+  pointer-events: none;
+  z-index: 20;
 }
 
 #damage {

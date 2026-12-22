@@ -18,7 +18,7 @@ import { createCar } from "../systems/vehicles";
 import { updateCamera } from "../engine/camera";
 import { goal, journal } from "../systems/radio";
 import { notify } from "../systems/hud";
-import { slot, saved, save, restore, discardGameSave, resetSaveJournal } from "../systems/save";
+import { slot, saved, save, restore, resetSaveJournal, clearCheckpoint, lastCheckpoint, restoreCheckpoint } from "../systems/save";
 import { world } from "../engine/state";
 export function startGame(_resuming: boolean) {
   if (!world.audio) {
@@ -38,9 +38,27 @@ export function startGame(_resuming: boolean) {
   notify(goal()?.title || world.ending || "ВЫЖИВИ КАК МОЖНО ДОЛЬШЕ");
 }
 
+function continueOrdinary(){
+  try{sessionStorage.setItem("ds.resumeSave","true");}catch{}
+  location.reload();
+}
 export function gameOver() {
   if (world.state === "dead") return;
   world.state = "dead";
+  const checkpoint=!world.survival&&lastCheckpoint();
+  if(checkpoint){
+    world.mouseDown=false;
+    show(onExpedition()?"Экспедиция прервана":"Вы погибли",
+      "Контрольная точка: "+checkpoint.title+"\nВозвращение восстановит состояние мира, припасы и решения на этой точке. Автосохранение останется нетронутым, пока вы не выберете восстановление.",[
+      ["Вернуться к контрольной точке",()=>{void restoreCheckpoint().then(ok=>{if(!ok){world.state="playing";gameOver();}})}],
+      ["Продолжить с обычного сохранения",continueOrdinary],
+      ["С начала · "+world.seed,()=>show("Начать заново?","Текущая кампания и её контрольная точка будут заменены.",[
+        ["Начать заново",()=>{sessionStorage.setItem("ds.restart",JSON.stringify([world.seed,false,world.difficulty]));location.reload()}],
+        ["Назад",()=>{world.state="playing";gameOver()}],
+      ])],
+    ]);
+    return;
+  }
   if (onExpedition()) {
     const last = expedition[world.journey.choices.length - 1];
     show(
@@ -75,11 +93,11 @@ export function gameOver() {
   }
   if(introControlled()&&!world.survival){
     show("Попытка прервана","Возвращаемся к последнему сохранённому моменту эпизода.",[
-      ["Продолжить с сохранения",()=>location.reload()],
+      ["Продолжить с сохранения",continueOrdinary],
     ]);
     return;
   }
-  if(!world.survival)discardGameSave();
+  // Ordinary campaign autosave is retained on death; only an explicit restart replaces it.
   world.mouseDown = false;
 
   world.record = Math.max(world.record, world.kills);
@@ -104,6 +122,7 @@ export function gameOver() {
           location.reload();
         },
       ],
+      ...(!world.survival&&saved?[["Продолжить с обычного сохранения",continueOrdinary] as [string,()=>void]]:[]),
     ],
   );
 }
@@ -121,6 +140,7 @@ export function launch(load: boolean, free = false) {
   clearSeat();
   resetEntityStream();
   if(!load)resetSaveJournal();
+  if(!load&&!free)clearCheckpoint();
   world.survival = free;
   if(!load)world.pet=undefined;
   if(!load){world.episode=free?null:{step:0,morning:false};world.groundWetness=0;world.mud=0;world.footSink=0;}
@@ -177,6 +197,7 @@ export function launch(load: boolean, free = false) {
   initializeWeatherView();
   updateCamera(0, true);
   startGame(load);
+  if (!free && load && !lastCheckpoint() && world.player.hp>=20) save(true);
   if (!free && !load) {
     save();
     if(introControlled())notify("ЭПИЗОД 1 · СХОДИТЕ НА РАБОТУ");

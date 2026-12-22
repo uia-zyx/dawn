@@ -1,3 +1,4 @@
+import {cinematicGrade} from "../config/cinematicGrade";
 import { Light } from "@babylonjs/core/Lights/light";
 import { localLightPower, outdoorEnergy } from "../config/physicalLighting";
 import { updateSkyEnvironment } from "./skyIBL";
@@ -60,7 +61,7 @@ grade.highlightsHue = 43;
 grade.highlightsDensity = 16;
 grade.highlightsSaturation = 3;
 let gradingInitialized = false;
-function gradeGameplay(exposure: number, contrast: number, vibrance: number) {
+function gradeGameplay(exposure: number, mood:ReturnType<typeof cinematicGrade>) {
   const processing = scene.imageProcessingConfiguration;
   if (!gradingInitialized) {
     processing.colorCurves = grade;
@@ -69,9 +70,13 @@ function gradeGameplay(exposure: number, contrast: number, vibrance: number) {
     processing.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;
     gradingInitialized = true;
   }
-  if (grade.globalSaturation !== vibrance) grade.globalSaturation = vibrance;
-  processing.exposure = exposure;
-  processing.contrast = contrast;
+  if(grade.globalSaturation!==mood.saturation)grade.globalSaturation=mood.saturation;
+  if(grade.shadowsHue!==mood.shadowHue)grade.shadowsHue=mood.shadowHue;
+  if(grade.shadowsDensity!==mood.shadowDensity)grade.shadowsDensity=mood.shadowDensity;
+  if(grade.highlightsHue!==mood.highlightHue)grade.highlightsHue=mood.highlightHue;
+  if(grade.highlightsDensity!==mood.highlightDensity)grade.highlightsDensity=mood.highlightDensity;
+  processing.exposure=exposure*mood.exposureAdjustment;
+  processing.contrast=mood.contrast;
 }
 
 export function lighting() {
@@ -103,7 +108,7 @@ export function lighting() {
     scene.fogColor.b*(1-blend)+palette.hazeTint[2]*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
-  gradeGameplay(light.exposure, palette.contrast*1.035, palette.vibrance);
+  gradeGameplay(light.exposure, cinematicGrade(w.dayTime,weatherCloud));
   const sources = w.fires
     .filter((f) => f.until>t&&(f.start===undefined||f.start<=t)&&dist(f,p)<32)
     .flatMap(f=>{

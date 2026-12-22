@@ -5,7 +5,7 @@ import { world } from "./engine/state";
 import { launch } from "./systems/session";
 import { Atlas } from "./ui/Atlas";
 import { useUI } from "./ui/store";
-import { recover } from "./systems/save";
+import { recover, saved } from "./systems/save";
 export { recover };
 import { Hud } from "./ui/Hud";
 import { Modal } from "./ui/Modal";
@@ -13,6 +13,12 @@ import { Menu } from "./ui/Menu";
 import "./systems/loop";
 export function App() {
   useEffect(() => {
+    if(sessionStorage.getItem("ds.resumeCheckpoint")||sessionStorage.getItem("ds.resumeSave")){
+      const fromCheckpoint=!!sessionStorage.getItem("ds.resumeCheckpoint");
+      sessionStorage.removeItem("ds.resumeCheckpoint");
+      sessionStorage.removeItem("ds.resumeSave");
+      if(saved){launch(true);if(fromCheckpoint)world.player.invincible=Math.max(world.player.invincible,8);return;}
+    }
     const restart = sessionStorage.getItem("ds.restart");
     if (restart) {
       sessionStorage.removeItem("ds.restart");

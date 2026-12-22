@@ -19,28 +19,13 @@ import { journal, contact } from "../systems/radio";
 import { pauseGame, resumeGame } from "../systems/session";
 import { world } from "../engine/state";
 export const keys: Record<string, boolean> = {};
-export const mouse = {
-  x: innerWidth / 2,
-  y: innerHeight / 2,
-};
-
-addEventListener("mousemove", (e) => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
-
-  const crosshair = document.getElementById("crosshair");
-  if (crosshair) {
-    crosshair.style.left = mouse.x + "px";
-    crosshair.style.top = mouse.y + "px";
-  }
-});
-
-addEventListener("pointerdown", (e) => {
-  if (e.button === 0 && world.state === "playing" && !world.player.car && !disarmed()) {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-    world.queuedShot = world.mouseDown = true;
-  }
+export {aimScreen as mouse} from "../engine/aimPointState";
+import {aimScreen as mouse,setAimScreen} from "../engine/aimPointState";
+addEventListener("pointermove",e=>setAimScreen(e.clientX,e.clientY));
+addEventListener("pointerdown",(e)=>{
+  setAimScreen(e.clientX,e.clientY);
+  if(e.button===0&&world.state==="playing"&&!world.player.car&&!disarmed())
+    world.queuedShot=world.mouseDown=true;
 });
 
 addEventListener("pointerup", () => {

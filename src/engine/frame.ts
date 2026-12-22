@@ -1,4 +1,5 @@
-import { engine, scene, camera } from "./render";
+import { engine, scene, camera, graphics } from "./render";
+import {updateFilmGrain} from "./filmGrain";
 import { paintCompatibility, showCompatibility } from "./compatibilityCanvas";
 import { isClearPatch } from "./visibleFrame";
 import { world } from "./state";
@@ -162,6 +163,7 @@ export function drawFrame(filmKey?: number) {
     if (mode === "canvas" || lost || performance.now() < nextCheck) return;
   }
   try {
+    updateFilmGrain(view,engine,graphics.active,film,ready&&!compatible,performance.now()>=nextCheck);
     // The animation loop is owned by the game (not Engine.runRenderLoop);
     // explicitly set the WebGL frame boundaries for timers and render state.
     engine.beginFrame();

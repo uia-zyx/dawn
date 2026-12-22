@@ -1,3 +1,4 @@
+import { normalAtlas, materialNormalGLSL } from "./materialNormals";
 import { dawnFogTransmittance } from "./shaderHooks";
 import { urbanGroundGLSL, urbanGroundDiffuseGLSL } from "./urbanMaterials";
 import { materialGrain, mineralSamplingGLSL } from "./materialGrain";
@@ -43,6 +44,7 @@ function detailTexture(material:Material) {
 export class EnvironmentSurface extends MaterialPluginBase{
   private readonly detailMap:Texture;
   private readonly mineralMap?:Texture;
+  private readonly groundNormalMap?:Texture;
   private readonly physical:boolean;
   constructor(material:Material,private readonly kind:Kind,private readonly low=false){
     super(material,"DawnEnvironmentSurface_"+kind,108,{},false,false);
@@ -50,6 +52,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
     this.physical=material.getClassName()==="PBRMaterial";
     this.detailMap=detailTexture(material);
     if(kind!=="plant")this.mineralMap=mineralTexture(material);
+    if(kind==="earth"&&this.physical)this.groundNormalMap=normalAtlas(material);
     this._pluginManager._addPlugin(this);
     this._enable(true);
   }
@@ -58,7 +61,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
     if(this.kind!=="blocks")a.push("dawnSurface");
     if(this.kind==="earth"&&this.physical)a.push("dawnWinter");
   }
-  getSamplers(a:string[]){a.push("dawnSurfaceDetail");if(this.mineralMap)a.push("dawnMineralMap");}
+  getSamplers(a:string[]){a.push("dawnSurfaceDetail");if(this.mineralMap)a.push("dawnMineralMap");if(this.groundNormalMap)a.push("dawnNormalHeightMap");}
   getUniforms(){
     return {ubo:[{name:"dawnSurfaceParams",size:4,type:"vec4"},
       ...(this.kind==="earth"&&this.physical?[{name:"dawnWeatherFrost",size:1,type:"float"}]:[])],
@@ -73,6 +76,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
       b.updateFloat("dawnWeatherFrost",active?sky.snow*Math.max(0,Math.min(1,(2-world.air)/6)):0);
     b.setTexture("dawnSurfaceDetail",this.detailMap);
     if(this.mineralMap)b.setTexture("dawnMineralMap",this.mineralMap);
+    if(this.groundNormalMap)b.setTexture("dawnNormalHeightMap",this.groundNormalMap);
   }
   private diffuse(definitions:string,code:string):Record<string,string>{
     if(!this.physical)return {CUSTOM_FRAGMENT_DEFINITIONS:definitions,CUSTOM_FRAGMENT_UPDATE_DIFFUSE:code};
@@ -132,7 +136,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           return normalize(max(abs(det),.00001)*n-gradient);
         }
       `:"";
-      const code=this.diffuse(common+mineralSamplingGLSL+urbanGroundGLSL+features,`
+      const code=this.diffuse(common+mineralSamplingGLSL+urbanGroundGLSL+features+(this.groundNormalMap?materialNormalGLSL:""),`
         // The extra vertex mask interpolates across cell edges, preserving
         // asphalt, rock, snow, ash, cut lines and field boundaries.
         vec4 cover=clamp(dawnSurfaceV,0.,1.);
@@ -146,7 +150,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
         float rough=cover.y*(1.-sealed);
         float dirt=cover.w;
         float earthTone=1.+(dawnMottle-.5)*(.17*turf+.19*dirt+.05*rough)
-          +(blades*.27*turf+stone*.19*dirt);
+          +(blades*.20*turf+stone*.14*dirt);
         if(rough>.015) {
           float rock=dawnRockDetail(vPositionW,normalize(normalW));
           // Preserve snow highlights without turning the snow into granite.
@@ -171,12 +175,54 @@ export class EnvironmentSurface extends MaterialPluginBase{
           float roughDry=clamp(.94*dirt+.87*turf+.73*rough+roadRough*sealed,.53,.98);
           float wet=clamp(dawnSurfaceParams.y,0.,1.)*(1.-snow);
           dawnTerrainRoughness=clamp(mix(roughDry-wet*(.16+.26*sealed)+stone*.09,.91,snow),.23,.99);
-          // Surface-gradient normals are inexpensive: reuse the existing
-          // texture fetches and keep lower quality on the geometric normal.
+          ${this.groundNormalMap?`
+          // DAWN_NORMAL_HEIGHT_TERRAIN: linear mip-filtered normals sampled
+          // from semantic height layers. Flat water/snow are not rough rocks.
+          vec3 n=normalize(normalW), px=dFdx(vPositionW),py=dFdy(vPositionW);
+          float detailRate=mix(.79,.53,rough);
+          float weightGround=max(0.,1.-sealed-rough);
+          vec3 gradient=vec3(0.);
+          if(dawnSurfaceParams.w<.5){
+            // Low preset: single normal sample, chooses dominant material.
+            float layer=sealed>.5?(cover.y<.29?1.:2.):rough>.48?0.:turf>.45?4.:3.;
+            vec3 face=abs(n);
+            vec2 uv=face.y>=max(face.x,face.z)?vPositionW.xz:face.x>face.z?vPositionW.zy:vPositionW.xy;
+            vec2 ux=face.y>=max(face.x,face.z)?px.xz:face.x>face.z?px.zy:px.xy;
+            vec2 uy=face.y>=max(face.x,face.z)?py.xz:face.x>face.z?py.zy:py.xy;
+            uv*=detailRate;ux*=detailRate;uy*=detailRate;
+            gradient=dawnSlopeGradient(n,px,py,ux,uy,dawnSurfaceSlope(uv,ux,uy,layer).xy)*.46;
+          }else{
+            if(weightGround>.02){
+              vec2 uv=vPositionW.xz*.76,ux=px.xz*.76,uy=py.xz*.76;
+              float foliage=clamp(turf/max(.001,turf+dirt),0.,1.);
+              vec2 slope=vec2(0.);
+              if(foliage<.98)slope+=dawnSurfaceSlope(uv,ux,uy,3.).xy*(1.-foliage);
+              if(foliage>.02)slope+=dawnSurfaceSlope(uv,ux,uy,4.).xy*foliage;
+              gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*weightGround*.78;
+            }
+            if(rough>.02)gradient+=dawnTriplanarSlope(n,vPositionW,px,py,0.,.49)*rough*1.12;
+            if(sealed>.02){
+              vec2 uv=vPositionW.xz*.89,ux=px.xz*.89,uy=py.xz*.89;
+              float asphalt=1.-smoothstep(.24,.39,cover.y);
+              vec2 slope=vec2(0.);
+              if(asphalt>.02)slope+=dawnSurfaceSlope(uv,ux,uy,1.).xy*asphalt;
+              if(asphalt<.98)slope+=dawnSurfaceSlope(uv,ux,uy,2.).xy*(1.-asphalt);
+              gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*sealed*.86;
+            }
+          }
+          // Normal strength of snow and paint stays subtle. WetTerrain
+          // then flattens puddle normals and adds actual ripple perturbations.
+          gradient*= (1.-snow*.78)*(1.-wet*.30)*(1.-sealed*smoothstep(.90,.96,cover.y)*.87);
+          normalW=dawnMappedNormal(n,gradient,.42);
+          // Keep the unresolved texels from turning into sharp specular
+          // shimmer, especially on wet roads at grazing view angles.
+          dawnTerrainRoughness=clamp(dawnTerrainRoughness+min(.035,length(gradient)*.045),.23,.99);
+          `:`
           if(dawnSurfaceParams.w>.5){
             float detail=stone*(.009*dirt+.012*turf+.022*rough+.012*sealed)*(1.-snow*.65);
             normalW=dawnGroundNormal(normalW,vPositionW,detail);
           }
+          `}
         `:""}
       `);
       if(this.physical)code.CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS=`
@@ -203,7 +249,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
         vec3 materials=texture2D(dawnMineralMap,dawnRotate(point)*.61).rgb;
         float chroma=max(baseColor.r,max(baseColor.g,baseColor.b))-min(baseColor.r,min(baseColor.g,baseColor.b));
         float cement=(1.-smoothstep(.06,.22,chroma))*smoothstep(.14,.37,max(baseColor.r,max(baseColor.g,baseColor.b)));
-        float rough=(grain.b-.5)*.09+(broad-.5)*.06+(materials.g-.5)*.33*cement;
+        float rough=(grain.b-.5)*.06+(broad-.5)*.05+(materials.g-.5)*.22*cement;
         baseColor.rgb*=1.+rough;
         baseColor.rgb*=1.-dawnSurfaceParams.y*.065*smoothstep(.42,.88,norm.y);
       `);
