@@ -1,3 +1,4 @@
+import { drawRain } from "./rainVisual";
 import { cityDrivers, cityPedestrians } from "../systems/cityLife";
 import { junctionPhase } from "./cityRoutes";
 import { chunks } from "./world";
@@ -282,7 +283,7 @@ export function drawCar(car: Car) {
   const damage=car.panels??emptyPanels(),wet=waterDepth(car);
   const missing=car.wheelsLost??0;
   const wetWreck=wet>.10||car.wreckKind==="flooded";
-  const lift=-Math.min(1.9,wet*.76)-Math.min(.27,(car.bog?.sink??0)*.25)-.035*lostWheelCount(missing);
+  const lift=-Math.min(1.9,wet*.76)-Math.min(.37,(car.bog?.sink??0)*.37)-.035*lostWheelCount(missing);
   car.heightOffset=lift;
   const tiltX=(Number(!!(missing&3))-Number(!!(missing&12)))*.07;
   const tiltZ=(Number(!!(missing&5))-Number(!!(missing&10)))*.06;
@@ -291,6 +292,9 @@ export function drawCar(car: Car) {
   const sideDent=(x:number)=>x<0?damage.left:damage.right;
   const shell=car.wreckKind==="burned"&&!wetWreck?0x49443e:broken?mixCarColor(car.color,0x505054,.55):car.color;
   const color=tint(shell);
+  const mud=car.mudCoat??0;
+  const rubber=(paint:number)=>mixCarColor(paint,0x5c4733,mud*.72);
+  const lowerColor=mixCarColor(color,0x6a523a,mud*.70);
   const utility=car.style==="van"||car.style==="pickup";
   const detailed=!lowPower&&dist(car,world.player)<17;
   const roof=car.style==="van"?2.18:car.style==="pickup"?1.73:1.68;
@@ -311,7 +315,7 @@ export function drawCar(car: Car) {
 
   // Кузов
 
-  b(0, .63, (nose-tail)*.5, 1.98, .68, nose+tail-.09, color);
+  b(0, .63, (nose-tail)*.5, 1.98, .68, nose+tail-.09, lowerColor);
   for(const z of [-1,1]){
     const panel=z>0?damage.front:damage.rear;
     if(panel>.06) {
@@ -372,7 +376,7 @@ export function drawCar(car: Car) {
         angle: a + (z > 0 ? (car.steer ?? 0) : 0) + dent*x*.34,
         heightOffset:lift+x*tiltX+z*tiltZ, vehicleVisual:true,
       };
-      if (!detailed) localBox(wheel,0,.43,0,.39,.69,.69,0x242620);
+      if (!detailed) localBox(wheel,0,.43,0,.39,.69,.69,rubber(0x242620));
       for (let j = 0; detailed && j < 12; j++) {
         const phase = (car.wheel ?? 0) + (j * Math.PI) / 6;
         localBox(
@@ -383,7 +387,7 @@ export function drawCar(car: Car) {
           0.38,
           0.2,
           0.2,
-          j % 3 ? 0x1a1b1b : 0x353639,
+          rubber(j % 3 ? 0x1a1b1b : 0x353639),
         );
       }
       localBox(
@@ -396,7 +400,7 @@ export function drawCar(car: Car) {
         0.1,
         0xeee2ca,
       );
-      b(x * 1.13, 0.4, z, 0.16, 0.36, 0.36, 0x858887);
+      b(x * 1.13, 0.4, z, 0.16, 0.36, 0.36, rubber(0x858887));
     }
 
     if (!broken) {
@@ -602,24 +606,25 @@ export function renderModels() {
     );
   }
 
-  if (sky.snow > 0 || sky.rain > 0) {
+  drawRain();
+  if (sky.snow > 0) {
     const player = world.player,
       base = playerHeight() + elevation(player.x, player.z);
     for (let i = 0; i < weatherParticles.length; i++) {
       const ratio = (i + 0.5) / weatherParticles.length,
         snow = ratio < sky.snow;
-      if (!snow && ratio < 1 - sky.rain) continue;
+      if (!snow) continue;
       const p = weatherParticles[i], x = player.x + p.x, z = player.z + p.z;
       // Do not spill flakes onto lower ground along the mountain boundary.
-      if (snow && !snowAt(x, z)) continue;
+      if (!snowAt(x, z)) continue;
       dynamic.box(
         x,
         p.y + base,
         z,
-        snow ? 0.105 : 0.035,
-        snow ? 0.105 : 0.55,
-        snow ? 0.105 : 0.035,
-        snow ? 0xffffff : 0x9dc7e2,
+        0.105,
+        0.105,
+        0.105,
+        0xffffff,
       );
     }
   }

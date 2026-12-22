@@ -8,7 +8,7 @@ import { atBuilding, townDistrictAt, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
-import { landscape } from "./landscape";
+import { landscape, syncStoneMeshes } from "./landscape";
 import { crownDesign } from "./plantDesign";
 import { disposePlants, plantVisibility, rebuildPlants } from "./plantLayer";
 import { expandAround, pruneRegion } from "./region";
@@ -596,6 +596,7 @@ export function createChunk(cx: number, cz: number) {
   rebuildChunk(chunk);
 }
 export function rebuildChunk(chunk: Chunk) {
+  syncStoneMeshes(chunk);
   const batch = chunk.batch;
   batch.begin();
 
@@ -616,7 +617,7 @@ export function rebuildChunk(chunk: Chunk) {
       Math.max(Math.abs(x - active.x), Math.abs(z - active.z)) <= active.radius;
     if (o.floor && o.floor !== (upper ? world.floor : 1)) continue;
     batch.offset = elevation(x, z) + (upper ? (world.floor - 1) * 2.8 : 0);
-    if (o.hp < o.maxHp) {
+    if (o.hp < o.maxHp && o.type!=="rock") {
       batch.box(x, 0.23, z, w + 0.22, 0.31, d + 0.22, 0x4c3a32);
     }
     if (o.type.startsWith("infra")) {
@@ -728,7 +729,10 @@ export function rebuildChunk(chunk: Chunk) {
       }
       for (const a of [-1, 1])
         batch.box(x + a * 0.8, 0.5, z, 0.15, 1, 0.8, color);
-    } else if (o.type === "tank" || o.type === "rock") {
+    } else if (o.type === "rock") {
+      // Its surface is emitted by landscape(), with the other stones.
+      continue;
+    } else if (o.type === "tank") {
       batch.box(x, height * 0.4, z, w, height * 0.8, d, color);
       batch.box(
         x,
@@ -739,7 +743,7 @@ export function rebuildChunk(chunk: Chunk) {
         d * 0.7,
         0x70695e,
       );
-      if (o.type === "tank") batch.box(x, 1, z, 2.04, 0.32, 2.04, 0xddd5bb);
+      batch.box(x, 1, z, 2.04, 0.32, 2.04, 0xddd5bb);
     } else if (o.type === "window") {
       batch.box(x, 0.57, z, w, 1.14, d, color);
       batch.box(x, 2.38, z, w, 0.44, d, color);

@@ -5,24 +5,48 @@ const styles = {
   van: { liters: 76, top: 20, power: 12, grip: .92 },
 } as const;
 export const vehicleSpec = (style?: VehicleStyle) => styles[style ?? "sedan"];
-export function mudDepth(t: { wet:boolean; edge:number; road:number; h:number; patch:number; }, rain:number) {
-  if (t.road < 4.2 || t.edge < 0 || t.h > 6) return 0;
-  const wash = Math.max(0, 1-t.edge/13), basin=Math.max(0,1-t.h/4);
-  return Math.min(1,Math.max(0,(t.wet?.60:0)+wash*.28 + rain*.44*basin + t.patch*.17-.16));
+const unit=(n:number)=>Math.max(0,Math.min(1,n));
+/** Accumulated ground saturation: slow drainage after a weather front passes. */
+export function groundWetnessStep(old:number,rain:number,storm:number,dt:number) {
+  const raining=unit(rain), target=raining>0.015 ? unit(raining*(.91+.09*storm)) : 0;
+  const rate=target>old ? 1/22 : 1/125;
+  return unit(target+(old-target)*Math.exp(-Math.max(0,dt)*rate));
+}
+export type Soil = { wet:boolean; edge:number; road:number; h:number; patch:number;
+  surface?:string; cold?:number; campPath?:boolean };
+export function mudDepth(t:Soil, moisture:number) {
+  if (t.road < 4.2 || t.edge < 0 || t.h > 6 || (t.surface && t.surface!=="park")) return 0;
+  const wash = Math.max(0, 1-t.edge/13), basin=Math.max(0,1-t.h/5);
+  const drainage=.42+.58*basin, clay=unit(.49+t.patch*.61);
+  const natural=(t.wet?.65:0)+wash*.28+t.patch*.17-.16;
+  const rain=unit(moisture)*drainage*(.57+clay*.38);
+  return unit((natural+rain)*(t.campPath?.65:1));
 }
 export type Bog = { sink:number; last:number; release:number; };
 export function bogStep(old:Bog, depth:number, throttle:number, speed:number, grip:number, dt:number):Bog {
+  const d=unit(depth), v=Math.abs(speed), traction=Math.max(.35,grip);
   const change = throttle !== 0 && old.last !== 0 && Math.sign(throttle)!==Math.sign(old.last);
-  const effort = depth>.46 && throttle && Math.abs(speed)<5.4;
-  const gain = effort ? Math.max(0,depth-.34)*(Math.abs(speed)<2.6?.66:.43)/grip
-    : -(.22+(1-depth)*.29);
+  const rock=change && old.release<=.30 && v<2.8 && d>.45;
+  // A spinning wheel digs down. At rest, a deep rut retains the vehicle;
+  // actual motion or a fresh backing attempt helps climb out.
+  const effort = d>.44 && throttle!==0 && v<5.4;
+  const slip=unit(1-v/5.4);
+  const gain = effort ? Math.max(0,d-.34)*(.43+slip*.54)/traction :
+    d<.30 ? -.72 : v>2.2 ? -(.24+(1-d)*.27) : d>.65 ? -.018 : -.14;
+  const release=rock ? 1.25 : Math.max(0,old.release-dt);
   return {
-    sink: Math.min(1,Math.max(0,old.sink+gain*dt-(change?.32:0))),
-    last: throttle || old.last,
-    release: change ? 1.25 : Math.max(0,old.release-dt),
+    sink: unit(old.sink+gain*dt*(release>.30&&gain>0?.16:1)-(rock?.25:0)-(release>.30&&throttle&&v>.20?dt*.23:0)),
+    last: throttle || old.last, release,
   };
 }
-
+export function tireSoil(depth:number,rut:number) {
+  return depth>0 ? unit(depth+rut*1.35) : 0;
+}
+export function combineWheelSoil(depths:readonly number[]) {
+  // All tires contribute: one wheel in a ditch hurts, two or four are worse.
+  if (!depths.length) return 0;
+  return unit(depths.reduce((sum,d)=>sum+d,0)/depths.length*.82+Math.max(...depths)*.18);
+}
 export function footingStep(sink:number, depth:number, moving:boolean, running:boolean, dt:number) {
   const change=depth>.61 && (running || !moving)
     ? (depth-.50)*(running?1.38:.48)

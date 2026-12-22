@@ -35,6 +35,7 @@ const vehicle = point.extend({
   wreckKind: z.enum(["burned","flooded","crushed"]).optional(),
   waterlog: num.min(0).max(1).optional(),
   panels: z.object({front:num.min(0).max(1),rear:num.min(0).max(1),left:num.min(0).max(1),right:num.min(0).max(1)}).optional(),
+  mudCoat: num.min(0).max(1).optional(),
   bog: z.object({sink:num.min(0).max(1),last:num.min(-1).max(1),release:num.min(0).max(1.25)}).optional(),
 });
 const zombie = body.extend({
@@ -59,6 +60,7 @@ export const schema = z.object({
   fires: z.array(point.extend({ until: num, brush: flag.optional(),
     start:num.optional(), origin:point.optional(), ignited:flag.optional(),cells:z.array(point.extend({born:num})).max(240).optional(),nextSpread:num.optional() })).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
+  groundWetness: num.min(0).max(1).optional(),
   ruts: z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),num.min(0).max(.42)])).max(45000).default([]),
   layout: z.int().default(3),
   lift: num.min(-2.8).max(2.8).default(0),

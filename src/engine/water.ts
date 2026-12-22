@@ -40,7 +40,15 @@ void main(){
  float r=waves(p);
  vec2 slope=vec2(waves(p+vec2(.05,0))-r,waves(p+vec2(0,.05))-r);
  float rip=swim*sin(d*15.-time*6.)*exp(-d*.79);
- float n=slope.y*5.+slope.x*2.+rip+rain*.14*sin(field(p*14.)*20.+time*14.);
+ float n=slope.y*5.+slope.x*2.+rip;
+ if(rain>.02){
+   vec2 site=p*2.7;
+   float seed=hash(floor(site));
+   vec2 hit=vec2(.27)+vec2(seed,fract(seed*11.37))*.46;
+   float age=fract(time*(1.15+.45*seed)+seed*4.);
+   float ring=distance(fract(site),hit)-(.045+.39*age);
+   n+=rain*.26*(1.-age)*exp(-abs(ring)*46.)*sin(ring*126.);
+ }
  float shallow=1.-smoothstep(-.2,4.7,depth+.3*n);
  vec3 c=mix(vec3(.033,.14,.205),vec3(.18,.42,.41),shallow);
  c=mix(c,vec3(.155,.24,.13),marsh*.75);

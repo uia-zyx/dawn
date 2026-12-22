@@ -7,7 +7,7 @@ export const weatherTypes = [
   },
   {
     name: "ДОЖДЬ",
-    fog: 0.018,
+    fog: 0.0145,
     light: 0.72,
     color: 0x778b99,
   },
@@ -25,7 +25,7 @@ export const weatherTypes = [
   },
   {
     name: "ГРОЗА",
-    fog: 0.021,
+    fog: 0.0185,
     light: 0.56,
     color: 0x546276,
   },

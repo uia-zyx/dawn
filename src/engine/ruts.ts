@@ -20,3 +20,14 @@ export function pressRut(x:number,z:number,pressure:number) {
   if(ruts.size>maxCells)ruts.delete(ruts.keys().next().value!);
   return {x:i,z:j,delta:to-from};
 }
+
+/** Bilinear contact footprint on the existing height grid; no snapped tire edge. */
+export function rutFootprint(x:number,z:number,pressure:number) {
+  const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j;
+  return [
+    {x:i,z:j,pressure:pressure*(1-u)*(1-v)},
+    {x:i+1,z:j,pressure:pressure*u*(1-v)},
+    {x:i,z:j+1,pressure:pressure*(1-u)*v},
+    {x:i+1,z:j+1,pressure:pressure*u*v},
+  ].filter(p=>p.pressure>0);
+}

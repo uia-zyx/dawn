@@ -1,3 +1,4 @@
+import { drawRain } from "./rainVisual";
 import { clearFireVisuals } from "./fireVisual";
 import {
   campWard,
@@ -117,6 +118,7 @@ function score() {
   }
 }
 export function filmFrame(dt: number) {
+  drawRain();
   clearFireVisuals();
   if (!paused) time += Math.min(0.2, dt);
   if (time >= shotDuration) {

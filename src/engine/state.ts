@@ -29,6 +29,7 @@ export const world = {
   gunshot: 0,
   fuelStock: 0,
   mud: 0,
+  groundWetness: 0,
   footSink: 0,
   lure: undefined as { x: number; z: number; until: number } | undefined,
   difficulty: 1,

@@ -1,8 +1,8 @@
 import { disarmed } from "./episode";
 import { rutAt } from "../engine/ruts";
-import { footingStep, mudDepth } from "../config/offroad";
-import { terrain } from "../engine/region";
-import { sky } from "./weather";
+import { footingStep, mudDepth, tireSoil } from "../config/offroad";
+import { terrain, atBuilding } from "../engine/region";
+
 import { walkStairs } from "../engine/stairs";
 import { swimming } from "../engine/river";
 import { balance } from "../config/balance";
@@ -54,7 +54,7 @@ export function updatePlayer(dt: number) {
       ? balance.sprint
       : balance.walk;
 
-  const mud=world.floor===1&&!world.lift ? Math.min(1,mudDepth(terrain(world.player.x,world.player.z),sky.rain)+rutAt(world.player.x,world.player.z)*.81) : 0;
+  const mud=world.floor===1&&!world.lift&&!atBuilding(world.player,-.4) ? tireSoil(mudDepth(terrain(world.player.x,world.player.z),world.groundWetness),rutAt(world.player.x,world.player.z)*.62) : 0;
   world.mud=mud;
   const wasBogged=world.footSink>.78;
   world.footSink=footingStep(world.footSink,mud,!!world.player.moving,!!running,dt);

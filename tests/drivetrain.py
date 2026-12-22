@@ -86,15 +86,19 @@ with sync_playwright() as api:
     page.wait_for_selector("#carHealth",state="hidden")
     print("PASS vehicle crosses shore, floods, remains stopped across save, driver can exit")
     s=seat(data,-906.0,-973.0,0)
-    s["cars"][0]["bog"]={"sink":.86,"release":0,"last":1}
+    s["cars"][0]["bog"]={"sink":0,"release":0,"last":0}
     s["weatherIndex"]=1
     s["weatherTime"]=999
+    s["groundWetness"]=.92
     load(s)
     page.keyboard.down("w")
-    page.wait_for_timeout(4700)
+    page.wait_for_timeout(12000)
     page.keyboard.up("w")
     key("Escape")
     mud=saved()
+    assert mud["cars"][0]["bog"]["sink"]>.60
+    assert mud["groundWetness"]>=.90
+    assert mud["cars"][0]["mudCoat"]>.03
     assert len(mud["ruts"])>=2,mud["ruts"]
     assert max(r[1] for r in mud["ruts"])>=.08,mud["ruts"]
     load(mud)
@@ -102,6 +106,14 @@ with sync_playwright() as api:
     screenshot("Колеевая грязь")
     key("Escape")
     assert saved()["ruts"]==mud["ruts"]
+    assert saved()["groundWetness"]>=.9
+    assert abs(saved()["cars"][0]["mudCoat"]-mud["cars"][0]["mudCoat"])<.05
+    # The rain front can leave but saturated soil and deep tracks stay.
+    dried=deepcopy(saved());dried["weatherIndex"]=0;dried["weatherTime"]=999
+    load(dried)
+    page.wait_for_timeout(800)
+    key("Escape")
+    assert .7<saved()["groundWetness"]<=dried["groundWetness"]
     assert not errors,errors
     print("PASS wheels excavate wet ground and ruts survive a reload")
     browser.close()

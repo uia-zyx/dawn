@@ -1,7 +1,7 @@
 import { cityDrivers } from "./cityLife";
 import { expeditionFuelPerMeter } from "../config/expedition";
 import { sky } from "./weather";
-import { bogStep, mudDepth, vehicleSpec, type VehicleStyle } from "../config/offroad";
+import { bogStep, mudDepth, tireSoil, combineWheelSoil, vehicleSpec, type VehicleStyle } from "../config/offroad";
 import { elevation, roadDistance, terrain } from "../engine/region";
 import { waterDepth } from "../engine/river";
 import {
@@ -114,7 +114,13 @@ export function updateDriving(dt: number) {
   car.flooded=water>.16;
   const panels=car.panels??emptyPanels();
   const wheelState=wheelHandling(car.wheelsLost??0);
-  const leftRut=rutAt(car.x-c*.88,car.z+s*.88),rightRut=rutAt(car.x+c*.88,car.z-s*.88);
+  const contact=(side:number,axle:number)=>{
+    const x=car.x+side*c+axle*s,z=car.z-side*s+axle*c;
+    const rut=rutAt(x,z), ground=mudDepth(terrain(x,z),world.groundWetness);
+    return {rut,depth:tireSoil(ground,rut)};
+  };
+  const tires=[contact(-.88,-1.25),contact(-.88,1.25),contact(.88,-1.25),contact(.88,1.25)];
+  const leftRut=(tires[0].rut+tires[1].rut)*.5,rightRut=(tires[2].rut+tires[3].rut)*.5;
   const wheelTrack=(leftRut+rightRut)*.5;
   steer+= (panels.right-panels.left)*.22 + (rightRut-leftRut)*.36 + wheelState.pull;
 
@@ -128,22 +134,29 @@ export function updateDriving(dt: number) {
     elevation(car.x, car.z);
   const rough = roadDistance(car.x, car.z) > 4;
   const spec = vehicleSpec(car.style);
-  const depth=Math.min(1,mudDepth(terrain(car.x,car.z),sky.rain)+wheelTrack*1.6);
+  const depth=combineWheelSoil(tires.map(t=>t.depth));
   const effectiveMud=Math.max(depth,water>0&&water<.7 ? .48-.24*water : 0);
   world.mud=depth;
   const wasStuck=(car.bog?.sink??0)>.79;
-  car.bog=bogStep(car.bog??{sink:0,last:0,release:0},effectiveMud,wet.stalled?0:throttle,car.speed,spec.grip,dt);
+  car.bog=bogStep(car.bog??{sink:0,last:0,release:0},effectiveMud,wet.stalled?0:throttle,car.speed,spec.grip*wheelState.grip,dt);
   const stuck=car.bog.sink>.79;
   if(stuck&&!wasStuck) notify("МАШИНА В ГРЯЗИ · чередуйте вперёд и назад");
-  const power=Math.max(.08,1-car.bog.sink*.88)*(car.bog.release>0?1.38:1)*wet.power*(1-panels.front*.49)*wheelState.power;
+  const power=Math.max(.035,1-car.bog.sink*.965)*(car.bog.release>0?1.65:1)*wet.power*(1-panels.front*.49)*wheelState.power;
+  const spinning=throttle!==0&&!wet.stalled;
+  const dirty=(spinning||Math.abs(car.speed)>.3)?depth*(.026+car.bog.sink*.12):0;
+  car.mudCoat=clamp((car.mudCoat??0)+dt*(dirty-(water>.12?.26:sky.rain*.012)),0,1);
   if(throttle&&Math.random()<dt*8){
     if(water>.03)burst(car.x-s*.85,.09,car.z-c*.85,0x91b6bd,3,.75);
-    else if(depth>.56)burst(car.x,.18,car.z,0x514031,2,.8);
+    else if(depth>.34){
+      const side=Math.random()<.5?-.95:.95;
+      burst(car.x+s*-1.28+c*side,.19,car.z+c*-1.28-s*side,
+        depth>.66?0x493729:0x735c44,3,.6+Math.min(2.2,Math.abs(car.speed)*.18+car.bog.sink));
+    }
   }
   car.speed +=
     (throttle * (throttle * car.speed < 0 ? 22 : spec.power) * power -
       grade * 6 -
-      car.speed * ((rough ? 0.83 : 0.16)+depth*1.1+wet.drag+wheelState.drag)) *
+      car.speed * ((rough ? 0.83 : 0.16)+depth*1.1+car.bog.sink*depth*.85+wet.drag+wheelState.drag)) *
     dt;
   car.braking = keys.Space || throttle * car.speed < 0;
   car.wheel = ((car.wheel ?? 0) + ((car.speed+(throttle&&!wet.stalled?throttle*car.bog.sink*4:0))*dt)/.38) % (Math.PI * 2);
@@ -154,7 +167,7 @@ export function updateDriving(dt: number) {
 
   if (keys.Space) car.speed *= Math.exp(-4.5 * dt);
 
-  const limit=spec.top*(1-depth*.48)*(stuck?.23:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23)*wheelState.speed;
+  const limit=spec.top*(1-depth*.48)*(stuck?.12:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23)*wheelState.speed;
   car.speed = clamp(car.speed, -Math.min(10,limit), limit);
 
   let turn = Math.min(1, Math.abs(car.speed) / 4);
@@ -187,7 +200,7 @@ export function updateDriving(dt: number) {
        &&Math.abs(o.z-car.z)<5&&bodyHit(car,o,moveX,moveZ))?.car;
   const hit=other ? null : moveEntity(car,moveX,moveZ,1.05);
   workMud(car,oldX,oldZ,wet.stalled?0:throttle,dt);
-  car.heightOffset = -Math.min(1.9,water*.76)-Math.min(.27,car.bog.sink*.25);
+  car.heightOffset = -Math.min(1.9,water*.76)-Math.min(.37,car.bog.sink*.37);
   if(other&&car.hitCD<=0&&impactSpeed>1){
     const dx=other.x-car.x,dz=other.z-car.z;
     damageCar(car,impactSpeed,dx,dz);
@@ -232,7 +245,7 @@ export function updateDriving(dt: number) {
     }
   }
 
-  if (water<=.04&&Math.abs(car.speed) > 8 && Math.random() < 0.3) {
+  if (water<=.04&&depth<.25&&Math.abs(car.speed) > 8 && Math.random() < 0.3) {
     burst(
       car.x - Math.sin(car.angle) * 1.7,
       0.15,

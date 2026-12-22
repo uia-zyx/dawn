@@ -45,6 +45,7 @@ export function save() {
       waypoints: route.map(({ x, z }) => ({ x, z })),
       expeditionWaypoints: expedition.map(({stops})=>stops),
       cuts: [...excavated],
+      groundWetness: world.groundWetness,
       ruts: [...ruts].map(([key,depth])=>[key,Number(depth.toFixed(3))]),
       seen: world.seen,
       cache: world.cache,
@@ -107,6 +108,7 @@ export function save() {
 export function restore(s: Snapshot) {
   world.people = s.people;
   world.front = s.weatherIndex;
+  world.groundWetness=s.groundWetness ?? ([1,4].includes(s.weatherIndex)? .55:0);
   world.floor = s.floor;
   world.lift = s.lift;
   world.spawnTime = s.spawnTime;

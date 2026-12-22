@@ -1,3 +1,4 @@
+import { WetTerrain } from "./wetTerrain";
 import { campClearing } from "./region";
 import { compoundFloor } from "./compoundPlan";
 import { Material } from "@babylonjs/core/Materials/material";
@@ -18,40 +19,43 @@ import { collected } from "./world";
 import { grassMark } from "./grassMarks";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
-import { grassHeight, habitat, ridgeTone } from "./biomes";
+import { grassHeight, habitat } from "./biomes";
 import { budgetGrass, plantTile, type Card, type RankedPlant } from "./plantDesign";
 import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
 import { streetPatches } from "./streetSurfaces";
+import { cliffStone, mineralGrain, stoneGeometry, type StoneKind } from "./stone";
 const earth = new StandardMaterial("earth", scene);
+new WetTerrain(earth);
 earth.maxSimultaneousLights = 6;
 earth.transparencyMode=Material.MATERIAL_OPAQUE;
 earth.backFaceCulling = false;
 earth.specularColor = Color3.Black();
-const detail = new DynamicTexture("shared-ground-grain", 128, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+const detail = new DynamicTexture("shared-mineral-grain", 256, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
 detail.wrapU=detail.wrapV=Texture.WRAP_ADDRESSMODE;
 detail.anisotropicFilteringLevel=4;
 const textureCtx=detail.getContext();
-const pixels=textureCtx.getImageData(0,0,128,128);
-for(let z=0;z<128;z++) for(let x=0;x<128;x++) {
-  const tau=Math.PI*2/128;
-  const seams=Math.sin(x*tau*5+Math.sin(z*tau*3)*1.3)*Math.cos(z*tau*4);
-  const noise=sample(0xacc012,x,z,39);
-  const grit=noise>.96?13:noise<.04?-18:0;
-  const grey=Math.max(121,Math.min(255,235+grit+Math.round(seams*6)+(noise-.5)*14));
-  const index=(z*128+x)*4;
-  pixels.data[index]=pixels.data[index+1]=pixels.data[index+2]=grey;
+const textureSize=256;
+const pixels=textureCtx.getImageData(0,0,textureSize,textureSize);
+for(let z=0;z<textureSize;z++)for(let x=0;x<textureSize;x++){
+  const index=(z*textureSize+x)*4;
+  pixels.data[index]=pixels.data[index+1]=pixels.data[index+2]=mineralGrain(x/textureSize,z/textureSize);
   pixels.data[index+3]=255;
 }
 textureCtx.putImageData(pixels,0,0);
 detail.update();
 earth.diffuseTexture=detail;
+const stoneCounts = new WeakMap<Chunk,number>();
+export function syncStoneMeshes(c:Chunk) {
+  const count=c.objects.reduce((n,prop)=>n+Number(prop.type==="rock"),0);
+  if(count!==stoneCounts.get(c))landscape(c);
+}
 export function landscape(c: Chunk) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
   const mats:RankedPlant[]=[], accents:RankedPlant[]=[];
-  const ridges:Array<{kind:"rock"|"snow";noise:number;patch:number;vertex:number}>=[];
+  const ridges:Array<{kind:"rock"|"snow";patch:number;vertex:number}>=[];
   const plots = sites.filter(
     (s) => Math.max(Math.abs(s.x-c.x0-16),Math.abs(s.z-c.z0-16)) < Math.max(48,s.compound?s.radius+22:0),
   );
@@ -64,7 +68,7 @@ export function landscape(c: Chunk) {
     uvs: number[] = [];
   const vertex = (x: number, y: number, z: number, col: number, l: number) => {
     positions.push(x, y, z);
-    uvs.push(x/8,z/8);
+    uvs.push((x+y*.52)/6.5,(z+y*.34)/6.5);
     colors.push(
       (((col >> 16) & 255) * l) / 255,
       (((col >> 8) & 255) * l) / 255,
@@ -103,7 +107,7 @@ export function landscape(c: Chunk) {
       const cultivated = field && furrow(field,x,z);
       const kind=habitat({...t,h:y});
       if(!t.surface&&!pad&&!road&&(kind==="rock"||kind==="snow"))
-        ridges.push({kind,noise:sample(seed,x,z,311),patch:t.patch,vertex:positions.length/3});
+        ridges.push({kind,patch:t.patch,vertex:positions.length/3});
       const civic=t.surface==="courtyard"||t.surface==="plaza"||t.surface==="promenade"?t.surface:undefined;
       const urbanYard=t.edge>=0&&plots.some(p=>p.urban&&Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<=p.radius+4);
       const complex=pad?plots.find(p=>p.compound&&Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=p.radius):undefined;
@@ -174,55 +178,74 @@ export function landscape(c: Chunk) {
       }
     }
   }
-  // Angular details share the terrain mesh. One seed-controlled cluster per
-  // patch, not a row of cubes or a new draw call per rock.
+  // Large stones reuse their old collision/HP object, but geometry joins
+  // the terrain draw call; neither meadow rocks nor scree create meshes.
+  const groundY=(x:number,z:number)=>{
+    const u=clamp(x-c.x0,0,31.999),v=clamp(z-c.z0,0,31.999);
+    const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=(i*33+j)*3+1;
+    const nw=positions[k],ne=positions[k+99],sw=positions[k+3],se=positions[k+102];
+    return a+b<=1?nw+a*(ne-nw)+b*(sw-nw):se+(1-a)*(sw-se)+(1-b)*(ne-se);
+  };
+  const groundVertices=positions.length;
+  const boulder=(x:number,z:number,rx:number,rz:number,h:number,kind:StoneKind)=>{
+    const at=positions.length/3, base=groundY(x,z);
+    const rock=stoneGeometry(seed,x,z,rx,rz,h,kind,lowPower);
+    for(let i=0;i<rock.vertices.length;i++){
+      const [dx,dy,dz,col]=rock.vertices[i];
+      const y=dy<0?Math.min(base,groundY(x+dx,z+dz)):base;
+      vertex(x+dx,y+dy,z+dz,col,1);
+      const uv=2*(at+i);
+      uvs[uv]=rock.uvs[i*2];uvs[uv+1]=rock.uvs[i*2+1];
+    }
+    for(const idx of rock.triangles)indices.push(at+idx);
+  };
+  let meadow=0;
+  for(const rock of c.objects)if(rock.type==="rock"){
+    boulder(rock.x,rock.z,rock.w*.58,rock.d*.57,rock.height,"meadow");
+    meadow++;
+  }
+  stoneCounts.set(c,meadow);
   let rocks=0;
-  const rockBudget=lowPower?22:47;
-  for(let i=1;i<31&&rocks<rockBudget;i+=2) for(let j=1;j<31&&rocks<rockBudget;j+=2){
+  const rockBudget=lowPower?18:35;
+  for(let i=1;i<31&&rocks<rockBudget;i+=2)for(let j=1;j<31&&rocks<rockBudget;j+=2){
     const x=c.x0+i,z=c.z0+j,k=i*33+j;
-    const t=c.groundSamples[i*32+j], y=positions[k*3+1];
+    const t=c.groundSamples[i*32+j],y=positions[k*3+1];
     const kind=habitat({...t,h:y});
     if((kind!=="rock"&&kind!=="snow")||excavated.has(cell(x,z)))continue;
     const roll=sample(seed,x,z,782);
-    if(roll< .86-Math.max(0,t.patch)*.13)continue;
-    rocks++;
-    const cx=x+.2+sample(seed,x,z,785)*.75, cz=z+.2+sample(seed,x,z,786)*.75;
+    if(roll<.87-Math.max(0,t.patch)*.14)continue;
+    const cx=x+.2+sample(seed,x,z,785)*.75,cz=z+.2+sample(seed,x,z,786)*.75;
     const slab=sample(seed,x,z,791);
-    const size=.27+slab*.87+(slab>.93&&y>20?.82:0);
-    const peak=size*(.35+sample(seed,x,z,783)*.51);
-    const turn=sample(seed,x,z,784)*Math.PI*2;
-    const at=positions.length/3, base=kind==="snow"?0x697b87:0x55575c;
-    for(let n=0;n<5;n++){
-      const a=turn+n*Math.PI*2/5;
-      const r=size*(.69+.38*sample(seed,x,z,792+n));
-      vertex(cx+Math.cos(a)*r,y-.07,cz+Math.sin(a)*r,base,.9);
-    }
-    for(let n=0;n<5;n++){
-      const a=turn+n*Math.PI*2/5+.14;
-      const r=size*(.48+.31*sample(seed,x,z,814+n));
-      vertex(cx+Math.cos(a)*r,y+peak*(.51+sample(seed,x,z,822+n)*.20),
-        cz+Math.sin(a)*r,kind==="snow"&&n%3!==0?0xc1ced3:base,1);
-    }
-    vertex(cx+size*.22,y+peak,cz-size*.13,kind==="snow"?0xe7eded:0x85858a,1);
-    for(let n=0;n<5;n++){
-      const next=(n+1)%5;
-      indices.push(at+n,at+5+n,at+next,at+next,at+5+n,at+5+next,
-        at+5+n,at+10,at+5+next);
-    }
+    const size=.21+slab*.74+(slab>.885&&y>20?.42:0);
+    const stretch=.68+sample(seed,x,z,804)*.53;
+    const face=size*(.35+sample(seed,x,z,783)*.56);
+    boulder(cx,cz,size,stretch*size,face,kind==="snow"?"snow":"scree");
+    rocks++;
   }
   VertexData.ComputeNormals(positions, indices, normals);
-  for (let i = 0; i < normals.length; i += 3)
+  for (let i = 0; i < groundVertices; i += 3)
     if (normals[i + 1] < 0) {
       normals[i] *= -1;
       normals[i + 1] *= -1;
       normals[i + 2] *= -1;
     }
   for(const entry of ridges){
-    const c=ridgeTone(entry.kind,normals[entry.vertex*3+1],entry.noise,entry.patch);
+    const pos=entry.vertex*3,x=positions[pos],y=positions[pos+1],z=positions[pos+2];
+    const border=x===c.x0||x===c.x0+32||z===c.z0||z===c.z0+32;
+    const corner=c.corners[entry.vertex];
+    // Different tiles average different sets of faces. At shared, untouched
+    // rock edges derive the same world-space normal from both sides instead.
+    if(border&&corner&&Math.abs(corner.h-y-.025)<.09){
+      const vx=terrain(x-1,z).h-terrain(x+1,z).h;
+      const vz=terrain(x,z-1).h-terrain(x,z+1).h;
+      const len=Math.hypot(vx,2,vz);
+      normals[pos]=vx/len;normals[pos+1]=2/len;normals[pos+2]=vz/len;
+    }
+    const tone=cliffStone(seed,x,y,z,normals[pos+1],entry.patch,entry.kind==="snow");
     const i=entry.vertex*4;
-    colors[i]=((c>>16)&255)/255;
-    colors[i+1]=((c>>8)&255)/255;
-    colors[i+2]=(c&255)/255;
+    colors[i]=((tone>>16)&255)/255;
+    colors[i+1]=((tone>>8)&255)/255;
+    colors[i+2]=(tone&255)/255;
   }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 32; j++) {

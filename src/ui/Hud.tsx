@@ -145,7 +145,7 @@ export function Hud() {
           {new Date(w.dayTime * 3600000).toISOString().slice(11, 16)} ·{" "}
           {weatherTypes[w.weatherIndex].name} · {w.air}°
           {sheltered() && " · ПОД КРЫШЕЙ"}
-          {w.mud > .38 && !sheltered() && <><br/>{c && (c.bog?.sink ?? 0) > .79 ? "КОЛЁСА В ГРЯЗИ" : !c && w.footSink>.78 ? "НОГИ ВЯЗНУТ" : "ГРЯЗЬ"}</>}
+          {(w.mud > .38 || (c?.bog?.sink??0)>.79) && !sheltered() && <><br/>{c && (c.bog?.sink ?? 0) > .79 ? "КОЛЁСА В ГРЯЗИ" : !c && w.footSink>.78 ? "НОГИ ВЯЗНУТ" : "ГРЯЗЬ"} · {Math.round((c ? Math.max(w.mud,c.bog?.sink??0):w.mud)*100)}%</>}
           <br />{area} · X {Math.floor(p.x)}　Z {Math.floor(p.z)}
         </div>
       </div>

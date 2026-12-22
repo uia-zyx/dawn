@@ -33,7 +33,7 @@ test("roads stay driveable; continuous throttle bogs a low-grip car, rocking fre
   let bog={sink:0,last:0,release:0};
   for(let i=0;i<140;i++) bog=bogStep(bog,depth,1,1,1,.04);
   expect(bog.sink).toBeGreaterThan(.79);
-  for(let i=0;i<4;i++) bog=bogStep(bog,depth,i%2?1:-1,1,1,.12);
+  for(let i=0;i<125;i++) bog=bogStep(bog,depth,Math.floor(i/30)%2?1:-1,1,1,.04);
   expect(bog.sink).toBeLessThan(.5);
   let feet=0;
   for(let i=0;i<80;i++) feet=footingStep(feet,depth,true,true,.04);

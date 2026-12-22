@@ -18,6 +18,7 @@ export interface Car extends Point {
   exploded?: boolean;
   fuel: number;
   style?: import("../config/offroad").VehicleStyle;
+  mudCoat?: number;
   bog?: import("../config/offroad").Bog;
   panels?: import("../config/vehiclePhysics").Panels;
   waterlog?: number;

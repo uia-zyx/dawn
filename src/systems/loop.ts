@@ -22,7 +22,8 @@ import { updatePlayer } from "../systems/player";
 import { updateZombies } from "../systems/infected";
 import { updateDrops } from "../systems/drops";
 import { updateVehicleDebris } from "./vehicles";
-import { updateWeather } from "../systems/weather";
+import { groundWetnessStep } from "../config/offroad";
+import { sky, updateWeather } from "../systems/weather";
 import { renderModels } from "../engine/models";
 import { updateCamera } from "../engine/camera";
 import { updateHUD } from "../systems/hud";
@@ -65,6 +66,7 @@ export function loop(now: number) {
     world.elapsed += dt;
 
     updateWeather(dt);
+    world.groundWetness=groundWetnessStep(world.groundWetness,sky.rain,sky.storm,dt);
     if(!episodeActive(world.episode))updateZone();
     if(!peaceful(world.episode))updateVitals(dt);
     if (world.state !== "playing") return;

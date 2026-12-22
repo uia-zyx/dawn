@@ -1,3 +1,4 @@
+import { blendRainFilm } from "../config/rainSurface";
 import { terrain, elevation } from "../engine/region";
 import { isMountain, localPrecipitation } from "../engine/biomes";
 import { scene } from "../engine/render";
@@ -12,6 +13,7 @@ export const sky = {
   light: 1,
   rgb: [0.57, 0.75, 0.83],
   rain: 0,
+  wetness: 0,
   snow: 0,
   storm: 0,
   cold: 0,
@@ -44,6 +46,7 @@ export function initializeWeatherView() {
   scene.fogDensity=front.fog;
   sky.rain=Number(world.weatherIndex===1||world.weatherIndex===4);
   sky.snow=Number(world.weatherIndex===2);
+  sky.wetness=sky.rain*.73;
   sky.rgb=[(front.color>>16&255)/255,(front.color>>8&255)/255,(front.color&255)/255];
   scene.fogColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2]);
   scene.clearColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2],1);
@@ -95,6 +98,7 @@ export function updateWeather(dt: number) {
     (Number(world.weatherIndex === 1 || world.weatherIndex === 4) - sky.rain) *
     blend;
   sky.snow = mountain ? sky.snow + (Number(world.weatherIndex === 2) - sky.snow) * blend : 0;
+  sky.wetness = blendRainFilm(sky.wetness, sky.rain, dt);
   const rgb = [16, 8, 0].map(
     (shift, i) =>
       (sky.rgb[i] +=
@@ -129,11 +133,11 @@ export function updateWeather(dt: number) {
     for (let i = 0; i < weatherParticles.length; i++) {
       const ratio = (i + 0.5) / weatherParticles.length,
         snow = ratio < sky.snow;
-      if (!snow && ratio < 1 - sky.rain) continue;
+      if (!snow) continue;
       const p = weatherParticles[i];
-      p.y -= dt * (snow ? 2.7 : 20);
+      p.y -= dt * 2.7;
       p.x +=
-        dt * ((snow ? 0.7 : 3.5) + Math.sin(world.elapsed * 0.47 + p.y * 0.35));
+        dt * (0.7 + Math.sin(world.elapsed * 0.47 + p.y * 0.35));
 
       if (p.y < 0) {
         p.y = rand(15, 20);
