@@ -16,7 +16,13 @@ const rooms:Record<number,RoomSlot[]>={
 export function authoredRoom(site:Point&{radius:number},quest:number):AuthoredProp[]{
   return (rooms[quest]??[]).map(({side,row,...rest})=>({
     ...rest,x:site.x+side*site.radius,z:site.z+row*site.radius,
-  })).filter(p=>Math.abs(p.x-site.x)-p.w*.5>=1.8&&
+  })).filter(p=>{
+    // The existing stair system switches between x = -2.8 and -1.25m with
+    // approaches just beyond z = 0 and 4. Reserve that volume on floor 1.
+    const overlapsStair=[-2.8,-1.25].some(l=>Math.abs(p.x-site.x-l)<p.w*.5+1.02&&
+      p.z-site.z+p.d*.5>-.9&&p.z-site.z-p.d*.5<5.4);
+    return !overlapsStair&&Math.abs(p.x-site.x)-p.w*.5>=1.8&&
     Math.abs(p.x-site.x)+p.w*.5<=site.radius-.5&&
-    Math.abs(p.z-site.z)+p.d*.5<=site.radius-.5);
+    Math.abs(p.z-site.z)+p.d*.5<=site.radius-.5;
+  });
 }

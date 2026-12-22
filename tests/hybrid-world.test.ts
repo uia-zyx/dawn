@@ -51,3 +51,10 @@ test("six hand-designed story rooms leave the center and door unobstructed",()=>
   }
   expect(authoredRoom({x:70,z:80,radius:8},1).map(p=>p.type)).not.toEqual(authoredRoom({x:70,z:80,radius:8},2).map(p=>p.type));
 });
+test("small scripted rooms do not block alternating stair approaches",()=>{
+  for(const r of [6,8,10,12])for(const i of [1,2,3,5,8,11]){
+    for(const p of authoredRoom({x:0,z:0,radius:r},i)){
+      expect([-2.8,-1.25].some(l=>Math.abs(p.x-l)<p.w*.5+1.02&&p.z+p.d*.5>-.9&&p.z-p.d*.5<5.4)).toBe(false);
+    }
+  }
+});
