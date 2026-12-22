@@ -1,0 +1,46 @@
+#renderer-status {
+  position: fixed;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #eadcc4;
+  font: 600 13px/1.5 system-ui, sans-serif;
+  letter-spacing: .035em;
+  text-shadow: 0 1px 3px #000;
+  background: #10191bed;
+  border: 1px solid #a68d6166;
+  padding: 11px 17px;
+  min-width: 180px;
+  text-align: center;
+  pointer-events: none;
+  border-radius: 6px;
+  box-shadow: 0 5px 25px #0008;
+}
+#renderer-status[data-waiting="true"]::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 10px;
+  height: 10px;
+  margin-right: 9px;
+  border-radius: 50%;
+  border: 2px solid #9a8b6f66;
+  border-top-color: #e9c892;
+  animation: renderer-spin .9s linear infinite;
+}
+#renderer-status[data-waiting="false"] {
+  top: auto;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 400;
+  opacity: .8;
+  padding: 5px 10px;
+}
+@keyframes renderer-spin {to {transform: rotate(360deg);}}
+@media (prefers-reduced-motion: reduce) {#renderer-status[data-waiting="true"]::before {animation:none;}}
+
+/* Rendering is suspended behind the game menu: preserve its controls. */
+body:has(#menu) #renderer-status {display:none;}

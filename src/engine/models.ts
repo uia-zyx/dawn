@@ -173,7 +173,8 @@ type Joint={x:number;y:number;z:number};
 const joint=(x:number,y:number,z:number):Joint=>({x,y,z});
 const blendJoint=(a:Joint,b:Joint,t:number)=>joint(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);
 
-export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;visualCoat?:number}, zombie = false, player=e===world.player) {
+export type FilmGesture={walk?:number;gesture?:number;lean?:number;nod?:number;clipboard?:boolean};
+export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;visualCoat?:number;filmGesture?:FilmGesture}, zombie = false, player=e===world.player) {
   if(zombie)return drawInfected(e);
   const seat=player?seatPose():undefined;
   if(seat)e={...e,x:seat.x,z:seat.z,angle:seat.angle,
@@ -185,10 +186,11 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
   const near=film||Math.abs(e.x-world.player.x)+Math.abs(e.z-world.player.z)<(lowPower?18:29);
   const weapon=weapons[world.currentWeapon];
   const elapsed=film?e.step/9:world.elapsed;
+  const performance=film?e.filmGesture:undefined;
   const meleeAge=elapsed-(a?.meleeAt??-1e6);
   const hurtAge=elapsed-(a?.hurtAt??-1e6);
   const pose=humanPose({time:elapsed+(player?0:(e.outfit??0)*.39), phase:a?.phase??e.step,
-    move:a?.move??(e.moving?1:0),run:a?.run??(film&&e.moving?.74:0),
+    move:a?.move??performance?.walk??(e.moving?1:0),run:a?.run??0,
     low:a?.low??0,swim:a?.swim??0,strafe:a?.strafe??0,forward:a?.forward??1,
     aim:!civilian?(player?a?.aim??0:.68):0,
     reload:player&&world.reloadTime>0?1-world.reloadTime/weapon.reload:0,
@@ -224,12 +226,13 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
     const y=p.y-center.y,z=p.z-center.z,c=Math.cos(pitch),s=Math.sin(pitch);
     return joint(p.x,center.y+y*c-z*s,center.z+y*s+z*c);
   };
+  const lean=pose.lean+(performance?.lean??0);
   const chest=(x:number,y:number,z:number)=>{
-    const p=rotate(joint(x,y,z),seat ? -.08+seat.swing*.38 : pose.lean,joint(0,.71,0));
+    const p=rotate(joint(x,y,z),seat ? -.08+seat.swing*.38 : lean,joint(0,.71,0));
     return seat?joint(p.x,p.y+pose.bob*.35,p.z):joint(p.x+pose.sway,p.y+pose.bob-pose.drop,p.z);
   };
   const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number,skinSurface=false)=>
-    put(chest(x,y,z),w,h,d,col,seat?-.08+seat.swing*.38:pose.lean,0,skinSurface);
+    put(chest(x,y,z),w,h,d,col,seat?-.08+seat.swing*.38:lean,0,skinSurface);
   const bone=(a:Joint,b:Joint,w:number,d:number,col:number)=>{
     if(a.y>b.y)[a,b]=[b,a];
     const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,length=Math.hypot(x,y,z);
@@ -303,7 +306,10 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
   const cap=e.headwear??(!civilian?0x455842:look.haircut===5?outfit.cap:undefined);
   for(const p of voxelHead({skin,hair:look.hair,cut:look.haircut,face:look.face,cap,
     beard:look.beard,hero:!civilian},near))
-    b(p.x,1.538+p.y,p.z,p.w,p.h,p.d,p.color,p.skin);
+    if(performance?.nod){
+      const h=rotate(joint(p.x,1.538+p.y,p.z),performance.nod,joint(0,1.30,0));
+      put(chest(h.x,h.y,h.z),p.w,p.h,p.d,p.color,lean+performance.nod,0,p.skin);
+    }else b(p.x,1.538+p.y,p.z,p.w,p.h,p.d,p.color,p.skin);
   if(civilian){
     if(look.style==="coat"){
       b(0,.77,0,.529*look.build,.41,.362,shirt);
@@ -374,6 +380,11 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
       const stroke=pose.stroke(s);
       hand=blendJoint(hand,chest(stroke.x,stroke.y,stroke.z),pose.guard);
     }
+    if(performance?.clipboard&&!seat){
+      const g=performance.gesture??0;
+      hand=s<0?blendJoint(hand,chest(-.24,.99,.34),1):
+        blendJoint(hand,chest(.24,1.03+g*.14,.38+g*.30),1);
+    }
     if(seat)hand=seat.kind==="swing"
       ?chest(s*.34,1.14,.20):chest(s*.22,.79,.34);
     const elbow=blendJoint(shoulder,hand,.55);
@@ -383,6 +394,12 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
     put(hand,.126,.133,.139,skin,pose.lean,0,true);
   }
 
+  if(performance?.clipboard){
+    b(-.185,1.08,.365,.255,.32,.045,0x806344);
+    b(-.185,1.08,.392,.216,.269,.012,0xe5dcc4);
+    b(-.185,1.207,.407,.115,.038,.014,0x808784);
+    for(let i=0;i<4;i++)b(-.185,1.135-i*.046,.402,.145+(i%2)*.02,.010,.009,0x8c8270);
+  }
   if(held){
     const gun=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>
       put(mount(x,y,z),w,h,d,col,pose.lean+gunPitch);
@@ -504,7 +521,7 @@ export function renderModels() {
     if(Math.abs(world.player.x-p.x)<p.w*.5+1&&Math.abs(world.player.z-p.z)<p.d*.5+1)continue;
     const h=elevation(p.x,p.z);
     for(let i=0;i<=7;i++)dynamic.box(p.x,h+p.h+i*.13,p.z,p.w-i*.68,.17,p.d+.50,
-      p.color+(i%2?0x030403:0));
+      p.color+(i%2?0x030403:0),0,0,0,"fabric");
   }
   if(!disarmed())drawZones();
   drawFires();
@@ -522,8 +539,9 @@ export function renderModels() {
         if(!s.stair&&floor!==world.floor)continue;
         if(s.stair&&Math.abs(s.stair.lower-world.floor)>1)continue;
       } else if(floor!==1||s.stair)continue;
-      const i = s.id,
-        npc = { ...s, type: "civilian", outfit: i, heightOffset:survivorHeight(s) };
+      const i = s.id, patient=scriptActor(i), medic=patient?.name==="Нина",
+        npc = { ...s, type: "civilian", outfit: medic?2:i, heightOffset:survivorHeight(s),
+          ...(medic?{headwear:0xc3b89f,visualCoat:0xc9c5ac}:{}) };
       if (s.hp <= 0) {
         localBody(npc, 0, 0.24, 0, 0.72, 0.44, 1.52, 0x35454d);
         localBody(npc, 0, 0.27, 0.87, 0.5, 0.5, 0.5, 0xd3986b);
@@ -531,11 +549,17 @@ export function renderModels() {
         localBox(npc, 0, 0.53, 0, 0.14, 0.06, 0.52, 0xed4638);
         continue;
       }
-      const patient=scriptActor(s.id);
       if(patient?.patient&&dist(s,patient)<.55&&!s.moving){
-        localBody(npc,0,.99,-.67,.43,.32,.44,0xd9ae85);
-        localBody(npc,0,.99,.31,.82,.26,1.48,0x949e81);
-        localBox(npc,0,.94,-.63,.66,.12,.59,0xd4d7ba);
+        const skin=humanLook(i).skin, breath=Math.sin(world.elapsed*1.9+i)*.012;
+        localBox(npc,0,.88,-.65,.66,.12,.53,0xd4d7ba);
+        localBox(npc,0,1.025,-.67,.43,.32,.44,skin,1,true,0,0,true,true,"fabric");
+        localBox(npc,0,1.18,-.82,.44,.022,.14,humanLook(i).hair);
+        for(const a of [-1,1]){
+          localBox(npc,a*.10,1.188,-.64,.065,.016,.034,0x493d31);
+          localBox(npc,a*.35,1.021+breath,-.18,.15,.13,.30,skin,1,true,0,0,true,true,"fabric");
+        }
+        localBody(npc,0,1.031+breath,.28,.84,.21,1.22,0x949e81);
+        localBox(npc,0,1.146+breath,-.21,.81,.032,.18,0xb3bfa8);
         continue;
       }
       if(isCampSeated(s)){paintSeated(s,localBody,localBox);continue;}

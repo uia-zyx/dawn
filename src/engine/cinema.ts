@@ -6,11 +6,12 @@ import {
   openingCrash,
   radioFrame,
 } from "../config/filmBlocking";
-import { drawFrame, armFrameCheck } from "./frame";
+import { drawFrame, armFrameCheck, canAdvanceFrame } from "./frame";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { sequence, type Shot } from "../config/film";
-import { subtitleDuration } from "../config/filmTiming";
+import { cinematicDuration } from "../config/filmTiming";
+import {drawWardPatient} from "./wardPatient";
 import { world as w } from "./state";
 import { useUI } from "../ui/store";
 import { scene, structures, dynamic, camera, lowPower } from "./render";
@@ -19,7 +20,7 @@ import {
   filmAltitude as altitude,
   filmLight,
 } from "./filmLight";
-import { drawPerson, localBox } from "./models";
+import { drawPerson, localBox, type FilmGesture } from "./models";
 import { keys } from "../systems/input";
 import { suspendGameplayLights } from "./lighting";
 import { noise, sound, tone } from "../systems/audio";
@@ -35,6 +36,8 @@ let lens: FreeCamera,
   beat = -1;
 let done: () => void;
 let cues = 0;
+let filmLast=0;
+let progressSecond=-1;
 export function playFilm(chapter: number, after: () => void) {
   shots = sequence(chapter, w.choices, w.ending);
   lens ??= new FreeCamera("film", Vector3.Zero(), scene);
@@ -66,21 +69,26 @@ export function toggleFilmPause() {
   const film = useUI.getState().film;
   if (w.state !== "film" || !film) return;
   paused = !paused;
+  filmLast=performance.now();
   useUI.setState({ film: { ...film, paused } });
 }
 export function nextShot(skip = false) {
   if (w.state !== "film") return;
   time = 0;
+  filmLast=performance.now();
+  progressSecond=-1;
   beat = -1;
   cues = 0;
-  document.getElementById("film")?.removeAttribute("data-blackout");
+  const overlay=document.getElementById("film");
+  overlay?.removeAttribute("data-blackout");
+  overlay?.style.setProperty("--film-progress","0");
   index++;
   if (!skip && shots[index]) {
+    armFrameCheck();
     const [, heading, subtitle] = shots[index];
-    shotDuration =
-      shots[index][0] === "crash" ? 10 : subtitleDuration(subtitle);
+    shotDuration = cinematicDuration(shots[index][0],subtitle);
     useUI.setState({
-      film: { heading, subtitle, index, total: shots.length, paused },
+      film: { heading, subtitle, index, total: shots.length, paused, remaining:Math.ceil(shotDuration) },
     });
     return;
   }
@@ -110,7 +118,19 @@ function score() {
 export function filmFrame(dt: number) {
   drawRain();
   clearFireVisuals();
-  if (!paused) time += Math.min(0.2, dt);
+  // Do not spend the dialogue while the first shader variants are linking.
+  // Time follows the clock, not the number of frames. Bound tab/resume gaps.
+  const now=performance.now();
+  const elapsed=filmLast?Math.min(.5,Math.max(0,(now-filmLast)/1000)):dt;
+  filmLast=now;
+  if (!paused && !document.hidden && canAdvanceFrame()) time += elapsed;
+  const remaining=Math.max(0,Math.ceil(shotDuration-time));
+  if(remaining!==progressSecond){
+    progressSecond=remaining;
+    const card=useUI.getState().film;
+    if(card)useUI.setState({film:{...card,remaining}});
+  }
+  document.getElementById("film")?.style.setProperty("--film-progress",Math.min(1,time/shotDuration).toFixed(4));
   if (time >= shotDuration) {
     nextShot();
     return;
@@ -154,6 +174,7 @@ export function filmFrame(dt: number) {
     run = false,
     outfit = 7,
     medic = false,
+    gesture?:FilmGesture,
   ) => {
     const person = {
       x,
@@ -164,6 +185,7 @@ export function filmFrame(dt: number) {
       step: (reducedMotion ? 0 : time) * 9 + x,
       moving: run,
       outfit,
+      filmGesture:gesture,
       ...(medic?{headwear:0xc3b89f,visualCoat:0xc9c5ac}:{}),
     };
     drawPerson(person, kind === "infected");
@@ -488,8 +510,20 @@ export function filmFrame(dt: number) {
     box(-4, 2, 0, 0.53, 4.2, 6.1, 0x4d5650);
     box(0, 0.39, 0.03, 1.56, 0.28, 2.92, 0x414844);
     box(0, 0.59, 0.03, 1.5, 0.25, 2.88, 0xb7bda0);
-    box(0, 0.81, 0.39, 1.31, 0.26, 1.99, 0x889c83);
-    box(0, 0.79, -0.99, 0.86, 0.14, 0.63, 0xe3dbc1);
+    // Mattress under the patient; only the lower half is covered.
+    box(0, .805, .66, 1.31, .23, 1.49, 0x9cae99,0,0,0,"fabric");
+    box(0, .795, -1.01, .85, .135, .63, 0xe6e1d1,0,0,0,"fabric");
+    // Layered quilt folds along the sides, not eight bars across the face.
+    box(0,.922,.71,1.28,.032,1.36,0xa5b59f,0,0,0,"fabric");
+    box(0,.942,.006,1.29,.047,.12,0xb1c1ab,0,0,0,"fabric");
+    for(let i=0;i<5;i++){
+      const z=.2+i*.225;
+      box(0,.945,z,1.23,.009,.012,0x869b89,0,0,0,"fabric");
+    }
+    for(const side of [-1,1]){
+      box(side*.661,.817,.67,.035,.20,1.41,0x829783,0,0,0,"fabric");
+      box(side*.61,.934,.65,.025,.018,1.36,0xbac6b1,0,0,0,"fabric");
+    }
     if (camp) {
       // The protagonist's bedside and the occupied neighboring beds share the frame.
       for (const x of [-2.3, 2.45]) {
@@ -521,70 +555,37 @@ export function filmFrame(dt: number) {
         bedside.walking,
         2,
         true,
+        {walk:bedside.walkAmount,gesture:bedside.gesture,
+          lean:bedside.gesture*.17,
+          nod:reducedMotion?-.08:-.06+bedside.gesture*.06+Math.sin(time*2.8)*.04,
+          clipboard:true},
       );
-      const chart = {
-        x: bedside.ninaX,
-        z: bedside.ninaZ,
-        angle: bedside.ninaYaw,
-      };
-      localBox(chart, 0.27, 1.03, 0.31, 0.25, 0.32, 0.05, 0x8c704e);
-      localBox(chart, 0.27, 1.03, 0.342, 0.19, 0.25, 0.024, 0xd8d4b8);
-      localBox(chart, 0.27, 1.154, 0.355, 0.12, 0.027, 0.027, 0x717977);
       if (!paused && time >= 0.88 && !(cues & 4)) {
         cues |= 4;
         sound(470, 0.15, 0.043, "sine");
       }
     }
-    const breath = reducedMotion ? 0 : 0.028 * Math.sin(time * 2.5);
-    box(0, 0.93 + breath, -0.97, 0.43, 0.33, 0.41, 0xb8886e);
-    box(0, 1.071 + breath, -1.05, 0.44, 0.1, 0.29, 0x443028);
-    for (const x of [-0.105, 0.105])
-      box(
-        x,
-        0.979 + breath,
-        -0.756,
-        0.092,
-        (camp ? bedside.eyesOpen : reducedMotion || time >= 0.32)
-          ? 0.032
-          : 0.012,
-        0.016,
-        0x463533,
-      );
-    box(0, 0.934 + breath, -0.747, 0.072, 0.051, 0.067, 0xb58264);
-    for (let k = 0; k < 8; k++)
-      box(
-        -0.51 + k * 0.145,
-        0.945,
-        -0.41,
-        0.054,
-        0.013,
-        1.42,
-        k % 2 ? 0x889c83 : 0x798c78,
-      );
-    box(0.64, 0.84, -0.36, 0.18, 0.16, 0.48, 0xb48b72);
-    box(0.64, 0.929, -0.3, 0.19, 0.035, 0.086, 0xdedbc3);
+    drawWardPatient(camp?bedside:campWard(.08,true),time,reducedMotion);
+    // IV stand with a visible fluid bag and tubing, kept off the actor's face.
+    box(-1.43,.035,.96,.46,.045,.45,0x7d8171,0,0,0,"metal");
+    box(-1.43,1.31,.96,.06,2.52,.06,0x8f9b9b,0,0,0,"metal");
+    box(-1.31,2.50,.96,.28,.05,.05,0x8f9b9b,0,0,0,"metal");
+    box(-1.18,2.22,.96,.21,.33,.13,0xc0cfb8,0,0,0,"plastic");
+    box(-1.18,2.12,.96,.185,.12,.112,0xa3b8a2,0,0,0,"plastic");
+    box(-1.18,1.64,.96,.012,.82,.014,0xd3cdb3,0,0,0,"plastic");
     for (const x of [-0.61, 0.61]) {
       box(x, 0.22, -0.92, 0.1, 0.45, 0.12, 0x726f62);
       box(x, 0.22, 1.05, 0.1, 0.45, 0.12, 0x726f62);
       box(x, 0.66, 1.17, 0.06, 0.36, 0.04, 0x89887a);
     }
     box(0, 0.86, 1.17, 1.25, 0.04, 0.05, 0x89887a);
-    box(-1.35, 0.03, 0.87, 0.43, 0.04, 0.44, 0x777663);
-    box(1.38, 0.73, -0.6, 0.69, 1.24, 0.91, 0x6f6552);
-    box(1.29, 1.41, -0.5, 0.36, 0.065, 0.37, 0xe5d2a4);
-    box(1.49, 1.49, -0.52, 0.2, 0.16, 0.19, 0x9b6949);
-    box(1.49, 1.576, -0.52, 0.16, 0.023, 0.15, 0x372c29);
-    box(1.615, 1.5, -0.52, 0.074, 0.071, 0.036, 0x9b6949);
-    for (let i = 0; i < 4; i++)
-      box(
-        1.26,
-        1.445,
-        -0.6 + i * 0.04,
-        0.14 + (i % 2) * 0.03,
-        0.004,
-        0.009,
-        0x8a6e58,
-      );
+    box(1.55, .50, -.91, .69, .91, .85, 0x6f6552);
+    box(1.55,.976,-.91,.73,.041,.88,0x9d8b72,0,0,0,"wood");
+    box(1.40, 1.014, -.84, .31,.034,.31,0xe5d2a4,0,0,0,"fabric");
+    box(1.68, 1.081,-.92,.17,.17,.17,0x9b6949,0,0,0,"plastic");
+    box(1.68,1.17,-.92,.135,.015,.135,0x372c29);
+    box(1.78,1.095,-.92,.065,.065,.035,0x9b6949,0,0,0,"plastic");
+    for(let i=0;i<4;i++)box(1.40,1.036,-.96+i*.048,.21,.006,.009,0x8a6e58);
     for (let i = 0; i < 6; i++) {
       box(-3.74, 2.6, 0.21 - i * 0.34, 0.02, 0.57, 0.3, 0x898f76);
       box(-3.68, 2.47, 0.21 - i * 0.34, 0.1, 0.014, 0.29, 0x5a675b);
@@ -592,8 +593,6 @@ export function filmFrame(dt: number) {
     box(-2.2, 1.27, -1.62, 1.55, 2.55, 0.61, 0x444f48);
     for (let i = 0; i < 5; i++)
       box(-2.2, 0.36 + i * 0.42, -1.27, 1.37, 0.038, 0.06, 0xadb199);
-    box(-1.35, 1.27, 0.53, 0.077, 2.54, 0.07, 0xaaa18d);
-    box(-1.35, 2.29, 0.53, 0.24, 0.31, 0.16, 0xbfd1a1);
     box(0, 3.67, 0.12, 2.04, 0.14, 0.39, 0x555449);
     box(0, 3.585, 0.12, 1.89, 0.04, 0.29, 0xffe6a1);
     box(0, 2.08, -2.83, 12, 0.06, 0.1, 0x3f4540);
@@ -653,6 +652,20 @@ export function filmFrame(dt: number) {
     }
     box(0.41, 1.115, 0.3, 0.15, 0.13, 0.095, 0x262727);
     box(0.62, 1.115, 0.3, 0.11, 0.095, 0.075, 0x282624);
+    // Dial notch rotates as an operator's hand searches for the frequency.
+    const dialAngle=radio.search*Math.PI*1.6;
+    box(.41+Math.cos(dialAngle)*.048,1.115+Math.sin(dialAngle)*.048,.353,.018,.018,.014,0xc9c6a9);
+    if(playback&&radio.tuning>.015){
+      const reach=radio.tuning;
+      const wristX=1.13-.60*reach,wristY=1.29-.17*reach,wristZ=.68-.25*reach;
+      const dx=1.82-wristX,dy=1.37-wristY,dz=.65-wristZ;
+      const length=Math.hypot(dx,dy,dz);
+      box((1.82+wristX)/2,(1.37+wristY)/2,(.65+wristZ)/2,.17,length+.04,.17,
+        0x68776a,0,Math.asin(dz/length),Math.atan2(-dx,dy), "fabric");
+      box(wristX,wristY,wristZ,.16,.12,.19,0xc99c78,0,-.24,.15,"plastic");
+      // A tiny indicator label is reflected by the faceplate, not a floating UI.
+      box(-.63,1.255,.268,.10,.018,.009,0xd0b58a);
+    }
     for (let i = 0; i < 6; i++)
       box(0.67, 1.24, -0.41 + i * 0.04, 0.13, 0.008, 0.01, 0x10191c);
     box(-0.68, 1.66, -0.42, 0.022, 0.92, 0.026, 0x8b8b82, 0.08);

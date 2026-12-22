@@ -1,3 +1,4 @@
+import {medicalFixtures} from "../config/campWardArt";
 import { planDachaDrive, type DachaDrive } from "../config/dachaDrive";
 import { campBasin } from "./massifs";
 import { planOfficeDay, type OfficeDay } from "./officeLayout";
@@ -203,6 +204,7 @@ export function planEpisode(seed: string, aftermath=false) {
   ]) {
     place("bed", cr(x, z), 1.6, 2.1, 0.85, 0xb7bd9c);
   }
+  for(const f of medicalFixtures)place(f.type,cr(f.x,f.z),f.w,f.d,f.h,f.color);
   place("table", cr(13.55, -10), 2.1, 1.12, 1.18, 0x675a44);
   for (const x of [-24, 24])
     for (const z of [-21, 21])

@@ -1,3 +1,4 @@
+import {medicalBed,equipmentParts as medicalEquipment} from "../config/campWardArt";
 import {wallSegments} from "./doorGeometry";
 import {registerDoor} from "./doorState";
 import {drawDoorFrame} from "./doorView";
@@ -692,6 +693,18 @@ export function rebuildChunk(chunk: Chunk) {
     if (h === 3.2 || cut || (w<=.17&&d<=.17&&grassMark(collected,cell(x,z))==="ash")) continue;
     batch.box(x, y - cut, z, w, h, d, c);
   }
+  if(world.episode&&world.episode.step>=2&&episodeMap){
+    const c=episodeMap.center, wx=c.x-14,wz=c.z-9;
+    // The clinic has a real floor and visible board joints rather than bare soil.
+    // The elevation is sampled on the flattened basin; planks are decorative,
+    // never colliders, and belong to exactly one streamed chunk by centre.
+    for(let i=0;i<24;i++)for(let j=0;j<4;j++){
+      const x=wx-6.0+(i+.5)*.5,z=wz-5.8+(j+.5)*2.9;
+      if(Math.floor(x/32)!==chunk.x0/32||Math.floor(z/32)!==chunk.z0/32)continue;
+      batch.box(x,elevation(x,z)+.015,z,.485,.08,2.88,
+        [0x858678,0x8d8c7e,0x969184,0x8a8b80][(i*7+j*3)%4],0,0,0,"wood");
+    }
+  }
   for(const wire of powerAt(chunk.x0/32,chunk.z0/32).cables)drawCable(batch,wire);
   const active = world.floor > 1 ? atBuilding(world.player) : undefined;
   const sceneSeed = seedKey(world.seed);
@@ -771,9 +784,13 @@ export function rebuildChunk(chunk: Chunk) {
         batch.box(x,(j+.5)*height/8,z,s,height/8,s,j===6?0xa99279:color);
       }
     } else if (o.type === "bed") {
-      batch.box(x, 0.33, z, 2, 0.65, 3, 0x563831);
-      batch.box(x, 0.78, z, 2, 0.3, 3, color);
-      batch.box(x, 0.99, z - 1, 1.65, 0.2, 0.65, 0xe4dec6);
+      if(o.maxHp===9000){
+        for(const p of medicalBed(w,d,color))batch.box(x+p.x,p.y,z+p.z,p.w,p.h,p.d,p.color,0,0,0,p.surface);
+      }else{
+        batch.box(x,.33,z,w,.65,d,0x563831,0,0,0,"wood");
+        batch.box(x,.78,z,w,.3,d,color,0,0,0,"fabric");
+        batch.box(x,.99,z-d/3,w*.825,.2,d*.216,0xe4dec6,0,0,0,"fabric");
+      }
     } else if (o.type === "pump") {
       batch.box(x, 0.8, z, 1, 1.6, 0.8, color);
       batch.box(x, 1.3, z + 0.41, 0.8, 0.42, 0.04, 0x26373e);
@@ -1164,9 +1181,18 @@ export function rebuildChunk(chunk: Chunk) {
           batch.box(x,y,z,horizontal?w:.095,.055,horizontal?.095:d,0x64695e);
         if(o.type==="storyMainGate")batch.box(x,.95,z,w,.73,.11,0x857348);
       } else if(o.type==="storyTent"){
-        batch.box(x,height*.51,z,w,height,d,color);
-        batch.box(x,.42,z,w+.03,.12,d+.03,0x504b3a);
-        batch.box(x,height-.11,z,w+.04,.07,d+.04,0xb7af8e);
+        batch.box(x,height*.51,z,w,height,d,color,0,0,0,"fabric");
+        const horizontal=w>d,span=Math.max(w,d),panels=Math.max(2,Math.ceil(span/2.1));
+        for(let i=0;i<=panels;i++){
+          const a=-span*.5+span*i/panels;
+          batch.box(x+(horizontal?a:0),height*.52,z+(horizontal?0:a),
+            horizontal?.07:w+.08,height*.95,horizontal?d+.08:.07,
+            i===0||i===panels?0x646e60:0x909a83,0,0,0,i===0||i===panels?"paintedMetal":"fabric");
+        }
+        batch.box(x,.18,z,w+.03,.12,d+.03,0x504b3a,0,0,0,"fabric");
+        batch.box(x,height-.11,z,w+.04,.07,d+.04,0xb7af8e,0,0,0,"fabric");
+      } else if(o.type==="storyIV"||o.type==="storyWardCabinet"||o.type==="storyMedicalTrolley"||o.type==="storyMedicalBoard"){
+        for(const p of medicalEquipment(o.type,w,d,color))batch.box(x+p.x,p.y,z+p.z,p.w,p.h,p.d,p.color,0,0,0,p.surface);
       } else if(o.type==="storyTower"){
         for(const a of [-1,1])for(const b of [-1,1])
           batch.box(x+a*1.16,2.1,z+b*1.16,.19,4.2,.19,0x52544b);

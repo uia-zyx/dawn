@@ -100,3 +100,24 @@
     bottom: 4.9rem;
   }
 }
+
+#film.film-player .slate { top:max(1.15rem, env(safe-area-inset-top)); }
+#film.film-player .slate .film-time { color:#b5c3c0; font-variant-numeric:tabular-nums; min-width:3.1em; }
+#film.film-player .film-progress {
+  position:absolute; bottom:max(3.35rem,6.6vh); left:5%; right:5%;
+  height:2px; background:#85958b38; overflow:hidden;
+}
+#film.film-player .film-progress i {
+  display:block; width:100%; height:100%; transform-origin:left center;
+  transform:scaleX(var(--film-progress,0)); background:#efc38a;
+}
+#film.film-player .film-transcript {
+  bottom:max(4rem,9vh); width:min(91%,45rem);
+  background:linear-gradient(90deg,#10191bf5,#10191be6);
+  box-shadow:0 6px 26px #05090b4d;
+}
+#film.film-player footer button { min-height:2.35rem; }
+@media (max-width:430px) {
+  #film.film-player .film-progress {bottom:4.3rem;}
+  #film.film-player .film-transcript {bottom:5rem;}
+}

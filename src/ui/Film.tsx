@@ -14,6 +14,7 @@ export function Film() {
         <span>
           {f.index + 1} / {f.total}
         </span>
+        <span className="film-time">{f.paused?"Пауза":(f.remaining??0)+" с"}</span>
       </div>
       <div className="film-transcript" aria-live="polite" aria-atomic="true">
         <h2>{f.heading}</h2>
@@ -22,6 +23,7 @@ export function Film() {
           {text}
         </p>
       </div>
+      <div className="film-progress" aria-hidden="true"><i /></div>
       <footer>
         <button disabled={f.index === 0} onClick={previousShot}>
           Назад

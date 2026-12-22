@@ -11,7 +11,7 @@ interface Modal {
   desktop?:ReactNode;
 }
 interface UI {
-  film?: { heading: string; subtitle: string; index: number; total: number; paused: boolean };
+  film?: { heading: string; subtitle: string; index: number; total: number; paused: boolean; remaining?:number };
   atlas?: boolean;
   menu: boolean;
   paused: boolean;

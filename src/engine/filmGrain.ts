@@ -34,7 +34,7 @@ export function toggleFilmGrain(){
   enabled=!enabled;
   try{localStorage.setItem("ds.grain",String(enabled));}catch{}
 }
-const passes=new WeakMap<Camera,{pass:GrainPostProcess;attached:boolean}>();
+const passes=new WeakMap<Camera,{pass:GrainPostProcess;attached:boolean;slot:number|null}>();
 /** Native final image pass on gameplay and film camera; HUD is DOM and
  * remains clean. Keep grain zero during framebuffer readiness probes so it
  * cannot make a blank scene look like geometry. */
@@ -44,14 +44,14 @@ export function updateFilmGrain(view:Camera,engine:AbstractEngine,quality:Resolv
     if(entry?.attached){view.detachPostProcess(entry.pass);entry.attached=false;}
     return;
   }
-  if(!allow){if(entry?.attached)entry.pass.intensity=0;return;}
+  if(!allow){if(entry?.attached){view.detachPostProcess(entry.pass);entry.attached=false;}return;}
   if(!entry){
     const pass=new GrainPostProcess("film-stock-grain",1,null,Texture.NEAREST_SAMPLINGMODE,engine,false);
-    entry={pass,attached:false};passes.set(view,entry);
+    entry={pass,attached:false,slot:null};passes.set(view,entry);
     view.onDisposeObservable.addOnce(()=>pass.dispose());
   }
   if(!entry.attached&&entry.pass.isReady()){
-    view.attachPostProcess(entry.pass);entry.attached=true;
+    entry.slot=view.attachPostProcess(entry.pass,entry.slot);entry.attached=true;
   }
   entry.pass.intensity=checking?0:filmGrainIntensity(quality,film);
   entry.pass.animated=!reduced.matches;

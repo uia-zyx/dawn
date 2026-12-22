@@ -1,16 +1,17 @@
+import {campGroundDetail} from "../config/campWardArt";
 import { buildRoadCuts, cutCell, drapeRoad, roadCutAt, splitCutCell } from "./roadCutGrid";
 import { chopRoadMark, drawRoadDamage } from "./roadDecay";
 import { peaceful } from "../config/episode";
 import { blendTone, reclaimCity } from "./urbanDecay";
 import {qualityProfiles} from "../config/qualityProfiles";
 import { EnvironmentSurface } from "./environmentSurface";
-import { vegetationCover, vegetationPalette, tintSurface, surfaceWeights, type SurfaceWeights } from "./surfacePalette";
+import { vegetationCover, vegetationPalette, tintSurface, mixSurface, surfaceWeights, type SurfaceWeights } from "./surfacePalette";
 import { WetTerrain } from "./wetTerrain";
 import { campClearing } from "./region";
 import { compoundFloor } from "./compoundPlan";
 import { Material } from "@babylonjs/core/Materials/material";
 import { civicPaver } from "./urbanPlan";
-import { introCampGround } from "./episodeLayout";
+import { episodeMap, introCampGround } from "./episodeLayout";
 import { rutAt } from "./ruts";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -119,9 +120,10 @@ export function landscape(c: Chunk) {
       const complex=pad?plots.find(p=>p.compound&&Math.max(Math.abs(p.x-x),Math.abs(p.z-z))<=p.radius):undefined;
       const ash=grassMark(collected,cell(x,z))==="ash";
       const ordinary=!complex&&!pad&&!road&&!civic&&(!urbanYard||t.surface==="park")&&!field&&!ash&&rut<.036&&camp<.49;
-      const cover=ordinary?vegetationCover(t,kind,near-6):0;
+      const prepared=camp>.65&&episodeMap&&!road&&t.edge>=0&&!civic?campGroundDetail(x-episodeMap.center.x,z-episodeMap.center.z):undefined;
+      const cover=ordinary?vegetationCover(t,kind,near-6):prepared?.grass??0;
       const green=vegetationPalette(t,kind,cover);
-      const color = complex?.compound&&t.edge>=0?compoundFloor(complex,complex.compound,x,z):camp>.65&&!road&&t.edge>=0&&!civic ? (camp>.91?0x756950:0x6c714f) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : ash ? (sample(seed,x,z,712)>.76?0x504438:sample(seed,x,z,713)>.55?0x302b29:0x3e3530) :
+      const color = complex?.compound&&t.edge>=0?compoundFloor(complex,complex.compound,x,z):prepared ? mixSurface(prepared.gravel?0x817b6a:0x756950,0x69784b,prepared.grass) : rut>.036 && t.edge>0 && !road && !civic ? (rut>.17?0x4c3b2b:0x68523b) : ash ? (sample(seed,x,z,712)>.76?0x504438:sample(seed,x,z,713)>.55?0x302b29:0x3e3530) :
         t.campPath && camp<.55 && !pad ? 0x938063 :
         strip ? 0x484c52 :
         t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d5e5e:0x49494a) :
@@ -157,7 +159,7 @@ export function landscape(c: Chunk) {
         (.97 + .12 * sample(seed,x,z,8)) *
           (1+t.patch*patchTone) *
           (t.edge>=0&&t.edge<.8&&!road ? .85 : 1),
-        urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
+        prepared?surfaceWeights(cover,prepared.gravel?.50:.12):urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
           road||strip||civic||urbanYard||t.surface&&t.surface!=="park"&&t.surface!=="parkPath"?1:0),
         winterSurface(y,t.snowline,!!t.massif),
       );
@@ -320,7 +322,19 @@ export function landscape(c: Chunk) {
         x = c.x0 + i,
         z = c.z0 + j;
       const t = c.groundSamples[i*32+j];
-      if(t.campPath||world.episode&&world.episode.step>=2&&introCampGround(x+.5,z+.5)>.49)continue;
+      if(world.episode&&world.episode.step>=2&&episodeMap&&introCampGround(x+.5,z+.5)>.49){
+        const detail=campGroundDetail(x+.5-episodeMap.center.x,z+.5-episodeMap.center.z);
+        const q=sample(seed,x,z,9747);
+        if(detail.grass>.27&&q<detail.grass*.66&&!excavated.has(cell(x,z))&&grassMark(collected,cell(x,z))!=="ash"&&rutAt(x+.5,z+.5)<.065){
+          const a=.24+sample(seed,x,z,9748)*.52,b=.24+sample(seed,x,z,9749)*.52;
+          const base=groundY(x+a,z+b),h=.14+detail.grass*.36;
+          const hue=mixSurface(0x69784b,0x8c955b,q*.74);
+          mats.push({rank:q,card:{x:x+a,y:base+.05,z:z+b,tile:plantTile.meadow,width:.64,height:.58,tint:hue,rotation:q*6.28,tilt:.076}});
+          accents.push({rank:q+.12,card:{x:x+a,y:base+h*.44,z:z+b,tile:plantTile.grass,width:h*.8+.17,height:h,tint:hue,rotation:q*6.28,tilt:1.28}});
+        }
+        continue;
+      }
+      if(t.campPath)continue;
       if(decay&&t.surface&&t.surface!=="park"&&!excavated.has(cell(x,z))&&
         rutAt(x+.5,z+.5)<.065&&grassMark(collected,cell(x,z))!=="ash"&&
         !plots.some(p=>Math.max(Math.abs(x+.5-p.x),Math.abs(z+.5-p.z))<p.radius+1.15)){

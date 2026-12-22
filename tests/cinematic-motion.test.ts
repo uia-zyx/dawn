@@ -37,3 +37,15 @@ test("the boat and person approach the dock, with stable reduced-motion staging"
     expect(track(0, false).camera).not.toEqual(track(1, false).camera);
   }
 });
+
+test("the waking patient sits up from the hips, with a timed nurse reach",()=>{
+  const start=campWard(0,false),middle=campWard(.57,false),end=campWard(1,false);
+  expect(start.patientPitch).toBeLessThan(-1.3);
+  expect(start.sit).toBe(0);
+  expect(middle.gesture).toBeGreaterThan(.95);
+  expect(end.patientHipY).toBe(start.patientHipY);
+  expect(end.patientHipZ).toBe(start.patientHipZ);
+  expect(end.patientPitch).toBeGreaterThan(-.25);
+  expect(end.gesture).toBe(0);
+  expect(end.walkAmount).toBe(0);
+});
