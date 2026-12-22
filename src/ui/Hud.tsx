@@ -24,6 +24,7 @@ import { keyLabel } from "../config/controls";
 import { dangerAt } from "../systems/pressureZones";
 import { pressureLabel } from "../config/pressure";
 import { habitat, habitatLabel } from "../engine/biomes";
+import { cityPark } from "../engine/urbanPlan";
 import { terrain, townDistrictAt } from "../engine/region";
 import { sheltered } from "../systems/survival";
 
@@ -69,7 +70,8 @@ export function Hud() {
   const person = nearbyPerson(), action = disarmed()?undefined:nearbyAction(), door = nearDoor();
   const ground=terrain(p.x,p.z);
   const biome=habitatLabel[habitat(ground)];
-  const area=ground.massif ? ground.massif+" · "+biome :
+  const district=townDistrictAt(p.x,p.z), park=district&&cityPark(district,p.x,p.z);
+  const area=park?park.name:ground.massif ? ground.massif+" · "+biome :
     ground.surface ? townDistrictAt(p.x,p.z)?.name??biome : biome;
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
   const tip =

@@ -19,10 +19,12 @@ export function avenues(streets:readonly CityStreet[]){
 export function laneAt(road:Avenue,meters:number,side:number):Point {
   return {x:road.from.x+road.x*meters+road.z*side,z:road.from.z+road.z*meters-road.x*side};
 }
+export const laneRadius=(road:Avenue,radius:number)=>Math.min(radius,road.length*.43);
 export function joinLanes(incoming:Avenue,outgoing:Avenue,t:number,side:number,radius:number):Point {
-  const a=laneAt(incoming,incoming.length-radius,side), b=laneAt(outgoing,radius,side);
-  const c={x:a.x+incoming.x*radius*.92,z:a.z+incoming.z*radius*.92},
-    d={x:b.x-outgoing.x*radius*.92,z:b.z-outgoing.z*radius*.92};
+  const rear=laneRadius(incoming,radius), front=laneRadius(outgoing,radius);
+  const a=laneAt(incoming,incoming.length-rear,side), b=laneAt(outgoing,front,side);
+  const c={x:a.x+incoming.x*rear*.92,z:a.z+incoming.z*rear*.92},
+    d={x:b.x-outgoing.x*front*.92,z:b.z-outgoing.z*front*.92};
   const u=1-t;
   return {x:u*u*u*a.x+3*u*u*t*c.x+3*u*t*t*d.x+t*t*t*b.x,
     z:u*u*u*a.z+3*u*u*t*c.z+3*u*t*t*d.z+t*t*t*b.z};

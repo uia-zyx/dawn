@@ -24,3 +24,9 @@ test("crossing phases never give two perpendicular lanes a green at once",()=>{
   }
   expect(phases).toEqual(new Set(["x","z","all-red"]));
 });
+
+test("short authored street turns have continuous endpoints instead of overshooting",()=>{
+  const a=direction({x:0,z:0},{x:9,z:0},false), b=direction({x:9,z:0},{x:9,z:6},false);
+  expect(joinLanes(a,b,0,1.75,4.7)).toEqual(laneAt(a,9-9*.43,1.75));
+  expect(joinLanes(a,b,1,1.75,4.7)).toEqual(laneAt(b,6*.43,1.75));
+});

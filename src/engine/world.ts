@@ -1,3 +1,4 @@
+import { authoredRoom } from "./authoredRooms";
 import { civicPaver } from "./urbanPlan";
 import { episodeMap, introCampGround } from "./episodeLayout";
 import { peaceful } from "../config/episode";
@@ -295,7 +296,9 @@ export function createChunk(cx: number, cz: number) {
       }
     }
   if(district) {
+    if(district.authored)for(const p of district.authored.props)add(p.type,p.x,p.z,p.w,p.d,180,p.color,p.height);
     for(const park of district.parks) {
+      if(district.authored?.x===park.x&&district.authored.z===park.z)continue;
       if(Math.abs(x0+16-park.x)>35||Math.abs(z0+16-park.z)>35)continue;
       for(const side of [-1,1]){
         for(const row of [-1,1]){
@@ -341,7 +344,7 @@ export function createChunk(cx: number, cz: number) {
       const x=p.x+5.25,z=p.z+5.25,k=cell(p.x,p.z);
       if(corners.has(k)||Math.floor(x/32)!==cx||Math.floor(z/32)!==cz)continue;
       corners.add(k);
-      if(shore(x,z)<1.9||atBuilding({x,z},.9))continue;
+      if(shore(x,z)<1.9||atBuilding({x,z},.9)||terrain(x,z).street<3.9)continue;
       add("parkLamp",x,z,.17,.17,100,0x494d4d,4.4);
       if((street.main||sample(sceneSeed,x,z,6741)<.38))
         add("trafficLight",x-1.42,z+1,.18,.18,105,0x4a4b43,3.5);
@@ -504,6 +507,15 @@ export function createChunk(cx: number, cz: number) {
           floor,
         );
         add("bed", x - side * (r - 2), z + 4, 2, 3, 50, 0x884434, 1, floor);
+      }
+    }
+    if(!peaceful(world.episode)){
+      const mission=route.findIndex(p=>p.x===x&&p.z===z);
+      for(const fixture of authoredRoom(site,mission)){
+        // Keep authored furniture out of existing walls, stairs and loot.
+        if(chunk.objects.some(o=>(o.floor??1)===1&&Math.abs(o.x-fixture.x)<(o.w+fixture.w)*.5+.22&&
+          Math.abs(o.z-fixture.z)<(o.d+fixture.d)*.5+.22))continue;
+        add(fixture.type,fixture.x,fixture.z,fixture.w,fixture.d,90,fixture.color,fixture.height,1);
       }
     }
     add("lamp", x - 4, z + r + 1, 0.3, 0.3, 60, 0x43423c, 4);
@@ -842,6 +854,68 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x,height-.07,z+.13,.13,.14,.035,0x8c4336);
       batch.box(x,height-.29,z+.13,.13,.14,.035,0x8c7240);
       batch.box(x,height-.50,z+.13,.14,.13,.036,0x72a676);
+    } else if(o.type==="repairBench"||o.type==="documentDesk"||o.type==="relayConsole"){
+      batch.box(x,.48,z,w-.22,.85,d-.17,color);
+      batch.box(x,.95,z,w,.16,d,0x9e8e75);
+      if(o.type==="relayConsole"){
+        batch.box(x,1.25,z-.22,w-.15,.42,.35,0x364b48);
+        for(let i=0;i<5;i++){
+          batch.box(x+(i-2)*.34,1.33,z-.03,.21,.21,.035,i%2?0xa6a96b:0x79977d);
+          batch.box(x+(i-2)*.34,1.13,z+.02,.08,.07,.07,0xc0ad72);
+        }
+      } else {
+        for(let i=0;i<3;i++)batch.box(x+(i-1)*.52,1.08,z-.15,.34,.06,.36,o.type==="documentDesk"?0xc8be9f:0x626568);
+        if(o.type==="repairBench")batch.box(x+.65,1.13,z+.17,.38,.27,.25,0x4d5652);
+      }
+    } else if(o.type==="supplyShelf"||o.type==="medicalCabinet"||o.type==="batteryRack"){
+      for(const a of [-1,1])batch.box(x+a*(w*.45),height*.5,z,.1,height,d,color);
+      for(let j=0;j<3;j++){
+        const h=.24+j*(height-.35)/3;
+        batch.box(x,h,z,w,.12,d,0x818478);
+        for(let i=0;i<3;i++)batch.box(x+(i-1)*w*.29,h+.20,z,w*.23,.26,d*.75,
+          o.type==="medicalCabinet"?0xc5c5b7:o.type==="batteryRack"?0x4d554f:0x8c704a);
+      }
+      batch.box(x,height,z,w,.11,d,color);
+    } else if(o.type==="aidTrolley"){
+      for(const a of [-1,1])for(const b of [-1,1])batch.box(x+a*w*.4,.11,z+b*d*.4,.17,.22,.17,0x343b3c);
+      batch.box(x,.43,z,w-.08,.12,d-.08,0x979e99);
+      batch.box(x,.94,z,w,.13,d,color);
+      batch.box(x-.28,1.08,z,.40,.15,.4,0xc3b59f);
+      batch.box(x+.34,1.09,z,.34,.19,.3,0xe0dbca);
+    } else if(o.type==="marketBooth"){
+      batch.box(x,.13,z,w,.25,d,0x77756a);
+      batch.box(x,.67,z,w-.25,1.1,d-.28,0x7d6954);
+      batch.box(x,1.23,z+d*.33,w+.06,.17,d*.4,0x9b8162);
+      for(const a of [-1,1])for(const b of [-1,1])
+        batch.box(x+a*(w*.43),1.72,z+b*(d*.43),.14,2.8,.14,0x56514a);
+      for(let i=0;i<8;i++)batch.box(x+(i-3.5)*w/8,2.69,z,w/8+.02,.14,d+.55,i%2?color:0xc2b7a1);
+      batch.box(x-.45,1.43,z+d*.32,.42,.3,.38,0x9eae5a);
+      batch.box(x+.45,1.43,z+d*.32,.45,.28,.4,0xb88a55);
+    } else if(o.type==="civicFountain"){
+      batch.box(x,.18,z,w,.36,d,0x91968e);
+      batch.box(x,.42,z,w-.48,.16,d-.48,0x507f8a);
+      for(const a of [-1,1]){
+        batch.box(x+a*(w*.46),.56,z,.42,.58,d,0xb3ada0);
+        batch.box(x,.56,z+a*(d*.46),w,.58,.42,0xb3ada0);
+      }
+      batch.box(x,.68,z,1.25,1.15,1.25,0xafa79a);
+      batch.box(x,1.27,z,2.3,.18,2.3,0xbcc0b2);
+      batch.box(x,1.4,z,1.92,.1,1.92,0x719599);
+      batch.box(x,1.55,z,.27,.25,.27,0xd4cbb4);
+    } else if(o.type==="memorial"){
+      batch.box(x,.21,z,w,.42,d,0x77756f);
+      batch.box(x,.53,z,w*.78,.29,d*.79,0x9a8d7e);
+      batch.box(x,2.78,z,1.2,4.4,1.1,color);
+      batch.box(x,5.13,z,.91,.34,.86,0xbbb2a1);
+      batch.box(x,.98,z+d*.3,1.52,.46,.12,0x6a6860);
+      for(let i=0;i<4;i++)batch.box(x,.87+i*.1,z+d*.33,1.12,.025,.02,0xc0ad85);
+    } else if(o.type==="transitShelter"){
+      batch.box(x,.12,z,w,.24,d,0x99978c);
+      for(const a of [-1,1])batch.box(x+a*(w*.45),1.46,z-d*.38,.15,2.65,.15,color);
+      batch.box(x,1.55,z-d*.44,w-.18,1.92,.13,0x658387);
+      batch.box(x,2.8,z,w+.36,.18,d+.36,color);
+      batch.box(x,.56,z-d*.3,w*.76,.13,.72,0x8b765d);
+      batch.box(x+w*.39,1.96,z-d*.36,.44,.69,.08,0xc4bda9);
     } else if(o.type==="urbanClock"){
       batch.box(x,.13,z,1.18,.25,1.15,0x817e73);
       batch.box(x,.33,z,.82,.22,.82,0x9a9587);

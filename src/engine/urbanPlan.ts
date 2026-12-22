@@ -1,3 +1,4 @@
+import { authorDistrict, type AuthoredDistrict } from "./authoredDistrict";
 import type { Point } from "./types";
 import { sample } from "./scenery";
 
@@ -9,7 +10,7 @@ export type CityBlock = Point & { use:"courtyard"|"plaza"|"promenade"; park?:Cit
 export type CityStreet = { a:Point; b:Point; main:boolean };
 export type CityPlan = {
   id:string; kind:UrbanClass; name:string; hub:Point; extent:number; step:number;
-  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>;
+  streets:CityStreet[]; parks:CityPark[]; lots:UrbanLot[]; blocks:Record<string,CityBlock>; authored?:AuthoredDistrict;
 };
 type ExistingSite = Point & { radius:number; kind:number };
 const taxicab=(a:Point,b:Point)=>Math.abs(a.x-b.x)+Math.abs(a.z-b.z);
@@ -119,7 +120,9 @@ export function planCity(seed:number,a:number,b:number,hub:Point,kind:UrbanClass
     const closest=lots.reduce((a,b)=>taxicab(a,hub)<taxicab(b,hub)?a:b);
     closest.landmark="office";
   }
-  return {id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots,blocks};
+  const plan:CityPlan={id:dot(a,b),kind,name,hub,extent:n*step+15,step,streets,parks,lots,blocks};
+  if(kind==="metro")authorDistrict(plan,shore,oldRoad,existing);
+  return plan;
 }
 
 export const wayDistanceSq=(x:number,z:number,{a,b}:CityStreet)=>{

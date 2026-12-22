@@ -1,3 +1,4 @@
+import { authoredPath } from "./authoredDistrict";
 import { cityBlockAt, cityClass, cityPark, cityStreetCrossing, localCityRoadDistance, planCity, roadBuckets, type CityPlan, type CityStreet, type Landmark, type UrbanClass } from "./urbanPlan";
 import { rutAt } from "./ruts";
 import { zones } from "../config/anomalies";
@@ -216,7 +217,10 @@ export function urbanSurface(x:number,z:number,road:number,street=urbanRoadDista
   if(edge<0) return road<3.65?"asphalt":undefined;
   if(street<=5.9)return "sidewalk";
   const park=cityPark(d,x,z);
-  if(park)return (Math.abs(x-park.x)<1.02||Math.abs(z-park.z)<1.02)?"parkPath":"park";
+  if(park){
+    if(d.authored?.x===park.x&&d.authored.z===park.z)return authoredPath(d.authored,x,z)?"parkPath":"park";
+    return (Math.abs(x-park.x)<1.02||Math.abs(z-park.z)<1.02)?"parkPath":"park";
+  }
   const block=cityBlockAt(d,x,z);
   // Don't draw the legacy hub's rural radial access tracks over city squares.
   // Keep the outer connectors and wet town banks where the real street ends.

@@ -1,6 +1,6 @@
 import { peaceful } from "../config/episode";
 import { carOverlaps } from "../engine/carFootprint";
-import { avenues, greenLight, joinLanes, laneAt, nodeId, type Avenue } from "../engine/cityRoutes";
+import { avenues, greenLight, joinLanes, laneAt, laneRadius, nodeId, type Avenue } from "../engine/cityRoutes";
 import { shore, townDistrictAt } from "../engine/region";
 import { sample, seedKey } from "../engine/scenery";
 import { world } from "../engine/state";
@@ -40,12 +40,13 @@ function pick(path:Traveler,ped:boolean) {
 }
 function move(path:Traveler,actor:Car|Person,dt:number,ped:boolean){
   const radius=ped?5.2:4.7;
-  const limit=path.road.length-radius;
+  const limit=path.road.length-laneRadius(path.road,radius);
   const turn=path.choice;
   const before=path.distance;
   const controlled=(network?.byNode.get(nodeId(path.road.to))?.length??0)>=3;
   const red=!turn&&controlled&&!greenLight(path.road,world.elapsed);
-  const stop=red&&before<=limit-2.65 ? limit-2.65:limit;
+  const stopLine=Math.max(laneRadius(path.road,radius),limit-2.65);
+  const stop=red&&before<=stopLine ? stopLine:limit;
   const target=ped ? path.cruise : Math.min(path.cruise,turn?3.9:red&&before<=stop?
     Math.sqrt(Math.max(0,(stop-before)*9))+.25:path.cruise);
   path.pace=ped?target:Math.max(0,path.pace+Math.max(-7*dt,Math.min(3*dt,target-path.pace)));
@@ -66,7 +67,7 @@ function move(path:Traveler,actor:Car|Person,dt:number,ped:boolean){
   } else if(!moved || !allowed)path.idle+=dt;
   if(turn&&path.turn>=1){
     path.road=turn;
-    path.distance=radius;
+    path.distance=laneRadius(turn,radius);
     path.choice=undefined;
     path.turn=0;
     path.hops++;
@@ -92,7 +93,8 @@ function replenish(center:Point,initial:boolean){
   for(const road of eligible)for(const ped of [false,true])for(let n=0;n<(ped?3:2);n++){
     const index=Math.floor(sample(seed,road.from.x*13+road.to.x*31,road.from.z*23+road.to.z*43,7140+n+Number(ped)*4)*2**31);
     if(seen.has(index))continue;
-    const distance=road.length*(.16+.24*n+sample(seed,index,0,7149)*.13),
+    const raw=road.length*(.16+.24*n+sample(seed,index,0,7149)*.13),
+      cap=laneRadius(road,ped?5.2:4.7), distance=Math.max(cap,Math.min(road.length-cap,raw)),
       offset=ped?4.6+sample(seed,index,0,7150)*.62:1.75;
     const pos=laneAt(road,distance,offset), d2=square(pos,center);
     if(d2<(initial?7:29)**2||d2>65**2||ped&&!validSide(pos))continue;
