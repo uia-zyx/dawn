@@ -113,6 +113,7 @@ export interface Chunk {
   dirty: boolean;
 }
 export interface Prop extends Point {
+  facade?: import("./urbanArchitecture").UrbanSkin;
   floor?: number;
   w: number;
   d: number;

@@ -1,3 +1,4 @@
+import { cameraHeight, cameraDepth, screenToGroundZ, aimGround } from "../config/cameraView";
 import { EnvironmentSurface } from "./environmentSurface";
 import { Material } from "@babylonjs/core/Materials/material";
 import { playerHeight } from "./state";
@@ -33,7 +34,7 @@ export const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
 scene.fogDensity = 0.006;
 scene.fogMode = Scene.FOGMODE_EXP2;
-export const camera = new FreeCamera("overhead", new Vector3(0, 34, 26), scene);
+export const camera = new FreeCamera("overhead", new Vector3(0, cameraHeight, cameraDepth), scene);
 camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 camera.setTarget(Vector3.Zero());
 camera.minZ = 0.1;
@@ -49,7 +50,7 @@ sun.shadowFrustumSize = 58;
 export const lowPower = /swiftshader|llvmpipe|software/i.test(
   engine.getGlInfo().renderer,
 );
-const shadowSize = lowPower ? 768 : 1536;
+const shadowSize = lowPower ? 768 : 2048;
 const shadows = new ShadowGenerator(shadowSize, sun);
 shadows.usePercentageCloserFiltering = true;
 shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
@@ -147,18 +148,12 @@ function resize() {
 resize();
 addEventListener("resize", resize);
 export function aim(x: number, y: number) {
-  const hit = {
-    x: camera.position.x + ((2 * x) / innerWidth - 1) * camera.orthoRight!,
-    z:
-      camera.position.z -
-      26 +
-      ((2 * y) / innerHeight - 1) *
-        camera.orthoTop! *
-        (Math.hypot(34, 26) / 34),
-  };
-  const base = hit.z - ((camera.position.y - 35 - playerHeight()) * 26) / 34;
-  for (let n = 0; n < 3; n++)
-    hit.z = base + (elevation(hit.x, hit.z) * 26) / 34;
+  const nx=(2*x)/innerWidth-1,ny=(2*y)/innerHeight-1;
+  const hit={x:camera.position.x+nx*camera.orthoRight!,z:camera.position.z-cameraDepth+ny*camera.orthoTop!*screenToGroundZ};
+  // Iterate against the real streamed terrain just as the old camera did;
+  // the screen-to-ground geometry corresponds to the new pitch.
+  for(let n=0;n<3;n++)hit.z=aimGround(camera.position.z,camera.position.y,ny,camera.orthoTop!,
+    playerHeight(),elevation(hit.x,hit.z));
   return hit;
 }
 export class VoxelBatch {

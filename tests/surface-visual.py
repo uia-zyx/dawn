@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 from episode_fixture import raw_save
 bundle=Path(os.environ.get("DAWN_TEST_BUILD",Path(__file__).resolve().parents[1]/"dist/index.html")).read_bytes()
 expected=os.environ.get("DAWN_EXPECT_SURFACES","1")!="0"
+contact_expected=os.environ.get("DAWN_EXPECT_CONTACT","1")!="0"
 with sync_playwright() as api:
     browser=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
     page=browser.new_page(offline=True,viewport={"width":1200,"height":840})
@@ -17,7 +18,7 @@ with sync_playwright() as api:
     page.on("console",lambda m: errors.append(m.text) if m.type=="error" else None)
     page.route("http://localhost/",lambda r:r.fulfill(body=bundle,content_type="text/html"))
     page.add_init_script("""localStorage.setItem('ds.shadows','true');
-      window.surfacePrograms={earth:0,plant:0,blocks:0,failed:[]};
+      window.surfacePrograms={earth:0,plant:0,blocks:0,contact:0,failed:[]};
       for(const type of [WebGLRenderingContext,WebGL2RenderingContext]){
         const sources=new WeakMap(), kinds=new WeakMap();
         const src=type.prototype.shaderSource, link=type.prototype.linkProgram, use=type.prototype.useProgram,compile=type.prototype.compileShader;
@@ -25,17 +26,18 @@ with sync_playwright() as api:
         type.prototype.compileShader=function(sh){const r=compile.call(this,sh); if((sources.get(sh)||'').includes('DAWN_SURFACE_')&&!this.getShaderParameter(sh,this.COMPILE_STATUS))surfacePrograms.failed.push(this.getShaderInfoLog(sh));return r;};
         type.prototype.linkProgram=function(p){
           const a=this.getAttachedShaders(p)||[];
-          const tag=a.map(s=>sources.get(s)||'').join(' ').match(/DAWN_SURFACE_(earth|plant|blocks)/);
+          const all=a.map(s=>sources.get(s)||'').join(' ');
+          const tag=all.match(/DAWN_SURFACE_(earth|plant|blocks)/);
           const result=link.call(this,p);
           if(tag){if(!this.getProgramParameter(p,this.LINK_STATUS)){surfacePrograms.failed.push(this.getProgramInfoLog(p));}
-            else kinds.set(p,tag[1]);}
+            else kinds.set(p,{kind:tag[1],contact:all.includes("DAWN_CONTACT_LIGHT")});}
           return result;
         };
         let current=null;
         type.prototype.useProgram=function(p){current=kinds.get(p)||null;return use.call(this,p)};
         for(const n of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
           const f=type.prototype[n];if(!f)continue;
-          type.prototype[n]=function(...args){if(current)surfacePrograms[current]++;return f.apply(this,args)};
+          type.prototype[n]=function(...args){if(current){surfacePrograms[current.kind]++; if(current.contact)surfacePrograms.contact++;}return f.apply(this,args)};
         }
       }
       if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);sessionStorage.removeItem("fixture");}
@@ -59,6 +61,7 @@ with sync_playwright() as api:
         result=page.evaluate("surfacePrograms")
         if expected:
             assert not result["failed"],result
+            if contact_expected: assert result["contact"]>0,result
             assert result["earth"]>0 and result["blocks"]>0 and (name=="city" or result["plant"]>0),result
         raw=page.screenshot()
         pixels=Image.open(BytesIO(raw)).convert("RGB").crop((220,185,900,685))

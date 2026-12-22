@@ -1,3 +1,4 @@
+import { updateContactShadows, suspendContactShadows } from "./contactShade";
 import { cloudLighting } from "../config/cloudCover";
 import { suspendCloudShadows, updateCloudShadows } from "./cloudShadows";
 import { sunlightDirection } from "../config/valleyLight";
@@ -63,6 +64,7 @@ export function lighting() {
   const { sun: sunAbove, night } = palette;
   updateCloudShadows(scene, cloudLighting(t, sunAbove, sky.storm, sky.rain, sky.snow,
     w.lightning, w.shadows, reduceCloudMotion.matches));
+  updateContactShadows(scene);
   ambient.diffuse.set(...palette.sky);
   ambient.groundColor.set(...palette.bounce);
   sun.diffuse.set(...palette.key);
@@ -143,11 +145,13 @@ export function lighting() {
 // block material's limited light slots ahead of the cinematic key and fill.
 export function suspendGameplayLights() {
   const restoreClouds = suspendCloudShadows();
+  const restoreContacts = suspendContactShadows();
   const sources = [...torches, headlight];
   const enabled = sources.map(source => source.isEnabled());
   for (const source of sources) source.setEnabled(false);
   return () => {
     restoreClouds();
+    restoreContacts();
     sources.forEach((source, i) => source.setEnabled(enabled[i]));
   };
 }

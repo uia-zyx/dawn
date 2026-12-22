@@ -1,3 +1,4 @@
+import { cameraDepth, screenToGroundZ } from "../config/cameraView";
 import { drawRain } from "./rainVisual";
 import { cityDrivers, cityPedestrians } from "../systems/cityLife";
 import { junctionPhase } from "./cityRoutes";
@@ -525,9 +526,9 @@ export function renderModels() {
   if(disarmed() && (cityDrivers.length || cityPedestrians.length)){
     // Nearby traffic still simulates offscreen. Draw only the camera span
     // plus a shadow margin, rather than a full circle of moving models.
-    const viewX=camera.orthoRight!+8,viewZ=camera.orthoTop!*1.3+10;
+    const viewX=camera.orthoRight!+8,viewZ=camera.orthoTop!*screenToGroundZ+10;
     const onScreen=(p:Point)=>Math.abs(p.x-camera.position.x)<viewX
-      &&Math.abs(p.z-(camera.position.z-26))<viewZ;
+      &&Math.abs(p.z-(camera.position.z-cameraDepth))<viewZ;
     for(const {person} of cityPedestrians)
       if(onScreen(person))drawPerson(person);
     for(const {car} of cityDrivers)

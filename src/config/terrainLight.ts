@@ -21,14 +21,14 @@ export function terrainLight(
     1.04 + dark * 0.02 + sunset * 0.018,
   ];
   const bounce: RGB = [
-    0.64 + warmth * 0.15 - dark * 0.2,
-    0.68 + warmth * 0.08 - dark * 0.17,
-    0.56 - warmth * 0.03 + dark * 0.045,
+    0.66 + warmth * 0.15 - dark * 0.2,
+    0.66 + warmth * 0.08 - dark * 0.17,
+    0.59 - warmth * 0.03 + dark * 0.045,
   ];
   const key: RGB = [
     1 - dark * 0.4,
-    0.982 - warmth * 0.235 - dark * 0.14,
-    0.905 - warmth * 0.455 + dark * 0.1,
+    0.966 - warmth * 0.235 - dark * 0.14,
+    0.886 - warmth * 0.455 + dark * 0.1,
   ];
   return {
     sun,
@@ -38,7 +38,7 @@ export function terrainLight(
     key,
     fill:
       daylight *
-        (0.395 + day * 0.1 + sunset * 0.285 + (1 - transmission) * 0.1) +
+        (0.375 + day * 0.1 + sunset * 0.285 + (1 - transmission) * 0.1) +
       dark * 0.372,
     direct:
       daylight * ((0.08 + day * 0.665) * transmission + warmth * 0.485) +
@@ -49,8 +49,8 @@ export function terrainLight(
       0.43 - sunset * 0.075,
       0.3 + sunset * 0.005,
     ] as RGB,
-    exposure: 1.24 + dark * 0.08 + sunset * 0.145 + (1 - transmission) * 0.05,
-    contrast: 1.045 + daylight * clear * 0.048 + sunset * 0.033,
-    vibrance: Math.round(14 + daylight * clear * 9 - dark * 6),
+    exposure: 1.19 + dark * 0.13 + sunset * 0.145 + (1 - transmission) * 0.05,
+    contrast: 1.065 + daylight * clear * 0.062 + sunset * 0.033,
+    vibrance: Math.round(6 + daylight * clear * 7 - dark * 4),
   };
 }

@@ -1,7 +1,8 @@
+import { urbanSkin, drawUrbanRoof, drawUrbanStorey } from "./urbanArchitecture";
 import { peaceful } from "../config/episode";
 import { valleyLight } from "../config/valleyLight";
 import { lane, storey, progress } from "./stairs";
-import { sites, ruinKey } from "./region";
+import { sites, ruinKey, townDistrictAt } from "./region";
 import { localBunkerType } from "../systems/bunkers";
 import { sample, seedKey } from "./scenery";
 import { world } from "./state";
@@ -24,7 +25,7 @@ export function buildings() {
     const inside=dx<r+.7&&dz<r+.7;
     // Keep the roof-cutaway behavior and visible side; only rebuild when
     // either actually changes, not for every animation frame.
-    if(!inside&&dx<r+1&&rawZ<0&&dz<r+2.25*n+2)continue;
+    if(!inside&&dx<r+1&&rawZ<0&&dz<r+2.75*n+2)continue;
     const near=dx*dx+dz*dz<900;
     const side=p.x>x?1:-1;
     stamp+="|"+x+","+z+","+r+","+n+","+kind+","+Number(inside)+","+Number(near)+","+side;
@@ -38,6 +39,8 @@ export function buildings() {
   for(const {site,inside,near,side} of nearby){
     const {x,z,radius:r,floors:n,kind}=site;
     const s=site;
+    const urban=s.urban||kind>=14&&kind<=16&&townDistrictAt(x,z);
+    const skin=urban?urbanSkin(seed,x,z,kind,s.landmark==="office"):undefined;
     const box = (
       a: number,
       h: number,
@@ -55,6 +58,10 @@ export function buildings() {
       level < (inside ? world.floor - 1 : n);
       level++
     ) {
+      if(!inside&&skin){
+        drawUrbanStorey(box,seed,x,z,r,level,skin,side,near,lit,warm,quiet);
+        continue;
+      }
       const y = level * 2.8;
       box(0, y, 0, w + 0.4, 0.28, w + 0.45, 0x6a6860);
       if (inside) {
@@ -168,6 +175,7 @@ export function buildings() {
       continue;
     }
     const y = n * storey;
+    if(skin){drawUrbanRoof(box,seed,x,z,r,y,skin,near);continue;}
     if(near&&kind===13){
       for(const side of [-1,1]){
         const bx=side*(r*.54),bz=-r*.35;
@@ -179,21 +187,6 @@ export function buildings() {
           box(bx-breath*.59,y+5.45+breath*1.53,bz+breath*.28,.35+breath*.64,.22+breath*.43,.37+breath*.59,
             glow.sunset>.4?0xa48977:0x9fa19b);
         }
-      }
-    }
-    if(near&&s.urban&&n>=4){
-      for(const side of [-1,1]){
-        box(side*(r-.06),y+.32,0,.28,.59,w-.15,0x756f62);
-        box(0,y+.32,side*(r-.06),w-.15,.59,.28,0x756f62);
-      }
-      const c=sample(seed,x,z,870)>.49;
-      if(c){
-        box(r*.63,y+.8,-r*.48,1.1,1.20,.85,0x686b66);
-        box(r*.63,y+1.44,-r*.48,1.18,.13,.92,0xa6a094);
-      }
-      if(sample(seed,x,z,871)>.67){
-        box(-r*.53,y+1.65,-r*.55,.08,2.95,.08,0x434a47);
-        for(let j=0;j<3;j++)box(-r*.53,y+2.03+j*.35,-r*.55,.78-j*.14,.065,.09,0x57534c);
       }
     }
     if (n === 1 && ![0, 8, 12, 13].includes(kind)) {

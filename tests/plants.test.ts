@@ -44,3 +44,31 @@ test("thick ground cover does not exceed the mesh budget or stop at a chunk row"
   expect(field.length).toBe(plantBudget.grassCardsLow);
   expect(field.every(p=>p.tile===plantTile.wheat)).toBe(true);
 });
+
+test("species have deterministic curved canopy, bark and bounded tree geometry",()=>{
+  const seed=seedKey("woodland");
+  const species=new Set<string>();
+  for(let i=0;i<36;i++) {
+    for(const pine of [true,false]){
+      const full=crownDesign(seed,i*.87,-i*1.41,7,pine,false,false);
+      const old=crownDesign(seed,i*.87,-i*1.41,7,pine,false,true);
+      species.add(full.species);
+      expect(full.cards.some(p=>p.lift!>p.width*.1)).toBe(true);
+      expect(full.cards.some(p=>Math.hypot(p.x-i*.87,p.z+i*1.41)>.5)).toBe(true);
+      expect(full.stems.length).toBeLessThanOrEqual(9);
+      expect(old.stems).toHaveLength(2);
+      expect(full.stems.every(p=>p.start>p.end && p.end>0)).toBe(true);
+    }
+  }
+  expect(species.size).toBe(4);
+});
+test("understory reserves fern and litter slots instead of growing the grass buffer",()=>{
+  const make=(tile:PlantTile):RankedPlant[]=>Array.from({length:1600},(_,i)=>({rank:i/1600,card:{
+    x:i%32, y:.08, z:i/32, width:1, height:1, rotation:0,tilt:.2,tint:0x7d954c,tile
+  }}));
+  for(const low of [false,true]){
+    const all=budgetGrass(make(plantTile.meadow),make(plantTile.grass),low,make(plantTile.fern));
+    expect(all.length).toBe(low?plantBudget.grassCardsLow:plantBudget.grassCards);
+    expect(all.filter(p=>p.tile===plantTile.fern)).toHaveLength(low?38:80);
+  }
+});

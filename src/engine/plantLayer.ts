@@ -1,6 +1,7 @@
 import { EnvironmentSurface } from "./environmentSurface";
 import { tintSurface } from "./surfacePalette";
 import { grassAtlasSlot, grassBlades } from "./grassTexture";
+import { drawForestAtlas, stemMesh, woodSides } from "./forestArt";
 import { collected } from "./world";
 import { grassMark } from "./grassMarks";
 import { scaleColor } from "../config/polish";
@@ -32,44 +33,7 @@ function makeAtlas() {
     ctx.strokeStyle=gray(shade);ctx.lineWidth=w;ctx.beginPath();
     ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();
   };
-  // Broadleaves: uneven lobes and transparent gaps, with drawn veins.
-  ctx.save();
-  ctx.beginPath();ctx.rect(2,2,124,124);ctx.clip();
-  for(let n=0;n<152;n++) {
-    const a=n*2.399963, ripple=1+.13*Math.cos(a*5)+.07*Math.sin(a*9);
-    const rr=(11+44*Math.sqrt(r(n,18)))*ripple;
-    const x=64+Math.cos(a)*rr,y=64+Math.sin(a)*rr;
-    const len=3.1+r(n,35)*5.8, wide=len*(.40+r(n,51)*.23), tone=Math.round(158+r(n,77)*90);
-    ctx.save();ctx.translate(x,y);ctx.rotate(a+.7-r(n,9)*1.4);
-    ctx.beginPath();ctx.moveTo(-len,0);
-    ctx.lineTo(-len*.48,-wide*.4);ctx.lineTo(-len*.25,-wide*.83);
-    ctx.lineTo(len*.03,-wide*.61);ctx.lineTo(len*.40,-wide*.57);
-    ctx.lineTo(len,0);ctx.lineTo(len*.37,wide*.48);ctx.lineTo(0,wide);
-    ctx.lineTo(-len*.38,wide*.62);ctx.closePath();
-    ctx.fillStyle=gray(tone);ctx.fill();
-    line(-len*.64,0,len*.54,0,.62,Math.min(255,tone+23));
-    ctx.restore();
-  }
-  ctx.restore();
-  // Spruce: independent branching sprays of needles, not a solid triangle.
-  ctx.save();
-  ctx.beginPath();ctx.rect(tileSize+2,2,124,124);ctx.clip();
-  ctx.translate(tileSize+64,64);
-  for(let ray=0;ray<11;ray++) {
-    const a=ray*2*Math.PI/11+.22*r(ray,3), len=43+12*r(ray,5);
-    ctx.save();ctx.rotate(a);
-    line(-5,0,len,0,3.8,173);
-    for(let n=0;n<16;n++) {
-      const px=3+n*len/18, size=(1-n/18)*(6+r(n,ray)*13);
-      const sh=Math.round(163+r(n+ray*4,2)*78);
-      for(const side of [-1,1]) {
-        line(px,0,px+size*.72,side*size,1.3+r(n,side)*1.8,sh);
-        line(px+1,side*size*.57,px+size*.62,side*size*1.13,1.25,Math.min(255,sh+15));
-      }
-    }
-    ctx.restore();
-  }
-  ctx.restore();
+  drawForestAtlas(ctx,tileSize);
   // Rich grass and seed heads/crop share the same packed texture.
   for(const tile of [3]) {
     ctx.save();ctx.translate(tile*tileSize,0);
@@ -173,31 +137,54 @@ export function rebuildPlants(c:Chunk) {
     const u=p.width*.5,v=p.height*.5;
     const up=Math.sin(p.tilt)*v, along=Math.cos(p.tilt)*v;
     const i=pos.length/3, edge=2/tileSize, sheet=1/atlasSlots;
-    const texture=grassAtlasSlot(p.tile,seed,p.x,p.z);
-    for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
-      pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up,p.z+sx*u*a+sy*along*b);
-      uv.push((texture+(sx<0?edge:1-edge))*sheet,sy>0?edge:1-edge);
-      const grass=p.tile>=2, standing=p.tile===2||p.tile===3||p.tile===8, crown=p.tile<2;
-      const tint=tintSurface(p.tint,standing?(sy<0?.84:1.04):1);
+    const texture=p.variant??grassAtlasSlot(p.tile,seed,p.x,p.z);
+    const crown=p.tile<2, groundCover=p.tile>=2;
+    const standing=p.tile===2||p.tile===3||p.tile===8||p.tile===11;
+    const curved=crown,
+      corners: Array<[number,number]>=curved?[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]:[[-1,-1],[1,-1],[1,1],[-1,1]];
+    for(const [sx,sy] of corners) {
+      const dome=curved&&sx===0?(p.lift??0):0;
+      pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up+dome,p.z+sx*u*a+sy*along*b);
+      uv.push((texture+.5+sx*(.5-edge))*sheet,.5-sy*(.5-edge));
+      const tint=tintSurface(p.tint,standing?(sy<0?.84:1.04):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
-      attributes.push(Number(grass),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
-        Number(grass&&!standing),0);
-      const ny=Math.max(.35,Math.cos(p.tilt)),side=Math.sin(p.tilt)*.30;
-      normals.push(-a*side,ny,b*side);
+      attributes.push(Number(groundCover&&p.tile!==12),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
+        Number(groundCover&&!standing),0);
+      if(curved){
+        const slope=.31*Math.sin(p.tilt),nx=-a*slope+sx*b*.29-sy*a*.22,nz=b*slope+sx*a*.29+sy*b*.22;
+        const len=Math.hypot(nx,.87,nz);
+        normals.push(nx/len,.87/len,nz/len);
+      }else{
+        const ny=Math.max(.35,Math.cos(p.tilt)),side=Math.sin(p.tilt)*.30;
+        normals.push(-a*side,ny,b*side);
+      }
     }
-    indices.push(i,i+1,i+2,i,i+2,i+3);
+    if(curved)indices.push(i,i+1,i+4,i+1,i+2,i+4,i+2,i+3,i+4,i+3,i,i+4);
+    else indices.push(i,i+1,i+2,i,i+2,i+3);
   };
   for(const p of l.grass) {
     const current=grassMark(collected,cell(p.x,p.z));
     if(current==="ash")continue;
-    if(current==="flat"&&(p.tile===2||p.tile===3||p.tile===8)) {
+    if(current==="flat"&&(p.tile===2||p.tile===3||p.tile===8||p.tile===11)) {
       card({...p,y:p.y-p.height*.31,tilt:.19,width:p.width*1.08,tint:scaleColor(p.tint,.80)});
     } else card(current==="flat" ? {...p,tint:scaleColor(p.tint,.89)} : p);
   }
   for(const o of crowns) {
     const t=terrain(o.x,o.z);
     const tree=crownDesign(seed,o.x,o.z,elevation(o.x,o.z),o.type==="pine",t.wet,lowPower);
-    for(const p of tree.cards) card(p);
+    for(const p of tree.cards)card(p);
+    for(const part of tree.stems){
+      const shape=stemMesh(part,woodSides(lowPower)),index=pos.length/3;
+      for(let i=0;i<shape.pos.length;i++)pos.push(shape.pos[i]);
+      for(let i=0;i<shape.normals.length;i++)normals.push(shape.normals[i]);
+      for(let i=0;i<shape.uv.length;i+=2){
+        uv.push((part.tile+shape.uv[i])/atlasSlots,shape.uv[i+1]);
+        attributes.push(0,0,0,0);
+        const tint=tintSurface(part.tint,shape.uv[i+1]>.6?.83:1);
+        colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
+      }
+      for(const n of shape.indices)indices.push(index+n);
+    }
   }
   if(!indices.length){l.mesh?.dispose();l.mesh=undefined;return;}
   const mesh=l.mesh??(l.mesh=new Mesh("textured-vegetation:"+c.key,scene));

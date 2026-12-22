@@ -1,3 +1,4 @@
+import { urbanGroundGLSL, urbanGroundDiffuseGLSL } from "./urbanMaterials";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -67,7 +68,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
     const varying=this.kind==="blocks"?"":"varying vec4 dawnSurfaceV;";
     const common=tag+"uniform sampler2D dawnSurfaceDetail; "+varying;
     if(this.kind==="earth")return {
-      CUSTOM_FRAGMENT_DEFINITIONS:common,
+      CUSTOM_FRAGMENT_DEFINITIONS:common+urbanGroundGLSL,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE:`
         // The extra vertex mask interpolates across cell edges, preserving
         // asphalt, rock, snow, ash, cut lines and field boundaries.
@@ -78,8 +79,13 @@ export class EnvironmentSurface extends MaterialPluginBase{
         float blades=grain.g-.5;
         float stone=grain.b-.5;
         float turf=cover.x;
-        float rough=cover.y;
         float sealed=cover.z;
+        float rough=cover.y*(1.-sealed);
+        // Keep the older mineral albedo on rocks, not on bitumen, pavers
+        // or living grass. Reconstruct the vertex tint for those surfaces.
+        #ifdef VERTEXCOLOR
+          baseColor.rgb=mix(baseColor.rgb,vColor.rgb,max(sealed*.96,turf*.42));
+        #endif
         float dirt=cover.w;
         float earthTone=1.+(dawnMottle-.5)*(.17*turf+.19*dirt+.09*rough+.035*sealed)
           +(blades*.27*turf+stone*.19*dirt+stone*.20*rough+stone*.095*sealed);
@@ -89,6 +95,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
         // subtle small-scale directional shading of pores, not painted lights
         // or harsh repeated checkerboards.
         baseColor.rgb*=1.-dirt*dawnSurfaceParams.y*.12;
+        ${urbanGroundDiffuseGLSL}
       `,
     };
     if(this.kind==="plant")return {

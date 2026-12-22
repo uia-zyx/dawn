@@ -26,6 +26,7 @@ import { budgetGrass, plantTile, type Card, type RankedPlant } from "./plantDesi
 import { supplyGrass, rebuildPlants } from "./plantLayer";
 import type { Chunk } from "./types";
 import { streetPatches } from "./streetSurfaces";
+import { citySurface, citySurfaceSubtype, streetMaterial, urbanSurfaceWeights } from "./urbanMaterials";
 import { cliffStone, mineralGrain, stoneGeometry, type StoneKind } from "./stone";
 const earth = new StandardMaterial("earth", scene);
 new EnvironmentSurface(earth,"earth",lowPower);
@@ -57,7 +58,7 @@ export function landscape(c: Chunk) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
-  const mats:RankedPlant[]=[], accents:RankedPlant[]=[];
+  const mats:RankedPlant[]=[], accents:RankedPlant[]=[], understory:RankedPlant[]=[];
   const ridges:Array<{kind:"rock"|"snow";patch:number;vertex:number}>=[];
   const plots = sites.filter(
     (s) => Math.max(Math.abs(s.x-c.x0-16),Math.abs(s.z-c.z0-16)) < Math.max(48,s.compound?s.radius+22:0),
@@ -123,7 +124,7 @@ export function landscape(c: Chunk) {
         t.campPath && camp<.55 && !pad ? 0x938063 :
         strip ? 0x484c52 :
         t.edge>=0 && (t.surface==="asphalt"||t.surface==="crossing") ? (t.road>2.9?0x5d5e5e:0x49494a) :
-        t.edge>=0 && t.surface==="sidewalk" ? 0x868986 :
+        t.edge>=0 && t.surface==="sidewalk" ? 0xa2a093 :
         t.edge>=0 && t.surface==="parkPath" ? 0x9e937a :
         t.edge>=0 && t.surface==="park" ? green.ground :
         civic ? civicPaver(x,z,civic) :
@@ -142,6 +143,7 @@ export function landscape(c: Chunk) {
                 ? 0x726963
                 : ordinary ? green.ground : t.forest>.12?0x626044:0x85724d;
 
+      const urbanKind=t.surface==="park"?0:citySurfaceSubtype(t.surface)||(urbanYard?citySurface.paving:0);
       const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road || t.surface && t.surface!=="park" ? .045 : .18;
       vertex(
         x,
@@ -151,7 +153,7 @@ export function landscape(c: Chunk) {
         (.97 + .12 * sample(seed,x,z,8)) *
           (1+t.patch*patchTone) *
           (t.edge>=0&&t.edge<.8&&!road ? .85 : 1),
-        surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
+        urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
           road||strip||civic||urbanYard||t.surface&&t.surface!=="park"&&t.surface!=="parkPath"?1:0),
       );
       if (i < 32 && j < 32) {
@@ -168,17 +170,16 @@ export function landscape(c: Chunk) {
     for(const {x0,x1,z0,z1,kind} of patches){
       if(campClearing((x0+x1)/2,(z0+z1)/2))continue;
       const floor=kind==="bridgeEdge"?.17:kind==="deck"?.006:kind==="pavement"?.013:kind==="asphalt"?.002:kind==="seam"?.017:kind==="curb"?.021:.016;
-      const tint=kind==="bridgeEdge"?0x909a98:kind==="deck"?0x65696a:kind==="pavement"?0x89857a:kind==="asphalt"?0x4d4d4c:kind==="seam"?0x696963:
-        kind==="curb"?0xaaa18e:kind==="line"?0xc5ad7f:kind==="zebra"?0xd4cbb2:0xbcb19c;
+      const {tint,subtype}=streetMaterial[kind];
       const start=positions.length/3;
       for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]]){
         const depth=excavated.get(cell(x,z))??0;
-        vertex(x,floor-depth,z,tint,.965+.07*sample(seed,x,z,417),surfaceWeights(0,0,1));
+        vertex(x,floor-depth,z,tint,.965+.07*sample(seed,x,z,417),urbanSurfaceWeights(subtype));
       }
       indices.push(start,start+1,start+2,start+2,start+1,start+3);
       if(kind==="bridgeEdge"){
         for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]])
-          vertex(x,.004-(excavated.get(cell(x,z))??0),z,0x646e6d,.95,surfaceWeights(0,0,1));
+          vertex(x,.004-(excavated.get(cell(x,z))??0),z,0x646e6d,.95,urbanSurfaceWeights(citySurface.deck));
         for(const [a,b] of [[0,1],[1,3],[3,2],[2,0]])
           indices.push(start+a,start+b,start+a+4,start+b,start+b+4,start+a+4);
       }
@@ -283,6 +284,25 @@ export function landscape(c: Chunk) {
       const near=plots.reduce((m,p)=>Math.min(m,Math.max(Math.abs(x+.5-p.x),Math.abs(z+.5-p.z))-p.radius),99);
       const cover=vegetationCover(t,kind,near);
       const palette=vegetationPalette(t,kind,cover);
+      if(!field&&kind==="forest"&&t.forest>.14&&near>2&&!t.surface){
+        const patch=sample(seed,x/3,z/3,8242);
+        if(sample(seed,x,z,8261)<.23){
+          const a=.27+sample(seed,x,z,8262)*.46,b=.27+sample(seed,x,z,8263)*.46;
+          const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
+            +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
+          const fern=patch>.36 && sample(seed,x,z,8266)>.38;
+          const h=fern?.46+r0*.27:1.04+r0*.46;
+          const turn=sample(seed,x,z,8264)*Math.PI*2;
+          const card:Card={x:x+a,y:y+(fern?.31:.071),z:z+b,width:fern?.78+r0*.55:h,
+            height:h,rotation:turn,tilt:fern?.51+r0*.39:.06,
+            tint:fern?(t.wet?0x78914d:0x668349):patch>.53?0x8e794b:0x806344,
+            tile:fern?plantTile.fern:plantTile.litter};
+          const rank=sample(seed,x,z,8265);
+          understory.push({card,rank});
+          if(!lowPower&&fern&&rank<.27)
+            understory.push({rank:rank+.07,card:{...card,width:card.width*.86,rotation:turn+1.71,tilt:.46,y:card.y+.06}});
+        }
+      }
       if(!field&&cover>.09&&sample(seed,x,z,585)<Math.min(1,cover*1.35)){
         const a=.27+sample(seed,x,z,582)*.46, b=.27+sample(seed,x,z,583)*.46;
         const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
@@ -334,6 +354,6 @@ export function landscape(c: Chunk) {
   mesh.setVerticesData("dawnSurface",surface,false,4);
   mesh.material = earth;
   mesh.receiveShadows = true;
-  supplyGrass(c,budgetGrass(mats,accents,lowPower));
+  supplyGrass(c,budgetGrass(mats,accents,lowPower,understory));
   rebuildPlants(c);
 }

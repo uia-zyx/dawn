@@ -1,60 +1,99 @@
 import { sample } from "./scenery";
+import type { Stem, Vec } from "./forestArt";
 
 // A tile of the shared RGBA atlas.
-export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5, flower:8 } as const;
+export const plantTile = { broadleaf:0, needle:1, grass:2, wheat:3, meadow:4, marsh:5, flower:8, fern:11, litter:12 } as const;
 export type PlantTile=typeof plantTile[keyof typeof plantTile];
 export type Card = Readonly<{
   x:number; y:number; z:number; width:number; height:number;
   rotation:number; tilt:number; tint:number; tile:PlantTile;
+  variant?:9|10; lift?:number;
 }>;
 export const plantBudget = {
-  crownCards:12, crownCardsLow:6,
+  crownCards:14, crownCardsLow:8,
   grassCards:1550, grassCardsLow:850,
 } as const;
 
 export function crownDesign(seed:number, x:number, z:number, base:number, pine:boolean, wet:boolean, low:boolean) {
   const rand=(n:number)=>sample(seed,x,z,n);
-  const height=pine?4.7+rand(0)*2.65:wet?3.2+rand(0)*1.5:3.8+rand(0)*2.3;
-  const radius=pine?.92+rand(1)*.48:1.04+rand(1)*.74;
+  const species=pine?(rand(8)>.68?"redpine":"spruce"):wet?"alder":rand(8)>.63?"birch":"oak";
+  const height=pine?5.0+rand(0)*3.4:wet?3.7+rand(0)*2.1:4.2+rand(0)*3;
+  const radius=pine?1.18+rand(1)*.81:1.55+rand(1)*.92;
   const angle=rand(2)*Math.PI*2;
-  const tone=pine?[0x335d52,0x477951,0x659759,0x8eac62]
-    : wet?[0x4b6840,0x72954b,0x99ac54,0xb9c36b]
-    : rand(3)>.86?[0x984538,0xb65f42,0xd78b50,0xecb060]
-    : rand(3)>.56?[0x746347,0x98814b,0xc3a453,0xe1bb64]
-    : [0x45653d,0x6a8a43,0x93aa4d,0xb6ba57];
-  const cards:Card[]=[];
-  const tiers=pine?(low?4:6):(low?2:3);
-  const add=(dx:number,y:number,dz:number,width:number,rotation:number,tilt:number,tint:number) =>
-    cards.push({x:x+dx,y:base+y,z:z+dz,width,height:width*.92,rotation,tilt,tint,
+  const tone=pine?[0x315644,0x45734a,0x639457,0x849f62]
+    : wet?[0x475e35,0x699148,0x8fa852,0xaab66b]
+    : rand(3)>.91?[0x8c4c35,0xb76945,0xcc874c,0xe5a86b]
+    : rand(3)>.76?[0x716341,0x92814e,0xb79c57,0xd5b773]
+    : [0x40603b,0x608644,0x88a34c,0xa8b561];
+  const bark=pine?(species==="redpine"?0x805a44:0x685141):
+    species==="birch"?0xb0a796:wet?0x786248:0x79604f;
+  const cards:Card[]=[], stems:Stem[]=[];
+  const push=(dx:number,y:number,dz:number,width:number,tall:number,rotation:number,tilt:number,tint:number,variant=false)=>
+    cards.push({x:x+dx,y:base+y,z:z+dz,width,height:tall,rotation,tilt,tint,
+      lift:width*(pine?.135:.19),variant:variant?(pine?10:9):undefined,
       tile:pine?plantTile.needle:plantTile.broadleaf});
-  for(let i=0;i<tiers;i++) {
-    const t=i/tiers;
-    const spread=radius*(pine?1.13-t*.68:.85+Math.sin(t*Math.PI)*.44);
-    const y=height*(pine?.47+t*.48:.55+t*.33);
-    if(pine) {
-      add(0,y,0,spread*2.7,angle+i*.82,.15,tone[Math.min(3,Math.floor(t*4))]);
-      if(!low&&i<tiers-1)
-        add(Math.cos(angle+i)*spread*.17,y+.30,Math.sin(angle+i)*spread*.16,spread*2.35,
-          angle+i*.82+1.85,-.56,tone[Math.min(3,Math.floor(t*4)+1)]);
-    } else {
-      add(0,y,0,spread*2.76,angle+i*1.41,.2,tone[i]);
-      const lobes=low?1:2;
-      for(let j=0;j<lobes;j++) {
-        const a=angle+i*2.2+j*2.55;
-        add(Math.sin(a)*spread*.58,y+.25,Math.cos(a)*spread*.58,spread*(1.54+rand(31+i*3+j)*.38),
-          a+.7,j?-.43:.49,tone[Math.min(3,i+j+1)]);
+  const leaningX=Math.cos(angle)*radius*(.21+rand(12)*.27),
+    leaningZ=Math.sin(angle)*radius*(.21+rand(12)*.27);
+  const center=(t:number):Vec=>[x+leaningX*t**1.6,base+height*t,z+leaningZ*t**1.6];
+  const thickness=(pine?.18:.24)+rand(10)*.10, treeTile=species==="birch"?14:13;
+  const addStem=(a:Vec,b:Vec,start:number,end:number,tint=bark)=>stems.push({a,b,start,end,tint,tile:treeTile});
+  let previous=0;
+  for(const t of low?[.48,.96]:[.22,.55,.96]){
+    addStem(center(previous),center(t),thickness*(1-previous*.91),thickness*(1-t*.91));
+    previous=t;
+  }
+  if(!low){
+    for(let i=0;i<3;i++){
+      const a=angle+i*2.39996,reach=.38+rand(60+i)*.37;
+      addStem(center(.055),[x+Math.cos(a)*reach,base-.035,z+Math.sin(a)*reach],
+        thickness*.66,.034,0x686343);
+      const n=pine?.44+i*.12:.44+i*.09, branch=center(n);
+      const tip=radius*(pine?.84:.68+rand(64+i)*.36);
+      addStem(branch,[branch[0]+Math.cos(a)*tip,branch[1]+height*(pine?.09:.18),branch[2]+Math.sin(a)*tip],
+        thickness*(.36-i*.046),.022);
+    }
+  }
+  if(pine){
+    const layers=low?4:6;
+    const start=species==="redpine"?.55:.41;
+    for(let i=0;i<layers;i++){
+      const t=i/layers,n=start+t*(.96-start),point=center(n);
+      const spread=radius*(1.29-t*.91)*(1+(rand(20+i)-.5)*.24);
+      const yaw=angle+i*1.07;
+      push(point[0]-x,n*height,point[2]-z,spread*2.58,spread*2.3,yaw,
+        .21+(rand(85+i)-.5)*.38,tone[Math.min(3,Math.floor(t*4))],species==="redpine"||i%3===2);
+      if(!low&&i<layers-1){
+        const off=spread*.37;
+        push(point[0]-x+Math.cos(yaw)*off,n*height+.35,point[2]-z+Math.sin(yaw)*off,
+          spread*2.1,spread*1.78,yaw+.89,i%2===0?.73:-.65,tone[Math.min(3,Math.floor(t*4)+1)],i%2===1);
+      }
+    }
+  }else{
+    const tiers=low?2:3,lobes=low?3:4;
+    for(let i=0;i<tiers;i++){
+      const n=.53+i*.135,point=center(n),spread=radius*(.83+Math.sin(i*.9)*.35);
+      for(let j=0;j<lobes;j++){
+        const a=angle+i*1.41+j*2*Math.PI/lobes+(rand(31+i*4+j)-.5)*.39;
+        const s=spread*(.43+.23*rand(49+i*4+j));
+        const w=spread*(1.55+.58*rand(71+i*4+j));
+        push(point[0]-x+Math.cos(a)*s,n*height+.32*rand(92+i*4+j),
+          point[2]-z+Math.sin(a)*s,w,w*(.77+.20*rand(101+i*4+j)),
+          a+1.12,(j%2===0?.38:-.46)+(rand(120+i*4+j)-.5)*.37,
+          tone[Math.min(3,i+Number(j%3===0))],species==="birch"||j%3===1);
       }
     }
   }
-  add(0,height*.99,0,radius*(pine?.85:1.22),angle+.32,pine?.43:.22,tone[3]);
-  const bark=pine?0x5b4437:wet?0x776747:0xbbad97;
-  return { cards, bark, height, radius, angle, pine };
+  const cap=center(.97);
+  push(cap[0]-x,height*.97,cap[2]-z,radius*(pine?1.0:1.44),radius*(pine?1.01:1.21),
+    angle+.32,pine?.42:.28,tone[3],species==="birch"||species==="redpine");
+  return { cards, stems, bark, height, radius, angle, pine, species };
 }
 
 export type RankedPlant = { card: Card; rank: number };
 
-export function budgetGrass(mats:RankedPlant[], accents:RankedPlant[], low:boolean){
-  const limit=low?plantBudget.grassCardsLow:plantBudget.grassCards;
+export function budgetGrass(mats:RankedPlant[], accents:RankedPlant[], low:boolean, understory:RankedPlant[]=[]){
+  const habitatSlots=Math.min(understory.length,low?38:80);
+  const limit=(low?plantBudget.grassCardsLow:plantBudget.grassCards)-habitatSlots;
   const matGoal=Math.round(limit*(low?.72:.67));
   const takeMats=Math.min(mats.length,Math.max(matGoal,limit-accents.length));
   const takeAccents=Math.min(accents.length,limit-takeMats);
@@ -63,5 +102,5 @@ export function budgetGrass(mats:RankedPlant[], accents:RankedPlant[], low:boole
   const take=(list:RankedPlant[],n:number)=>list.length>n
     ? list.sort((a,b)=>a.rank-b.rank).slice(0,n).map(x=>x.card)
     : list.map(x=>x.card);
-  return [...take(mats,takeMats),...take(accents,takeAccents)];
+  return [...take(mats,takeMats),...take(accents,takeAccents),...take(understory,habitatSlots)];
 }

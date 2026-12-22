@@ -1,3 +1,4 @@
+import { urbanSkin, drawUrbanGroundFace, type UrbanSkin } from "./urbanArchitecture";
 import { campClearing } from "./region";
 import { compoundFixtures, compoundFloor } from "./compoundPlan";
 import { authoredRoom } from "./authoredRooms";
@@ -9,7 +10,6 @@ import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
 import { landscape, syncStoneMeshes } from "./landscape";
-import { crownDesign } from "./plantDesign";
 import { disposePlants, plantVisibility, rebuildPlants } from "./plantLayer";
 import { expandAround, pruneRegion } from "./region";
 import { route } from "../config/route";
@@ -83,6 +83,7 @@ export function createChunk(cx: number, cz: number) {
     color: number,
     height: number,
     floor?: number,
+    facade?:UrbanSkin,
   ) {
     if (Math.floor(x / 32) !== cx || Math.floor(z / 32) !== cz) return;
     const id =
@@ -112,6 +113,7 @@ export function createChunk(cx: number, cz: number) {
         hp: damage.get(id) ?? hp,
         maxHp: hp,
         floor,
+        facade,
         color,
         height,
         chunk,
@@ -434,8 +436,10 @@ export function createChunk(cx: number, cz: number) {
       }
       continue;
     }
-    const color = site.infrastructure==="house" ? 0x907861 :
-      wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
+    const skin=site.urban||kind>=14&&kind<=16&&townDistrictAt(x,z)
+      ?urbanSkin(sceneSeed,x,z,kind,site.landmark==="office"):undefined;
+    const color = skin?.wall??(site.infrastructure==="house" ? 0x907861 :
+      wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length]);
     if ([4, 8, 11, 12].includes(kind)) {
       const col=[0x704739,0x69716c,0x635454][Math.floor(sample(sceneSeed,x,z,72)*3)];
       machine("wreck",x+r+4,z-r*.45,col);
@@ -486,6 +490,7 @@ export function createChunk(cx: number, cz: number) {
           i === 0 ? 65 : 100,
           color,
           2.6,
+          undefined,skin,
         );
         if (Math.abs(i) < r / 2)
           add(
@@ -497,6 +502,7 @@ export function createChunk(cx: number, cz: number) {
             100,
             color,
             2.6,
+          undefined,skin,
           );
       }
     for (let floor = 1; floor <= site.floors; floor++) {
@@ -770,6 +776,9 @@ export function rebuildChunk(chunk: Chunk) {
         0x70695e,
       );
       batch.box(x, 1, z, 2.04, 0.32, 2.04, 0xddd5bb);
+    } else if(o.facade&&!upper&&(o.type==="wall"||o.type==="window"||o.type==="door")){
+      drawUrbanGroundFace((dx,y,dz,ow,oh,od,c)=>batch.box(x+dx,y,z+dz,ow,oh,od,c),o.facade,w,d,o.type,
+        world.openDoors.has(o.id),o.hp<o.maxHp*.50,sample(sceneSeed,x,z,8687));
     } else if (o.type === "window") {
       batch.box(x, 0.57, z, w, 1.14, d, color);
       batch.box(x, 2.38, z, w, 0.44, d, color);
@@ -848,20 +857,9 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x - 1.6, 4.7, z, 0.88, 0.26, 0.4, 0x343432);
       batch.box(x - 1.6, 4.55, z, 0.76, 0.11, 0.34, 0xffd272);
     } else if (o.type === "pine" || o.type === "tree") {
-      const t=terrain(x,z), tree=crownDesign(sceneSeed,x,z,0,o.type==="pine",t.wet,lowPower);
-      const {height,bark,radius,angle,pine}=tree;
-      batch.box(x,height*.32,z,.29,height*.64,.30,bark,angle);
-      batch.box(x+.041,height*.59,z-.062,.18,height*.37,.20,bark,angle-.12);
-      if(!lowPower) {
-        for(let i=0;i<4;i++) {
-          const a=angle+i*2.39,y=height*(.26+i*.092);
-          const shade=pine?0x46382e:0x7b6e5c;
-          batch.box(x+Math.sin(a)*.12,y,z+Math.cos(a)*.12,.14,pine?.13:.052,.26,shade,a);
-          if(i>0){
-            batch.box(x+Math.sin(a)*radius*.32,y+.42,z+Math.cos(a)*radius*.32,.12,.19,radius*.79,bark,a);
-          }
-        }
-      }
+      // Textured trunk, roots and branches share the existing plant layer.
+      // Keep the solid prop and use a thin hidden axis for its local shadow.
+      batch.box(x,height*.32,z,.15,height*.64,.15,0x4e3d30);
     } else if (isEquipment(o.type)) {
       for(const [dx,y,dz,bw,bh,bd,shade,angle] of equipmentParts(o.type,color,lowPower))
         batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle);

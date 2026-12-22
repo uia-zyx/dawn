@@ -16,5 +16,5 @@ export function sunlightDirection(hour:number) {
   const elevation=.24+.69*Math.max(0,Math.sin(turn));
   const azimuth=-1.05+2.10*Math.max(0,Math.min(1,(hour-6)/12));
   const planar=Math.cos(elevation);
-  return {x:Math.sin(azimuth)*planar,y:-Math.sin(elevation),z:Math.cos(azimuth)*planar};
+  return {x:Math.sin(azimuth)*planar,y:-Math.sin(elevation),z:-Math.cos(azimuth)*planar};
 }

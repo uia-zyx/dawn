@@ -54,7 +54,7 @@ export function cloudLighting(
     x: wrap(-t * 0.0061 - 0.34, 1),
     z: wrap(t * 0.0035 + 0.18, 1),
     strength: enabled
-      ? 0.37 *
+      ? 0.30 *
         smooth(sunlight * 2.4) *
         (1 - diffuseWeather * 0.83) *
         (1 - clamp(lightning))

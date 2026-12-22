@@ -1,0 +1,47 @@
+from copy import deepcopy
+from io import BytesIO
+from pathlib import Path
+import os,shutil
+from PIL import Image,ImageStat
+from playwright.sync_api import sync_playwright
+from episode_fixture import raw_save
+bundle=Path(os.environ.get("DAWN_TEST_BUILD",Path(__file__).resolve().parents[1]/"dist/index.html"))
+with sync_playwright() as api:
+    browser=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
+    page=browser.new_page(offline=True,viewport={"width":1280,"height":920})
+    page.set_default_timeout(60000)
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
+    page.add_init_script("""localStorage.setItem("ds.shadows","true");if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
+        sessionStorage.removeItem("fixture");}""")
+    page.goto("http://localhost/")
+    page.fill(".seed input","dawn")
+    page.click("#start")
+    base=raw_save(page)
+    for name,x,z,hour in [
+        ("main-street",-66.5,-70.85,13.2),("roofs",-216.,-116.25,14.4),("dusk",-216.,-116.25,18.55),
+    ]:
+        fixture=deepcopy(base)
+        fixture["player"].update(x=x,z=z,car=-1,hp=100)
+        fixture.update(cars=[],people=[],zombies=[],dayTime=hour,weatherIndex=0,front=0,weatherTime=999)
+        page.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)",fixture)
+        page.reload()
+        page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
+        page.wait_for_selector("#worldInfo")
+        assert page.locator("#game").get_attribute("data-renderer")=="webgl"
+        page.wait_for_timeout(450)
+        raw=page.screenshot()
+        pixels=Image.open(BytesIO(raw)).convert("RGB").crop((410,235,810,645))
+        assert max(ImageStat.Stat(pixels).stddev)>9
+        if os.environ.get("DAWN_CITY96_SHOTS"):
+            (Path(os.environ["DAWN_CITY96_SHOTS"])/(name+".png")).write_bytes(raw)
+        before=page.locator("#worldInfo").inner_text()
+        if os.environ.get("DAWN_CITY96_WALK"):
+            page.keyboard.down("a")
+            page.wait_for_timeout(1450)
+            page.keyboard.up("a")
+            assert before!=page.locator("#worldInfo").inner_text()
+        print("PASS",name,before.splitlines()[-1],flush=True)
+    assert not errors,errors
+    browser.close()

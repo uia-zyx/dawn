@@ -1,0 +1,133 @@
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import type { Scene } from "@babylonjs/core/scene";
+import { canopyProjection,stampContact } from "../config/contactField";
+import { sunlightDirection, valleyLight } from "../config/valleyLight";
+import { world } from "./state";
+import { sites,elevation,terrain,ruinKey } from "./region";
+import { chunks,destroyed } from "./world";
+import {sample,seedKey} from "./scenery";
+import { sky } from "../systems/weather";
+const size=128,span=72;
+const contact=new Float32Array(size*size), shaded=new Float32Array(size*size),
+  pixels=new Uint8Array(size*size*4);
+let texture:RawTexture|undefined, installed=false, last=-Infinity, lastProbe=-Infinity, ox=0,oz=0,groundBase=0,
+  lastHour=-999,seed="",stamp="",suspended=false;
+const saturate=(n:number)=>Math.max(0,Math.min(1,n));
+class ContactShade extends MaterialPluginBase{
+  constructor(material:StandardMaterial,private readonly field:RawTexture){
+    super(material,"DawnLocalContact",111,{},true,true);
+    this.doNotSerialize=true;
+  }
+  getClassName(){return "DawnLocalContact";}
+  getSamplers(a:string[]){a.push("dawnContactMap");}
+  getUniforms(){
+    return {ubo:[{name:"dawnContactParams",size:4,type:"vec4"},{name:"dawnContactGains",size:4,type:"vec4"}],
+      fragment:"uniform vec4 dawnContactParams;uniform vec4 dawnContactGains;"};
+  }
+  bindForSubMesh(b:UniformBuffer){
+    const active=world.state==="playing"&&!suspended;
+    const sun=valleyLight(world.dayTime,sky.storm).sun;
+    const gain=active?.72:0;
+    const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*.70:0;
+    b.updateFloat4("dawnContactParams",ox,oz,1/span,groundBase);
+    b.updateFloat4("dawnContactGains",gain,shade,0,0);
+    b.setTexture("dawnContactMap",this.field);
+  }
+  getCustomCode(stage:string){
+    return stage!=="fragment"?null:{
+      CUSTOM_FRAGMENT_DEFINITIONS:"uniform sampler2D dawnContactMap;",
+      CUSTOM_FRAGMENT_BEFORE_FOG:`
+      // DAWN_CONTACT_LIGHT
+      if(dawnContactGains.x>.001){
+        vec2 contactUv=(vPositionW.xz-dawnContactParams.xy)*dawnContactParams.z;
+        if(all(greaterThan(contactUv,vec2(0.)))&&all(lessThan(contactUv,vec2(1.)))){
+          vec3 aocc=texture2D(dawnContactMap,contactUv).rgb;
+          float heightOver=max(0.,vPositionW.y-(dawnContactParams.w+aocc.b*64.));
+          float grounded=1.-smoothstep(.35,2.4,heightOver);
+          float canopy=1.-smoothstep(.65,3.8,heightOver);
+          float edgeFade=smoothstep(0.,.07,min(min(contactUv.x,contactUv.y),min(1.-contactUv.x,1.-contactUv.y)));
+          float shadeAmount=aocc.r*dawnContactGains.x*grounded;
+          float crownAmount=aocc.g*dawnContactGains.y*canopy;
+          color.rgb*=vec3(1.)-edgeFade*(shadeAmount*vec3(.39,.36,.29)+crownAmount*vec3(.42,.38,.32));
+        }
+      }`,
+    };
+  }
+}
+function install(scene:Scene){
+  texture=RawTexture.CreateRGBATexture(pixels,size,size,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);
+  texture.wrapU=texture.wrapV=Texture.CLAMP_ADDRESSMODE;
+  texture.name="local-contact-and-canopy";
+  for(const name of ["earth","plants-cutout","blocks"]){
+    const mat=scene.getMaterialByName(name) as StandardMaterial|undefined;
+    if(mat)new ContactShade(mat,texture);
+  }
+  installed=true;
+}
+export function suspendContactShadows(){
+  suspended=true;
+  return ()=>{suspended=false;};
+}
+// Bounded 128² field, one texture update on local traversal or light change,
+// no extra render pass and no per-frame allocation of new GPU resources.
+export function updateContactShadows(scene:Scene){
+  if(!installed)install(scene);
+  const p=world.player,t=world.elapsed;
+  const nextX=Math.floor(p.x/8)*8-span/2+4,nextZ=Math.floor(p.z/8)*8-span/2+4;
+  const moved=ox!==nextX||oz!==nextZ||seed!==world.seed;
+  if(!moved&&t>=lastProbe&&t-lastProbe<.72)return;
+  lastProbe=t;
+  const cars=world.cars.filter(c=>Math.abs(c.x-p.x)<40&&Math.abs(c.z-p.z)<40)
+    .map(c=>Math.floor(c.x)+","+Math.floor(c.z)).join(";");
+  const currentStamp=world.seed+"|"+chunks.size+"|"+destroyed.size+"|"+world.floor+"|"+cars;
+  // Bake only on a changed footprint, streaming origin or sun direction.
+  // Stationary scenery never incurs a recurring 128² world sample.
+  if(!moved&&currentStamp===stamp&&Math.abs(world.dayTime-lastHour)<.12&&t>=last)return;
+  ox=nextX;oz=nextZ;last=t;lastHour=world.dayTime;seed=world.seed;stamp=currentStamp;
+  groundBase=elevation(p.x,p.z)-32;
+  contact.fill(0);shaded.fill(0);
+  const inRange=(x:number,z:number,r=5)=>x>ox-r&&x<ox+span+r&&z>oz-r&&z<oz+span+r;
+  const add=(x:number,z:number,rx:number,rz:number,falloff:number,strength:number,rect=false)=>{
+    if(inRange(x,z,Math.max(rx,rz)+falloff))stampContact(contact,size,span,ox,oz,{x,z,rx,rz,falloff,strength,rect});
+  };
+  for(const site of sites){
+    if(!inRange(site.x,site.z,site.radius+6)||[0,8,12,13].includes(site.kind)||destroyed.has(ruinKey(site)))continue;
+    const r=site.radius+.45;
+    // Leave roof cutaways readable and do not shade an entire compound yard.
+    if(site.compound||Math.abs(site.x-p.x)<r&&Math.abs(site.z-p.z)<r)continue;
+    add(site.x,site.z,r,r,Math.min(3.4,1.3+site.floors*.33),.70,true);
+  }
+  const dir=sunlightDirection(world.dayTime),sceneSeed=seedKey(world.seed);
+  for(const chunk of chunks.values()){
+    if(!inRange(chunk.x0+16,chunk.z0+16,28))continue;
+    for(const o of chunk.objects){
+      if(o.hp<=0||o.floor&&o.floor>1||!inRange(o.x,o.z,12))continue;
+      if(o.type==="tree"||o.type==="pine"){
+        const pine=o.type==="pine";
+        add(o.x,o.z,.55,.55,2.15,pine?.62:.68);
+        // Match the exact seeded crown dimensions without regenerating
+        // any geometry. Wet deciduous trees are shorter.
+        const hroll=sample(sceneSeed,o.x,o.z,0),rroll=sample(sceneSeed,o.x,o.z,1);
+        const h=pine?5+hroll*3.4:terrain(o.x,o.z).wet?3.7+hroll*2.1:4.2+hroll*3;
+        const r=pine?1.18+rroll*.81:1.55+rroll*.92;
+        for(const foot of canopyProjection(o.x,o.z,h,r,dir,.64))stampContact(shaded,size,span,ox,oz,foot);
+      }else if(o.type==="rock")add(o.x,o.z,Math.max(.3,o.w*.44),Math.max(.3,o.d*.44),.76,.58);
+      else if(o.type==="wall"||o.type==="compoundWall")add(o.x,o.z,o.w*.5,o.d*.5,.68,.24,true);
+    }
+  }
+  for(const car of world.cars)if(inRange(car.x,car.z,4))
+    add(car.x,car.z,1.0,1.55,.72,.56,true);
+  const step=span/size;
+  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+    const i=z*size+x,k=i*4;
+    pixels[k]=Math.round(contact[i]*255);
+    pixels[k+1]=Math.round(shaded[i]*255);
+    pixels[k+2]=Math.round(saturate((elevation(ox+(x+.5)*step,oz+(z+.5)*step)-groundBase)/64)*255);
+    pixels[k+3]=255;
+  }
+  texture?.update(pixels);
+}

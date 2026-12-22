@@ -1,3 +1,4 @@
+import { cameraHeight, cameraDepth, cameraRatio } from "../config/cameraView";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { playerHeight } from "./stairs";
 import { elevation } from "../engine/region";
@@ -25,14 +26,14 @@ export function updateCamera(dt: number, instant = false) {
   camera.position.x += (targetX + sx - camera.position.x) * smooth;
 
   camera.position.y +=
-    (34 + height + heightPullback + elevation(targetX, targetZ) - camera.position.y) *
+    (cameraHeight + height + heightPullback + elevation(targetX, targetZ) - camera.position.y) *
     smooth;
 
-  camera.position.z += (targetZ + 26 + heightPullback * 0.74 + sz - camera.position.z) * smooth;
+  camera.position.z += (targetZ + cameraDepth + heightPullback * cameraRatio + sz - camera.position.z) * smooth;
 
   // Rebuild the target in the camera's current world-space frame instead
   // of leaving stale view state after a cut, resize, or large position jump.
-  camera.setTarget(lookAt.set(camera.position.x,camera.position.y-34,camera.position.z-26));
+  camera.setTarget(lookAt.set(camera.position.x,camera.position.y-cameraHeight,camera.position.z-cameraDepth));
   projection(world.player.car ? 0.78 : 0.94 - Math.min(0.21, height * 0.012), smooth);
   world.shake *= Math.exp(-9 * dt);
 }
