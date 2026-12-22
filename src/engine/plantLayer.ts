@@ -1,3 +1,5 @@
+import {rutAt} from "./ruts";
+import {tireTrackAt} from "./tireTracks";
 import { EnvironmentSurface } from "./environmentSurface";
 import { tintSurface } from "./surfacePalette";
 import { grassAtlasSlot, grassBlades } from "./grassTexture";
@@ -160,7 +162,19 @@ export function rebuildPlants(c:Chunk) {
   };
   for(const p of l.grass) {
     const current=grassMark(collected,cell(p.x,p.z));
-    if(current==="ash")continue;
+    const [depth,wear,road]=tireTrackAt(p.x,p.z);
+    if(current==="ash"||!road&&wear>.22||rutAt(p.x,p.z)>.065)continue;
+    if(p.tilt<.22&&p.width>.55&&[[-.34,0],[.34,0],[0,-.34],[0,.34]].some(([x,z])=>{
+      const [,wear,road]=tireTrackAt(p.x+x,p.z+z);return !road&&wear>.15;
+    }))continue;
+    if(!road&&wear>.055){
+      const standing=p.tile===2||p.tile===3||p.tile===8||p.tile===11;
+      // Compress standing vegetation and shrink the carpet in the tread;
+      // the exposed soil is rendered by the actual terrain mesh below.
+      card({...p,y:p.y-depth-(standing?p.height*.29:0),tilt:standing?.15:p.tilt,
+        width:p.width*(1-wear*.55),tint:scaleColor(p.tint,1-wear*.8)});
+      continue;
+    }
     if(current==="flat"&&(p.tile===2||p.tile===3||p.tile===8||p.tile===11)) {
       card({...p,y:p.y-p.height*.31,tilt:.19,width:p.width*1.08,tint:scaleColor(p.tint,.80)});
     } else card(current==="flat" ? {...p,tint:scaleColor(p.tint,.89)} : p);

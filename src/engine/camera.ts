@@ -3,9 +3,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { playerHeight } from "./stairs";
 import { elevation } from "../engine/region";
 import { camera, projection } from "../engine/render";
-import { rand } from "../engine/math";
+import {vehicleRenderPose} from "./vehiclePresentation";
 import { world } from "../engine/state";
 const lookAt = new Vector3();
+let shakeTime=0;
 export function updateCamera(dt: number, instant = false) {
   const smooth = instant ? 1 : 1 - Math.exp(-9 * dt);
   const height = playerHeight();
@@ -16,12 +17,15 @@ export function updateCamera(dt: number, instant = false) {
   let targetZ = world.player.z;
 
   if (world.player.car) {
-    targetX += world.player.car.vx * 0.18;
-    targetZ += world.player.car.vz * 0.18;
+    const car=instant?world.player.car:vehicleRenderPose(world.player.car);
+    targetX=car.x+car.vx*.18;
+    targetZ=car.z+car.vz*.18;
   }
 
-  let sx = rand(-world.shake, world.shake);
-  let sz = rand(-world.shake, world.shake);
+  // Continuous impact shake, not independently randomized at each FPS.
+  shakeTime+=dt;
+  const sx=instant?0:Math.sin(shakeTime*31.7)*world.shake;
+  const sz=instant?0:Math.sin(shakeTime*25.1+1.4)*world.shake;
 
   camera.position.x += (targetX + sx - camera.position.x) * smooth;
 

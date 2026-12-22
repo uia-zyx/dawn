@@ -1,3 +1,4 @@
+import {clearTireTracks} from "../engine/tireTracks";
 import { recoverInfillRestore } from "./infillRestore";
 import { resetEntityStream, streamEntities } from "./entityStream";
 import { ensureDachaCar } from "./dachaDrive";
@@ -139,7 +140,7 @@ export function resumeGame() {
 export function launch(load: boolean, free = false) {
   clearSeat();
   resetEntityStream();
-  if(!load)resetSaveJournal();
+  if(!load){resetSaveJournal();clearTireTracks();}
   if(!load&&!free)clearCheckpoint();
   world.survival = free;
   if(!load)world.pet=undefined;
@@ -165,6 +166,7 @@ export function launch(load: boolean, free = false) {
         openDoors: [],
         cuts: [],
         ruts: [],
+        tireTracks: [],
         fires: [],
         resting: [],
         restingPacked: [],

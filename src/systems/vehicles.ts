@@ -1,3 +1,4 @@
+import {smoothSpeedLimit} from "../config/vehicleMotion";
 import {roadAxleDefects} from "../engine/vehicleSupport";
 import {tireSupports} from "../config/suspension";
 import { collideDachaVan, registerDachaImpact } from "./dachaDrive";
@@ -170,7 +171,7 @@ export function updateDriving(dt: number) {
   if (keys.Space) car.speed *= Math.exp(-4.5 * dt);
 
   const limit=spec.top*(1-depth*.48)*(stuck?.12:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23)*wheelState.speed;
-  car.speed = clamp(car.speed, -Math.min(10,limit), limit);
+  car.speed = smoothSpeedLimit(car.speed,limit,spec.top,dt);
 
   let turn = Math.min(1, Math.abs(car.speed) / 4);
 

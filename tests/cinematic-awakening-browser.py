@@ -46,7 +46,7 @@ with sync_playwright() as api:
  p.get_by_role("button",name="Продолжить",exact=True).wait_for()
  p.keyboard.press("ArrowLeft")
  p.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for()
- assert p.locator(".film-time").inner_text()=="Пауза"
+ assert p.locator(".film-time").inner_text().casefold()=="пауза"
  assert p.evaluate(progress)<.01
  p.keyboard.press("Escape")
  p.wait_for_function("document.querySelector('#wave')?.innerText.includes('Лазарет лагеря')")

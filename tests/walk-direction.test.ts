@@ -17,3 +17,14 @@ test("cursor heading holds at the player's feet and follows a meaningful target"
   expect(cursorHeading({x:3,z:4},{x:3.01,z:4},1.7)).toBe(1.7);
   expect(cursorHeading({x:3,z:4},{x:5,z:4},0)).toBeCloseTo(Math.PI/2);
 });
+test("default hybrid mode never reverses left and right as the player aims",()=>{
+  for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2,2.1]){
+    expect(walkDirection(-1,0,angle,"hybrid").x).toBe(-1);
+    expect(walkDirection(1,0,angle,"hybrid").x).toBe(1);
+    expect(walkDirection(1,0,angle,"hybrid").z).toBeCloseTo(0);
+    const f=walkDirection(0,1,angle,"hybrid");
+    expect(f.x).toBeCloseTo(Math.sin(angle));expect(f.z).toBeCloseTo(Math.cos(angle));
+    const d=walkDirection(1,1,angle,"hybrid");
+    expect(Math.hypot(d.x,d.z)).toBeLessThanOrEqual(1.00001);
+  }
+});

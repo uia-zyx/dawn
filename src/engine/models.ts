@@ -17,6 +17,7 @@ import { scaleColor, civilianLook } from "../config/polish";
 import { disarmed, scriptActor } from "../systems/episode";
 import { episodeMap } from "./episodeLayout";
 import {suspensionAt} from "./vehicleSupport";
+import {sprungChassis,vehicleRenderPose} from "./vehiclePresentation";
 import {chassisLocal} from "../config/suspension";
 import {vehicleHullArt,mixCarColor} from "../config/vehicleArt";
 import { emptyPanels, lostWheelCount } from "../config/vehiclePhysics";
@@ -428,16 +429,21 @@ function cachedVehicleHull(car:Car,wet:number,night:boolean,detailed:boolean){
   }
   return a.parts;
 }
-export function drawCar(car: Car) {
+export function drawCar(physical:Car) {
+  const car=vehicleRenderPose(physical);
   const damage=car.panels??emptyPanels(),wet=waterDepth(car);
   const missing=car.wheelsLost??0;
   const lift=-Math.min(1.9,wet*.76)-Math.min(.37,(car.bog?.sink??0)*.37)-.035*lostWheelCount(missing);
   // A parked or driven hull is supported by four independent wheel contacts,
   // not the elevation beneath its center. Film cars use their staged plane.
   const support=world.state==="film"?{base:0,supports:[0,0,0,0],average:0,roll:0,pitch:0}:suspensionAt(car);
-  car.heightOffset=lift+support.average;
-  const roll=support.roll+(Number(!!(missing&3))-Number(!!(missing&12)))*.07;
-  const pitch=support.pitch-(Number(!!(missing&5))-Number(!!(missing&10)))*.06;
+  const fit=sprungChassis(physical,car,{
+    y:support.base+lift+support.average,
+    roll:support.roll+(Number(!!(missing&3))-Number(!!(missing&12)))*.07,
+    pitch:support.pitch-(Number(!!(missing&5))-Number(!!(missing&10)))*.06,
+  });
+  car.heightOffset=fit.y-support.base;
+  const {roll,pitch}=fit;
   const tint=(paint:number)=>wet>.08?mixCarColor(paint,0x597379,Math.min(.55,wet*.24)):paint;
   const sideDent=(x:number)=>x<0?damage.left:damage.right;
   const mud=car.mudCoat??0;
@@ -451,7 +457,7 @@ export function drawCar(car: Car) {
     localBox(car,p.x,p.y,p.z,w,h,d,col,1,false,pitch+partPitch,roll+partRoll,true,false,surface);
   };
   // No opaque road-sized fake shadow; the real shadow map supplies contact.
-  for(const part of cachedVehicleHull(car,wet,world.dayTime<6||world.dayTime>18.6,detailed)){
+  for(const part of cachedVehicleHull(physical,wet,world.dayTime<6||world.dayTime>18.6,detailed)){
     b(part.x,part.y,part.z,part.w,part.h,part.d,part.color,part.round,part.pitch,part.roll,vehicleSurface(part.tag));
   }
 

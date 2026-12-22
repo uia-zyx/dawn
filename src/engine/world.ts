@@ -1,3 +1,4 @@
+import {approachingChunks} from "../config/chunkPrefetch";
 import {medicalBed,equipmentParts as medicalEquipment} from "../config/campWardArt";
 import {wallSegments} from "./doorGeometry";
 import {registerDoor} from "./doorState";
@@ -1234,7 +1235,7 @@ export function rebuildChunk(chunk: Chunk) {
   chunk.dirty = false;
 }
 
-let previousSector="";
+let previousSector="",lastPrefetch=-Infinity;
 export let lastCX = Infinity;
 export let lastCZ = Infinity;
 
@@ -1242,13 +1243,14 @@ export function resetWorldChunks(){
   for(const chunk of chunks.values()){
     disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch.dispose();
   }
-  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";
+  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";lastPrefetch=-Infinity;
 }
-export function updateWorld() {
+export function updateWorld(prefetch=false) {
   let cx = Math.floor(world.player.x / CHUNK);
   let cz = Math.floor(world.player.z / CHUNK);
 
-  if (cx !== lastCX || cz !== lastCZ) {
+  const crossed=cx!==lastCX||cz!==lastCZ;
+  if (crossed) {
     lastCX = cx;
     lastCZ = cz;
 
@@ -1289,6 +1291,14 @@ export function updateWorld() {
     );
   }
 
+  // Collision/terrain for the current 3×3 area is still synchronous.
+  // Prewarm at most one neighboring tile between frames, never in the
+  // same frame as a boundary load or tire mesh rebuild.
+  const car=world.player.car;
+  if(prefetch&&!crossed&&car&&chunks.size<14&&(world.elapsed<lastPrefetch||world.elapsed-lastPrefetch>.20)){
+    const next=approachingChunks(car.x,car.z,car.vx,car.vz,CHUNK).find(p=>!chunks.has(p.x+","+p.z));
+    if(next){lastPrefetch=world.elapsed;createChunk(next.x,next.z);}
+  }
   for (const chunk of chunks.values()) {
     if (chunk.dirty) rebuildChunk(chunk);
     const visible =

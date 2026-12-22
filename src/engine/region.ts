@@ -1,3 +1,4 @@
+import {tireTrackDepth} from "./tireTracks";
 import { roadCutAt } from "./roadCutGrid";
 import { groundTriangle, featherGrade } from "./groundProfile";
 import { amenityGround } from "./cityAmenities";
@@ -386,7 +387,7 @@ export function groundCorner(x:number,z:number,fallback=0) {
 export function elevation(x: number, z: number) {
   const a=Math.floor(x),b=Math.floor(z),u=x-a,v=z-b;
   return groundTriangle(groundCorner(a,b),groundCorner(a+1,b),
-    groundCorner(a,b+1),groundCorner(a+1,b+1),u,v)-roadCutAt(x,z);
+    groundCorner(a,b+1),groundCorner(a+1,b+1),u,v)-roadCutAt(x,z)-tireTrackDepth(x,z);
 }
 export function blocked(x: number, z: number) {
   return (

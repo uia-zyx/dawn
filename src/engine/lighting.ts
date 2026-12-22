@@ -1,3 +1,4 @@
+import {vehicleRenderPose} from "./vehiclePresentation";
 import {cinematicGrade} from "../config/cinematicGrade";
 import { Light } from "@babylonjs/core/Lights/light";
 import { localLightPower, outdoorEnergy } from "../config/physicalLighting";
@@ -161,14 +162,15 @@ export function lighting() {
   if(headlight.intensity>0)lastHeadlight=t;
   keepLight(headlight,headlight.intensity>0||t>=lastHeadlight&&t-lastHeadlight<1.2);
   if (p.car) {
-    const s = Math.sin(p.car.angle),
-      c = Math.cos(p.car.angle);
-    const end=carNoseTail(p.car.panels??emptyPanels()).nose;
+    const car=vehicleRenderPose(p.car);
+    const s = Math.sin(car.angle),
+      c = Math.cos(car.angle);
+    const end=carNoseTail(car.panels??emptyPanels()).nose;
     const side=lamps===1?(beam[0]?-.63:.63):0;
-    headlight.position.set(p.x+end*s+side*c,elevation(p.x,p.z)+.84+(p.car.heightOffset??0),p.z+end*c-side*s);
+    headlight.position.set(car.x+end*s+side*c,elevation(car.x,car.z)+.84+(car.heightOffset??0),car.z+end*c-side*s);
     const lookAhead = 8;
-    const rise = elevation(p.x + lookAhead * s, p.z + lookAhead * c)
-      - elevation(p.x, p.z);
+    const rise = elevation(car.x + lookAhead * s, car.z + lookAhead * c)
+      - elevation(car.x, car.z);
     const pitch = Math.max(-0.45, Math.min(0.24, rise / lookAhead - 0.12));
     headlight.direction.set(s, pitch, c).normalize();
   }

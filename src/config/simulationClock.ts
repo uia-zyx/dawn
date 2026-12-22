@@ -6,6 +6,7 @@ export const catchupSteps = 12;
 export class SimulationClock {
   private remainder=0;
   reset(){this.remainder=0;}
+  get interpolationAlpha(){return Math.max(0,Math.min(1,this.remainder/simulationStep));}
   advance(frameSeconds:number,step:(dt:number)=>boolean|void){
     const elapsed=Number.isFinite(frameSeconds)?Math.max(0,frameSeconds):0;
     this.remainder=Math.min(simulationStep*catchupSteps,this.remainder+elapsed);

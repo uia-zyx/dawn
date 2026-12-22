@@ -1,3 +1,4 @@
+import {tireTrackAt,tireTrackCell,tireTrackDepth} from "./tireTracks";
 import {campGroundDetail} from "../config/campWardArt";
 import { buildRoadCuts, cutCell, drapeRoad, roadCutAt, splitCutCell } from "./roadCutGrid";
 import { chopRoadMark, drawRoadDamage } from "./roadDecay";
@@ -32,7 +33,7 @@ import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
 import { grassHeight, habitat } from "./biomes";
 import { budgetGrass, plantTile, type Card, type RankedPlant } from "./plantDesign";
-import { supplyGrass, rebuildPlants } from "./plantLayer";
+import { supplyGrass, rebuildPlants, refreshGrass } from "./plantLayer";
 import type { Chunk } from "./types";
 import { streetPatches } from "./streetSurfaces";
 import { citySurface, citySurfaceSubtype, streetMaterial, urbanSurfaceWeights } from "./urbanMaterials";
@@ -54,13 +55,19 @@ export function syncStoneMeshes(c:Chunk) {
   const count=c.objects.reduce((n,prop)=>n+Number(prop.type==="rock"),0);
   if(count!==stoneCounts.get(c))landscape(c);
 }
-export function landscape(c: Chunk) {
+export function landscape(c: Chunk, tracksOnly=false) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const district=townDistrictAt(c.x0+16,c.z0+16);
   const decay=district&&!peaceful(world.episode)&&!campClearing(c.x0+16,c.z0+16)?district.identity:undefined;
   const bounds={x0:c.x0,z0:c.z0,x1:c.x0+32,z1:c.z0+32};
   const cuts=buildRoadCuts(c.key,seed,decay?district:undefined,bounds,shore,campClearing);
+  for(let i=0;i<32;i++)for(let j=0;j<32;j++){
+    const x=c.x0+i,z=c.z0+j,k=x+","+z;
+    // These zero-valued static cut cells request tessellation; the actual
+    // mutable tire-height layer is independent of authored potholes.
+    if(tireTrackCell(x,z)&&!cuts.has(k))cuts.set(k,new Float32Array(25));
+  }
   const chunkField = fieldInCell(seed,Math.floor(c.x0/fieldCell),Math.floor(c.z0/fieldCell));
   const mats:RankedPlant[]=[], accents:RankedPlant[]=[], understory:RankedPlant[]=[];
   const ridges:Array<{kind:"rock"|"snow";patch:number;vertex:number}>=[];
@@ -178,9 +185,12 @@ export function landscape(c: Chunk) {
       for(const p of points){
         const u=p.x-x,v=p.z-z;
         const mix=(samples:number[],factor:number,offset:number)=>groundTriangle(samples[k*factor+offset],samples[(k+33)*factor+offset],samples[(k+1)*factor+offset],samples[(k+34)*factor+offset],u,v);
-        const y=mix(positions,3,1)-roadCutAt(p.x,p.z);
-        const color=[0,1,2].reduce((n,l)=>(n<<8)|Math.max(0,Math.min(255,Math.round(mix(colors,4,l)*255))),0);
+        const [depth,wear,road]=tireTrackAt(p.x,p.z);
+        const y=mix(positions,3,1)-roadCutAt(p.x,p.z)-depth;
+        const clean=[0,1,2].reduce((n,l)=>(n<<8)|Math.max(0,Math.min(255,Math.round(mix(colors,4,l)*255))),0);
+        const color=mixSurface(clean,road?0x363639:0x58452d,Math.min(.86,wear*1.25));
         const masks=[0,1,2,3].map(l=>mix(surface,4,l)) as SurfaceWeights;
+        if(!road&&wear>0){const transfer=masks[0]*Math.min(1,wear*1.35);masks[0]-=transfer;masks[3]+=transfer;}
         vertex(p.x,y,p.z,color,1,masks);
       }
       indices.push(start,start+1,start+2);
@@ -205,8 +215,10 @@ export function landscape(c: Chunk) {
           const drift=decay&&["asphalt","pavement","curb","seam"].includes(kind)?
             sample(seed,Math.floor(x/8),Math.floor(z/8),9354)*.26:0;
           const depth=excavated.get(cell(x,z))??0;
+          const [_,wear]=kind==="deck"?[0,0]:tireTrackAt(x,z);
+          const base=drift?blendTone(tint,0x665e48,drift):tint;
           vertex(x,floor+(cut?elevation(x,z):-depth),z,
-            drift?blendTone(tint,0x665e48,drift):tint,
+            paint?mixSurface(base,0x77736a,Math.min(.7,wear*.8)):mixSurface(base,0x292b2d,Math.min(.78,wear*1.3)),
             .965+.07*sample(seed,x,z,417),urbanSurfaceWeights(subtype));
         }
         for(let i=1;i+1<points.length;i++)indices.push(at,at+i,at+i+1);
@@ -252,7 +264,7 @@ export function landscape(c: Chunk) {
     const u=clamp(x-c.x0,0,31.999),v=clamp(z-c.z0,0,31.999);
     const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=(i*33+j)*3+1;
     const nw=positions[k],ne=positions[k+99],sw=positions[k+3],se=positions[k+102];
-    return groundTriangle(nw,ne,sw,se,a,b)-roadCutAt(x,z);
+    return groundTriangle(nw,ne,sw,se,a,b)-roadCutAt(x,z)-tireTrackDepth(x,z);
   };
   const groundVertices=positions.length;
   const boulder=(x:number,z:number,rx:number,rz:number,h:number,kind:StoneKind)=>{
@@ -316,7 +328,7 @@ export function landscape(c: Chunk) {
     colors[i+1]=((tone>>8)&255)/255;
     colors[i+2]=(tone&255)/255;
   }
-  for (let i = 0; i < 32; i++)
+  if(!tracksOnly)for (let i = 0; i < 32; i++)
     for (let j = 0; j < 32; j++) {
       const k = i * 33 + j,
         x = c.x0 + i,
@@ -452,6 +464,9 @@ export function landscape(c: Chunk) {
   mesh.setVerticesData("dawnWinter",winter,false,2);
   mesh.material = earth;
   mesh.receiveShadows = true;
-  supplyGrass(c,budgetGrass(mats,accents,lowPower,understory));
-  rebuildPlants(c);
+  if(tracksOnly)refreshGrass(c);
+  else {
+    supplyGrass(c,budgetGrass(mats,accents,lowPower,understory));
+    rebuildPlants(c);
+  }
 }

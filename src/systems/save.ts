@@ -1,3 +1,4 @@
+import {tireTrackRecords,restoreTireTracks} from "../engine/tireTracks";
 import { grassRecoveryRecords, restoreGrassRecovery } from "./grassAction";
 import { allCars, allPeople, parkedCars, parkedPeople, streamEntities } from "./entityStream";
 import { episodeMap } from "../engine/episodeLayout";
@@ -122,6 +123,7 @@ export function save(checkpointOnly=false) {
       expeditionWaypoints: expedition.map(({stops})=>stops),
       cuts: [...excavated],
       groundWetness: world.groundWetness,
+      tireTracks: tireTrackRecords(),
       ruts: [...ruts].map(([key,depth])=>[key,Number(depth.toFixed(3))]),
       seen: world.seen,
       cache: world.cache,
@@ -216,6 +218,7 @@ export function restore(s: Snapshot) {
   world.floor = s.floor;
   world.lift = s.lift;
   world.spawnTime = s.spawnTime;
+  restoreTireTracks(s.tireTracks);
   ruts.clear();
   s.ruts.forEach(([key,depth])=>ruts.set(key,depth));
   s.cuts.forEach(([k, v]) => excavated.set(k, v));

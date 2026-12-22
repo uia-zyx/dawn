@@ -66,6 +66,7 @@ export const schema = z.object({
   grassRecovery:z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),z.enum(["flat","ash"]),num.nonnegative()])).max(70000).default([]),
   cuts: z.array(z.tuple([z.string(), z.number().min(0).max(3)])).default([]),
   groundWetness: num.min(0).max(1).optional(),
+  tireTracks: z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),num.min(0).max(.19),num.min(0).max(1),z.union([z.literal(0),z.literal(1)])])).max(70000).default([]),
   ruts: z.array(z.tuple([z.string().regex(/^-?\d+,-?\d+$/),num.min(0).max(.42)])).max(45000).default([]),
   layout: z.int().default(3),
   lift: num.min(-2.8).max(2.8).default(0),

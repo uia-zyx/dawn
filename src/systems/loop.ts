@@ -1,3 +1,4 @@
+import {rememberVehicleStep,prepareVehicleFrame,resetVehiclePresentation} from "../engine/vehiclePresentation";
 import {renderDoors,hideDoors} from "../engine/doorView";
 import { updateWorldAudio } from "./worldAudio";
 import { updateUrbanResidents } from "./urbanResidents";
@@ -41,12 +42,13 @@ addEventListener("pagehide", () => {
   if (world.state === "playing" || world.state === "reading") save();
 });
 scene.shadowsEnabled = world.shadows;
-addEventListener("visibilitychange",()=>{clock.reset();previous=performance.now();});
+addEventListener("visibilitychange",()=>{clock.reset();resetVehiclePresentation();previous=performance.now();});
 export let autosave = 0;
 // Основной игровой цикл
 
 const clock=new SimulationClock();
 function simulate(dt:number) {
+    rememberVehicleStep();
     world.elapsed += dt;
 
     updateWeather(dt);
@@ -104,16 +106,18 @@ export function loop(now: number) {
   updateWorldAudio();
   if (world.state === "film") {
     clock.reset();
+    resetVehiclePresentation();
     hideFallingLeaves();
     hideDoors();
     filmFrame(Math.min(frameTime,.2));
     return;
   }
   gamepad();
-  if (world.state !== "playing") {clock.reset();return;}
+  if (world.state !== "playing") {clock.reset();resetVehiclePresentation();return;}
   adapt(frameTime);
   if(!canAdvanceFrame()){
     clock.reset();
+    resetVehiclePresentation();
     // Do not simulate before the first visible frame or while restoring GL.
     hideFallingLeaves();
     updateWorld();
@@ -127,12 +131,13 @@ export function loop(now: number) {
     return;
   }
   const elapsed=clock.advance(frameTime,simulate);
-  if(world.state!=="playing"){clock.reset();return;}
+  if(world.state!=="playing"){clock.reset();resetVehiclePresentation();return;}
+  prepareVehicleFrame(clock.interpolationAlpha,frameTime);
   // GPU updates, drawing and HUD publishing happen only once per frame,
   // even when a slow renderer needs several simulation ticks to catch up.
   flushTrampledGrass();
-  refreshRuts();
-  updateWorld();
+  const terrainRebuilt=refreshRuts();
+  updateWorld(!terrainRebuilt);
   updateCamera(Math.min(frameTime,.2));
   updateFallingLeaves();
   renderModels();

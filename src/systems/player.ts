@@ -1,5 +1,5 @@
 import { cursorHeading, walkDirection } from "../config/walkDirection";
-import { cursorWalking } from "./walkControls";
+import { walkMode } from "./walkControls";
 import { clearSeat, updateSeat } from "./seat";
 import { approachPose, poseState } from "../engine/humanPose";
 import { disarmed } from "./episode";
@@ -38,8 +38,8 @@ export function updatePlayer(dt: number) {
   const bird=aimedBird(mouse.x,mouse.y);
   const aimPoint = bird??aim(mouse.x,mouse.y);
   world.player.angle=cursorHeading(world.player,aimPoint,world.player.angle);
-  const {x:dx,z:dz}=walkDirection(side,forward,world.player.angle,cursorWalking());
-  world.player.moving = side!==0 || forward!==0;
+  const {x:dx,z:dz}=walkDirection(side,forward,world.player.angle,walkMode());
+  world.player.moving = Math.hypot(dx,dz)>.001;
 
   world.crouching = !!keys.KeyC;
   const running =
