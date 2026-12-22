@@ -114,25 +114,20 @@ export function Hud() {
         ? (townDistrictAt(p.x, p.z)?.name ?? biome)
         : biome;
   const range = g ? Math.ceil(dist(p, g)) : Infinity;
+  const storyTip = w.floor===1&&range<=3
+    ? pE?"[Q] ВЫПОЛНИТЬ ЦЕЛЬ":"[Q] ВЫЙТИ НА СВЯЗЬ" : "";
+  const doorTip=door?(w.openDoors.has(door.id)?"[E] ЗАКРЫТЬ ДВЕРЬ":"[E] ОТКРЫТЬ ДВЕРЬ"):"";
   const tip = seatPose() ? seatHint() :
     (person && !door && !action
       ? "[E] " + nameOf(person) + (range <= 3 ? " · [Q] СЮЖЕТ" : "")
       : "") ||
     stairHint() ||
     dachaPrompt() ||
-    (w.floor === 1 && range <= 3
-      ? pE
-        ? "[Q] ВЫПОЛНИТЬ ЦЕЛЬ"
-        : "[Q] ВЫЙТИ НА СВЯЗЬ"
-      : c
-        ? "[E] ВЫЙТИ"
-        : action
-          ? "[E] " + action.label
-          : door
-            ? (w.openDoors.has(door.id) ? "[E] ЗАКРЫТЬ ДВЕРЬ" : "[E] ОТКРЫТЬ ДВЕРЬ")
-            : seatHint() || (!disarmed() && nearestCar()
-              ? "[E] СЕСТЬ В МАШИНУ"
-              : ""));
+    (c ? "[E] ВЫЙТИ" : action
+      ? "[E] "+action.label
+      : doorTip ? doorTip+(storyTip?" · "+storyTip:"")
+      : storyTip || seatHint() || (!disarmed() && nearestCar()
+        ? "[E] СЕСТЬ В МАШИНУ" : ""));
   return (
     <div id="hud" style={{ display: menu ? "none" : "block" }}>
       <div id="hudTop">
