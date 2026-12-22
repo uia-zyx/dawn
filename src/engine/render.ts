@@ -1,3 +1,5 @@
+import { PixelEntities } from "./pixelEntities";
+import {entityPixelProfiles,type EntityPixelStyle} from "../config/entityPixelArt";
 import { updateSkyEnvironment } from "./skyIBL";
 import { BlockPbr } from "./blockPbr";
 import {inferSurface,surfaceSpecs,type SurfaceFamily} from "../config/pbrSurfaces";
@@ -66,12 +68,12 @@ export const lowPower=graphics.lowDetail;
 const shadowSize=graphics.shadowSize;
 const shadows = new ShadowGenerator(shadowSize, sun);
 shadows.usePercentageCloserFiltering = true;
-shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
+shadows.filteringQuality = lowPower ? ShadowGenerator.QUALITY_LOW : graphics.active==="high"?ShadowGenerator.QUALITY_HIGH:ShadowGenerator.QUALITY_MEDIUM;
 // Reduce self-shadow speckling and fade the existing PCF map at its bounds.
 shadows.bias = .00135;
 shadows.normalBias = .045;
 shadows.frustumEdgeFalloff = .20;
-shadows.setDarkness(.34);
+shadows.setDarkness(.18);
 const shadowSide = new Vector3(), shadowUp = new Vector3();
 const vertical = Vector3.Up();
 const pending = new Vector3(), pendingDirection = new Vector3();
@@ -129,6 +131,7 @@ material.specularIntensity=.82;
 material.usePhysicalLightFalloff=false;
 new EnvironmentSurface(material,"blocks",lowPower);
 new BlockPbr(material);
+new PixelEntities(material);
 material.transparencyMode = Material.MATERIAL_OPAQUE;
 material.maxSimultaneousLights = 6;
 let zoom = 1,
@@ -194,12 +197,14 @@ export class VoxelBatch {
   matrices: Float32Array;
   colors: Float32Array;
   readonly pbrParams:Float32Array;
+  readonly pixelParts:Float32Array;
   private readonly restored = engine.onContextRestoredObservable.add(()=>{
     // ThinInstance matrix buffers upload only used vertices; rebuild their
     // full backing storage after losing the device, including cached chunks.
     this.mesh.thinInstanceSetBuffer("matrix",this.matrices,16,false);
     this.mesh.thinInstanceSetBuffer("color",this.colors,4,false);
     this.mesh.thinInstanceSetBuffer("dawnPbr",this.pbrParams,4,false);
+    this.mesh.thinInstanceSetBuffer("dawnPixelPart",this.pixelParts,4,false);
     this.mesh.thinInstanceCount=this.count;
     this.mesh.thinInstanceBufferUpdated("matrix");
   });
@@ -213,9 +218,11 @@ export class VoxelBatch {
     this.matrices = new Float32Array(16 * capacity);
     this.colors = new Float32Array(4 * capacity);
     this.pbrParams=new Float32Array(4*capacity);
+    this.pixelParts=new Float32Array(4*capacity);
     this.mesh.thinInstanceSetBuffer("matrix", this.matrices, 16, false);
     this.mesh.thinInstanceSetBuffer("color", this.colors, 4, false);
     this.mesh.thinInstanceSetBuffer("dawnPbr",this.pbrParams,4,false);
+    this.mesh.thinInstanceSetBuffer("dawnPixelPart",this.pixelParts,4,false);
   }
   begin() {
     this.count = 0;
@@ -232,6 +239,7 @@ export class VoxelBatch {
     pitch = 0,
     roll = 0,
     surface?:SurfaceFamily,
+    pixel:EntityPixelStyle="none",
   ) {
     if (this.count >= this.capacity) return;
     const c = Math.cos(angle),
@@ -259,6 +267,8 @@ export class VoxelBatch {
     this.colors[j + 3] = 1;
     const spec=surfaceSpecs[surface??inferSurface(color,w,h,d)];
     this.pbrParams.set(spec,j);
+    this.pixelParts[j]=w;this.pixelParts[j+1]=h;this.pixelParts[j+2]=d;
+    this.pixelParts[j+3]=entityPixelProfiles[pixel].kind;
   }
   end() {
     this.mesh.setEnabled(this.count > 0);
@@ -270,6 +280,9 @@ export class VoxelBatch {
     const pbr=this.mesh.getVertexBuffer("dawnPbr")?.getBuffer();
     if(pbr&&this.count)
       engine.updateDynamicVertexBuffer(pbr,this.pbrParams,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
+    const pixels=this.mesh.getVertexBuffer("dawnPixelPart")?.getBuffer();
+    if(pixels&&this.count)
+      engine.updateDynamicVertexBuffer(pixels,this.pixelParts,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
   }
   dispose() {
     engine.onContextRestoredObservable.remove(this.restored);
@@ -291,7 +304,9 @@ bodyVolumes.mesh.setEnabled(false);
 const skinMesh=new Mesh("subsurface-skin-volumes",scene);
 shapeData.applyToMesh(skinMesh);
 export const skinVolumes=new VoxelBatch(400,skinMesh);
-skinVolumes.mesh.material=subsurfaceMaterial(scene,"skin",lowPower,graphicsPreset==="high");
+const skinMaterial=subsurfaceMaterial(scene,"skin",lowPower,graphicsPreset==="high");
+new PixelEntities(skinMaterial);
+skinVolumes.mesh.material=skinMaterial;
 skinVolumes.mesh.receiveShadows=false;
 skinVolumes.mesh.setEnabled(false);
 

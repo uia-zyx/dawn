@@ -22,7 +22,7 @@ import {
 import { drawPerson, localBody, localBox } from "./models";
 import { keys } from "../systems/input";
 import { suspendGameplayLights } from "./lighting";
-import { noise, sound } from "../systems/audio";
+import { noise, sound, tone } from "../systems/audio";
 
 const target = new Vector3();
 let restoreLight: () => void;
@@ -98,20 +98,10 @@ function score() {
   beat = pulse;
   const audio = w.audio;
   if (!audio || w.muted) return;
-  const gain = audio.createGain(),
-    osc = audio.createOscillator(),
-    t = audio.currentTime;
-  osc.type = "sine";
-  osc.frequency.value = [146.83, 220, 293.66, 349.23, 329.63, 220, 196, 110][
-    (pulse + index * 2) % 8
-  ];
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(0.052, t + 0.08);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
-  osc.connect(gain);
-  gain.connect(audio.destination);
-  osc.start();
-  osc.stop(t + 1.7);
+  // Shared master, softer cinematic motif and a sustained low harmonic layer.
+  const f=[146.83,220,293.66,349.23,329.63,220,196,110][(pulse+index*2)%8];
+  tone(f,1.58,.088,"triangle",f,"music",pulse%2?.24:-.24,undefined,.10);
+  if(pulse%4===0)tone(f*.5,2.95,.072,"sine",f*.5,"music",0,undefined,.32);
   if (!pulse) {
     noise(0.7, 0.04);
     sound(72, 1.8, 0.08, "sine");

@@ -1,3 +1,4 @@
+import {fallBird} from "../config/birdAim";
 import {animalCell,animalLimit,animalRadius,birdHealth,dogHealth,dogLimit,planWildlife,
   type PetDog,type WildlifeKind,type WildlifeSpawn} from "../config/animals";
 import {peaceful,episodeActive} from "../config/episode";
@@ -15,7 +16,7 @@ import {sound} from "./audio";
 
 export type Wildlife=WildlifeSpawn & {
   home:Point; angle:number; step:number; hp:number; height:number; cooldown:number;
-  radius:number; flash:number; phase:number; corpseUntil?:number;
+  radius:number; flash:number; phase:number; corpseUntil?:number; fallVelocity?:number;
 };
 const creatures=new Map<string,Wildlife>();
 const plans=new Map<string,WildlifeSpawn[]>();
@@ -85,7 +86,10 @@ function bite(a:Wildlife,damage:number,cooldown:number){
   sound(a.kind==="dog"?142:360,.11,.08,"triangle");
 }
 function updateAnimal(a:Wildlife,dt:number){
-  if(a.hp<=0)return;
+  if(a.hp<=0){
+    if(a.kind==="bird"&&a.height>.02){const fall=fallBird(a.height,a.fallVelocity??0,dt);a.height=fall.height;a.fallVelocity=fall.velocity;a.step+=dt*8;}
+    return;
+  }
   a.flash=Math.max(0,a.flash-dt);
   const player=w.player, d=dist(a,player), close=w.floor===1&&!w.lift&&!player.car;
   const attack=a.infected&&close&&d<(a.kind==="bird"?16:14)&&dist(a.home,a)<26&&
@@ -179,5 +183,5 @@ export function updateAnimals(dt:number){
 export function hurtAnimal(a:Wildlife,amount:number){
   if(a.hp<=0)return;
   a.hp=Math.max(0,a.hp-amount); a.flash=.17;
-  if(a.hp===0){destroyed.add(a.animalId);a.corpseUntil=w.elapsed+8;}
+  if(a.hp===0){destroyed.add(a.animalId);a.fallVelocity=0;a.corpseUntil=w.elapsed+8+Math.sqrt(2*Math.max(0,a.height)/9.81);}
 }

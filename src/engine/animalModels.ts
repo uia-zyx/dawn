@@ -49,10 +49,19 @@ function dog(p:Posed,v:number,sick:boolean,pet=false,dead=false){
     b(.18,.53+bob,-.24,.058,.17,.23,0x7d5248);
 }
 function bird(a:Wildlife){
-  const dead=a.hp<=0,b=painter(a,dead?.02:a.height);
+  const dead=a.hp<=0,b=painter(a,a.height);
   const core=a.infected?0x313e37:birdCoats[a.variant];
   const pale=a.infected?0x879077:0xbdb6a4;
   const flap=dead||a.height<.3?0:Math.sin(a.step);
+  if(dead){
+    const tumble=a.height>.04?Math.sin(a.step)*.12:0;
+    b(0,.09+tumble,0,.24,.14,.29,core,true,.45);
+    b(.10,.066,-.13,.14,.085,.12,core,true,.75);
+    b(-.16,.038,-.015,.29,.038,.16,pale,false,-.6);
+    b(.17,.04,.055,.26,.034,.15,core,false,.9);
+    b(.08,.035,-.23,.07,.045,.105,0xb19a76,false,.55);
+    return;
+  }
   b(0,.115,0,.165,.19,.32,core,true);
   b(0,.206,.158,.121,.115,.122,core,true);
   b(0,.183,.24,.06,.044,.089,a.infected?0x987964:0xc2a276);

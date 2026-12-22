@@ -30,7 +30,7 @@ import { clearLine, groundWaypoint,newGroundRoute } from "./navigation";
 import { hurtPlayer } from "./player";
 import { killZombie } from "./infected";
 import { notify } from "./hud";
-import { noise, sound } from "./audio";
+import { firing } from "./audio";
 import { show, type Action } from "../ui/store";
 import { save } from "./save";
 import { resumeGame } from "./session";
@@ -465,8 +465,7 @@ export function updatePeople(dt: number, scriptedOnly = false) {
       if (s.cooldown <= 0) {
         s.flash=.12;
         s.cooldown = 0.82 + 0.08 * (s.id % 4);
-        noise(0.12, 0.06);
-        sound(103, 0.09, 0.045);
+        if(distance<35)firing(0,(s.x-w.player.x)/18,Math.max(.05,1-distance/35)*.38);
         w.tracers.push({
           x: (s.x + target.x) / 2,
           z: (s.z + target.z) / 2,

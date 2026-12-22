@@ -1,4 +1,3 @@
-import { dawnBeforeFog } from "./shaderHooks";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -37,25 +36,34 @@ class CloudReceiver extends MaterialPluginBase {
       "dawnCloudLight",
       state.x,
       state.z,
-      suspended ? 0 : state.strength,
+      suspended ? 0 : Math.min(.62,state.strength*1.7),
       state.threshold,
     );
     buffer.setTexture("dawnCloudMask", this.mask);
   }
-  getCustomCode(shaderType: string) {
-    return shaderType === "fragment"
-      ? {
-          CUSTOM_FRAGMENT_DEFINITIONS: "uniform sampler2D dawnCloudMask;",
-          CUSTOM_FRAGMENT_BEFORE_FOG: dawnBeforeFog(`
+  getCustomCode(shaderType: string):Record<string,string>|null {
+    if(shaderType!=="fragment")return null;
+    const source=`
+        vec3 dawnCloudTransmission=vec3(1.);
         if (dawnCloudLight.z > 0.001) {
           vec2 dawnCloudUV = (vPositionW.xz + vPositionW.y * vec2(.37, -.23))
             * vec2(.005208333, .00609756) + dawnCloudLight.xy;
           float cloudBody = smoothstep(dawnCloudLight.w, .88, texture2D(dawnCloudMask, dawnCloudUV).r);
-          color.rgb *= vec3(1.0) - cloudBody * dawnCloudLight.z * vec3(1.0, .93, .78);
+          dawnCloudTransmission=vec3(1.0)-cloudBody*dawnCloudLight.z*vec3(1.,.96,.89);
         }
-      `),
-        }
-      : null;
+    `;
+    const hooks:Record<string,string>={
+      CUSTOM_FRAGMENT_DEFINITIONS:"uniform sampler2D dawnCloudMask;",
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS:source,
+    };
+    // Modulate the actual directional light's diffuse and GGX specular terms.
+    // Sky IBL, fire, headlights and indoor lamps stay illuminated under clouds.
+    for(let i=0;i<6;i++)hooks["CUSTOM_LIGHT"+i+"_COLOR"]=`
+       #ifdef DIRLIGHT${i}
+       diffuse${i}.rgb*=dawnCloudTransmission; // DAWN_DIRECTIONAL_CLOUD
+       #endif
+    `;
+    return hooks;
   }
 }
 

@@ -7,7 +7,7 @@ import type { Point } from "../engine/types";
 import { weatherTypes } from "../config/weather";
 import { blendFog } from "../config/polish";
 import { rand, clamp } from "../engine/math";
-import { sound, noise } from "../systems/audio";
+import { thunder } from "../systems/audio";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
 import { sky } from "../engine/skyState";
@@ -110,8 +110,7 @@ export function updateWeather(dt: number) {
   if (sky.storm > 0.55 && Math.random() < dt * 0.1) {
     world.lightning = 1;
 
-    noise(0.95, 0.18);
-    sound(65, 0.65, 0.1, "sawtooth");
+    thunder();
   }
 
   scene.fogColor.set(rgb[0], rgb[1], rgb[2]);

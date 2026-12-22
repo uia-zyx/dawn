@@ -1,3 +1,4 @@
+import { updateWorldAudio } from "./worldAudio";
 import { updateUrbanResidents } from "./urbanResidents";
 import { cancelObservationWhenAway } from "./fieldOperations";
 import { streamEntities } from "./entityStream";
@@ -99,6 +100,7 @@ export function loop(now: number) {
   requestAnimationFrame(loop);
   const frameTime=Math.max(0,(now-previous)/1000);
   previous=now;
+  updateWorldAudio();
   if (world.state === "film") {
     clock.reset();
     hideFallingLeaves();

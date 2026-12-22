@@ -31,7 +31,7 @@ export function subsurfaceMaterial(scene:Scene,kind:keyof typeof transmissionPro
   m.directIntensity=skin?.94:.92;
   m.environmentIntensity=skin?.56:.70;
   m.specularIntensity=skin?.50:.26;
-  m.maxSimultaneousLights=low?3:4;
+  m.maxSimultaneousLights=low?4:6;
   m.usePhysicalLightFalloff=false;
   m.transparencyMode=skin?Material.MATERIAL_OPAQUE:Material.MATERIAL_ALPHATEST;
   m.backFaceCulling=skin;

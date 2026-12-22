@@ -1,4 +1,5 @@
-import { hurtAnimal, wildlife } from "./animals";
+import { hurtAnimal, wildlife,type Wildlife } from "./animals";
+import {fireAtBird} from "./birdShot";
 import { onPlayerFloor, wound } from "./survivors";
 import { elevation } from "../engine/region";
 import { weapons } from "../config/weapons";
@@ -6,7 +7,7 @@ import { rand } from "../engine/math";
 import { obstacleAt, damageObject } from "../engine/collision";
 import { burst } from "../systems/particles";
 import { killZombie } from "../systems/infected";
-import { sound, noise } from "../systems/audio";
+import { sound, firing } from "../systems/audio";
 import { world } from "../engine/state";
 export function reload() {
   const w = weapons[world.currentWeapon];
@@ -19,7 +20,7 @@ export function reload() {
 
 // Стрельба и попадания
 
-export function shoot() {
+export function shoot(bird?:Wildlife) {
   const w = weapons[world.currentWeapon];
 
   if (w.ammo <= 0) {
@@ -34,9 +35,7 @@ export function shoot() {
 
   world.shake = world.currentWeapon === 2 ? 0.22 : 0.09;
 
-  if (world.currentWeapon < 4)
-    noise(world.currentWeapon === 2 ? 0.28 : 0.13, 0.25);
-  sound(world.currentWeapon === 2 ? 120 : 210, 0.12, 0.1);
+  firing(world.currentWeapon);
 
   const muzzleX = world.player.x + Math.sin(world.player.angle) * 0.8;
   const muzzleZ = world.player.z + Math.cos(world.player.angle) * 0.8;
@@ -44,6 +43,7 @@ export function shoot() {
   burst(muzzleX, 1.15, muzzleZ, 0xffcb50, 4, 2);
 
   for (let i = 0; i < w.pellets; i++) {
+    if(bird){fireAtBird(bird,w.damage,w.spread,world.currentWeapon===2?17:30);continue;}
     let a = world.player.angle + rand(-w.spread, w.spread);
 
     const vx = Math.sin(a);

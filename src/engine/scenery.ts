@@ -45,8 +45,28 @@ export function containsField(f: Field | undefined, x:number, z:number) {
 export function fieldAt(seed: number, x: number, z: number) {
   return containsField(fieldInCell(seed, Math.floor(x/fieldCell), Math.floor(z/fieldCell)),x,z);
 }
-export function arable(t: {edge:number; road:number; h:number; wet:boolean}) {
-  return t.edge > 3 && t.road > 5.5 && t.h < 2.8 && !t.wet;
+type ArableTerrain={edge:number; road:number; h:number; wet:boolean; surface?:string; urban?:boolean};
+export function arable(t: ArableTerrain) {
+  // Parks, civic paving and undeveloped pockets within a city are not farms.
+  return !t.urban && !t.surface && t.edge > 3 && t.road > 5.5 && t.h < 2.8 && !t.wet;
+}
+export function fieldMachinery(field:Field, terrainAt:(x:number,z:number)=>ArableTerrain,
+    clear:(x:number,z:number)=>boolean) {
+  const machines:Array<Point&{kind:"tractor"|"combine"}>=[];
+  for(const [index,kind] of (["tractor","combine"] as const).entries()) {
+    const [w,d]=equipmentFootprint(kind);
+    // Test the footprint and center, including dry ground, crops, setbacks,
+    // paths and any urban border. All chunks choose the same candidate.
+    for(const offset of [0,-5,5,-11,11]) {
+      const x=field.vertical ? field.x+offset+(index?7:-7) : field.x+(index?1:-1)*(field.halfX-4);
+      const z=field.vertical ? field.z+(index?1:-1)*(field.halfZ-4) : field.z+offset+(index?6:-6);
+      if(![-w/2,0,w/2].every(dx=>[-d/2,0,d/2].every(dz=>
+        containsField(field,x+dx,z+dz)&&arable(terrainAt(x+dx,z+dz))&&clear(x+dx,z+dz))))continue;
+      machines.push({kind,x,z});
+      break;
+    }
+  }
+  return machines;
 }
 export function furrow(f: Field, x:number, z:number) {
   const p = f.vertical ? x : z;

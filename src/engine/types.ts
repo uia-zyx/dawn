@@ -90,6 +90,7 @@ export interface Particle extends Point {
 }
 export interface Tracer extends Point {
   height?: number;
+  pitch?: number;
   angle: number;
   length: number;
   life: number;

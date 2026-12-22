@@ -18,7 +18,7 @@ import { obstacleAt, moveEntity, damageObject, vehicleObstacleAt } from "../engi
 import { burst } from "../systems/particles";
 import { hurtPlayer } from "../systems/player";
 import { killZombie } from "../systems/infected";
-import { sound, noise } from "../systems/audio";
+import { sound, noise, carDoor, engineStart } from "../systems/audio";
 import { keys } from "../systems/input";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
@@ -69,7 +69,7 @@ function leaveCar(car:Car) {
     world.player.car=null;
     car.speed=car.vx=car.vz=0;
     world.player.invincible=.7;
-    sound(180,.12);
+    carDoor();
     return true;
   }
   return false;
@@ -89,7 +89,7 @@ export function toggleCar() {
     world.reloadTime = 0;
     world.mouseDown = false;
 
-    sound(95, 0.45, 0.12, "sawtooth");
+    engineStart();
 
     notify((car.fire??0)>0 ? "АВТОМОБИЛЬ ГОРИТ · E — выйти из машины" : (car.waterlog??0)>=.87 ? "Двигатель залит · E — выйти из машины" :
       "WASD — ЕХАТЬ · ПРОБЕЛ — ТОРМОЗ");

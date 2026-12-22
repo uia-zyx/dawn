@@ -1,4 +1,3 @@
-import { dawnBeforeFog } from "./shaderHooks";
 import {qualityProfiles} from "../config/qualityProfiles";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { Material } from "@babylonjs/core/Materials/material";
@@ -39,11 +38,13 @@ class ContactShade extends MaterialPluginBase{
     b.updateFloat4("dawnContactGains",gain,shade,0,0);
     b.setTexture("dawnContactMap",this.field);
   }
-  getCustomCode(stage:string){
-    return stage!=="fragment"?null:{
+  getCustomCode(stage:string):Record<string,string>|null{
+    if(stage!=="fragment")return null;
+    const hooks:Record<string,string>={
       CUSTOM_FRAGMENT_DEFINITIONS:"uniform sampler2D dawnContactMap;",
-      CUSTOM_FRAGMENT_BEFORE_FOG: dawnBeforeFog(`
-      // DAWN_CONTACT_LIGHT
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+      // DAWN_CONTACT_LIGHT: contact occlusion of bounced light; canopy cuts sun only.
+      float dawnContactVisibility=1.,dawnCanopyVisibility=1.;
       if(dawnContactGains.x>.001){
         vec2 contactUv=(vPositionW.xz-dawnContactParams.xy)*dawnContactParams.z;
         if(all(greaterThan(contactUv,vec2(0.)))&&all(lessThan(contactUv,vec2(1.)))){
@@ -52,12 +53,28 @@ class ContactShade extends MaterialPluginBase{
           float grounded=1.-smoothstep(.35,2.4,heightOver);
           float canopy=1.-smoothstep(.65,3.8,heightOver);
           float edgeFade=smoothstep(0.,.07,min(min(contactUv.x,contactUv.y),min(1.-contactUv.x,1.-contactUv.y)));
-          float shadeAmount=aocc.r*dawnContactGains.x*grounded;
-          float crownAmount=aocc.g*dawnContactGains.y*canopy;
-          color.rgb*=vec3(1.)-edgeFade*(shadeAmount*vec3(.39,.36,.29)+crownAmount*vec3(.42,.38,.32));
+          dawnContactVisibility=1.-edgeFade*aocc.r*dawnContactGains.x*grounded*.72;
+          dawnCanopyVisibility=1.-edgeFade*aocc.g*dawnContactGains.y*canopy*.56;
         }
-      }`),
+      }`,
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION:`
+        #if defined(PBR)
+        finalAmbient*=dawnContactVisibility;
+        #if defined(REFLECTION) && !defined(UNLIT)
+        finalIrradiance*=dawnContactVisibility;
+        finalRadianceScaled*=mix(1.,dawnContactVisibility,.62);
+        #endif
+        #endif
+      `,
     };
+    for(let i=0;i<6;i++)hooks["CUSTOM_LIGHT"+i+"_COLOR"]=`
+       #ifdef DIRLIGHT${i}
+       diffuse${i}.rgb*=dawnCanopyVisibility;
+       #elif defined(HEMILIGHT${i})
+       diffuse${i}.rgb*=dawnContactVisibility;
+       #endif
+    `;
+    return hooks;
   }
 }
 function install(scene:Scene){

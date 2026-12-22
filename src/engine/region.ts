@@ -327,6 +327,8 @@ export function terrain(x: number, z: number) {
   const edge = shore(x, z), clearing=campClearing(x,z),
     street=clearing?Infinity:urbanRoadDistance(x,z),
     road = clearing?16:Math.min(originalRoadDistance(x,z),street);
+  const district=townDistrictAt(x,z);
+  const urban=!!district&&Math.max(Math.abs(x-district.hub.x),Math.abs(z-district.hub.z))<=district.extent+8;
   const surface=clearing?undefined:urbanSurface(x,z,road,street,edge);
   const massif=mountainAt(x,z);
   const patch=noise(x / 6, z / 6) * 0.64 + noise(x / 19 + 38, z / 19) * 0.36;
@@ -363,6 +365,7 @@ export function terrain(x: number, z: number) {
     street,
     wet,
     surface,
+    urban,
     h: surface ? h*(surface==="park"?.23:0) : h,
     cold,
     massif:massif?.name,

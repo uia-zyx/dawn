@@ -1,3 +1,4 @@
+import {entityPixelStyle} from "../config/entityPixelArt";
 import { vehicleSurface,type SurfaceFamily } from "../config/pbrSurfaces";
 import { paintSwings, seatPose } from "../systems/seat";
 import { humanPose, meleePoseDuration, poseState } from "./humanPose";
@@ -79,7 +80,7 @@ export function localBox(
     h * scale * heightScale,
     d * scale,
     color,
-    a,pitch,roll,surface,
+    a,pitch,roll,surface,entityPixelStyle(entity),
   );
 }
 
@@ -111,7 +112,7 @@ function drawInfected(e: Person, fall=0) {
       Math.max(.045,(h0*cosine+d*sine)*.49,.025+y0*cosine-z0*sine+.15*sine+rise),
       z0*cosine+y0*sine,
       w*v.build,h0*cosine+d*sine,d*cosine+h0*sine,col,1,
-      Math.min(w,h,d)>.075&&near,0,0,false,skinSurface);
+      Math.min(w,h,d)>.075&&near,0,0,false,skinSurface,"fabric");
   };
   if(world.state!=="film"&&!fall)localBox(e,0,.045,.02,.72,.027,.58,0x3e4638);
   const skin=(e.flash??0)>.02?0xeed2bd:v.skin;
@@ -230,7 +231,7 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     return Math.max(-.27,Math.min(.29,elevation(p.x,p.z)-baseGround));
   };
   const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0,skinSurface=false)=>
-    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true,skinSurface);
+    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true,skinSurface,"fabric");
   const rotate=(p:Joint,pitch:number,center:Joint)=>{
     const y=p.y-center.y,z=p.z-center.z,c=Math.cos(pitch),s=Math.sin(pitch);
     return joint(p.x,center.y+y*c-z*s,center.z+y*s+z*c);
@@ -301,6 +302,11 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
   b(0,.82,0,.49*look.build,.27,.39,scaleColor(shirt,.90));
   b(0,1.055,0,.61*look.build,.48,.41,shirt);
   b(0,1.31,.025,.201,.19,.201,skin,true);
+  if(near){
+    // Visible seams and narrow collar clusters, not extra voxel limbs.
+    b(0,1.22,.213,.25,.043,.024,scaleColor(shirt,.70));
+    b(look.build*.19,.94,.216,.11,.075,.026,scaleColor(shirt,.78));
+  }
   b(0,1.535,.023,.397*look.face,.438,.399,skin,true);
   b(0,1.421,.019,.329*look.face,.188,.35,scaleColor(skin,.95),true);
   if(near){
@@ -353,6 +359,13 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     b(0,.98,.22,.57,.56,.13,0x435243);
     b(0,.96,-.28,.59,.65,.27,0x685036);
     b(0,.91,-.45,.32,.28,.12,0x927447);
+    if(near){
+      for(const sign of [-1,1]){
+        b(sign*.20,1.12,-.414,.052,.23,.029,0x51412e);
+        b(sign*.19,.86,-.426,.074,.061,.041,0xc0ad76);
+      }
+      b(0,1.13,-.433,.27,.055,.034,0x7d694a);
+    }
     b(.39,1.12,.16,.16,.10,.27,0xc66027);
     for(const s of [-1,1])
       b(s*.23,.77,.27,.15,.19,.12,0x74623d);
@@ -645,6 +658,7 @@ export function renderModels() {
       t.length,
       0xffdd72,
       t.angle,
+      t.pitch??0,
     );
   }
 

@@ -9,7 +9,7 @@ import { episodeMap, introCampGround } from "./episodeLayout";
 import { peaceful } from "../config/episode";
 import { atBuilding, townDistrictAt, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
-import { arable, containsField, equipmentFootprint, equipmentParts, fieldAt, fieldCell, fieldInCell,
+import { arable, containsField, equipmentFootprint, equipmentParts, fieldMachinery, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
 import { authoredGroundHeight } from "./groundSurface";
 import { clearRoadCuts, dropRoadCuts } from "./roadCutGrid";
@@ -447,6 +447,7 @@ export function createChunk(cx: number, cz: number) {
   }
   function machine(kind: Equipment, x:number, z:number, color:number) {
     if(peaceful(world.episode)&&!["tractor","combine"].includes(kind))return;
+    if((kind==="tractor"||kind==="combine")&&!arable(terrain(x,z)))return;
     if(world.episode&&world.episode.step>=2&&introCampGround(x,z)>.2)return;
     const [w,d]=equipmentFootprint(kind);
     // Keep the entire footprint out of water and away from doors/road centerlines.
@@ -459,17 +460,10 @@ export function createChunk(cx: number, cz: number) {
     for(let b=Math.floor(z0/fieldCell);b<=Math.floor((z0+31)/fieldCell);b++) {
       const field=fieldInCell(sceneSeed,a,b);
       if(!field) continue;
-      const offsets = [0,-5,5,-11,11];
-      for(const [index,kind] of (["tractor","combine"] as const).entries()) {
-        for(const offset of offsets) {
-          const x=field.vertical ? field.x+offset+(index?7:-7) : field.x+(index?1:-1)*(field.halfX-4);
-          const z=field.vertical ? field.z+(index?1:-1)*(field.halfZ-4) : field.z+offset+(index?6:-6);
-          if(!arable(terrain(x,z))||!fieldAt(sceneSeed,x,z)||
-            atBuilding({x,z},5)) continue;
-          machine(kind,x,z,kind==="tractor"?0xa8523b:0x9a7848);
-          break;
-        }
-      }
+      for(const {kind,x,z} of fieldMachinery(field,terrain,(x,z)=>
+        !atBuilding({x,z},5)&&Math.hypot(x-route[0].x,z-route[0].z)>=28&&
+        !(world.episode&&world.episode.step>=2&&introCampGround(x,z)>.2)))
+        machine(kind,x,z,kind==="tractor"?0xa8523b:0x9a7848);
     }
   if(village) {
     const {x,z}=village.camp;
@@ -761,15 +755,17 @@ export function rebuildChunk(chunk: Chunk) {
         batch.box(x,1.21,z+.52,.51,.49,.09,0x625747);
       }
     } else if(o.type==="infillParked"){
-      batch.box(x,.57,z,w,.73,d,color);
-      batch.box(x,1.06,z+.07,w*.93,.37,d*.53,0x415761);
-      batch.box(x,1.34,z+.09,w*.91,.19,d*.43,color);
-      batch.box(x,.61,z-d*.51,w*.93,.18,.15,0x827d70);
-      batch.box(x,.57,z+d*.51,w*.92,.17,.15,0x74776d);
+      const parked=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>batch.box(
+        x,y,z,w,h,d,col,0,0,0,undefined,"vehicle");
+      parked(x,.57,z,w,.73,d,color);
+      parked(x,1.06,z+.07,w*.93,.37,d*.53,0x415761);
+      parked(x,1.34,z+.09,w*.91,.19,d*.43,color);
+      parked(x,.61,z-d*.51,w*.93,.18,.15,0x827d70);
+      parked(x,.57,z+d*.51,w*.92,.17,.15,0x74776d);
       for(const side of [-1,1]){
-        for(const a of [-1,1])batch.box(x+side*w*.47,.35,z+a*d*.29,.29,.56,.67,0x303636);
-        batch.box(x+side*w*.32,.72,z-d*.516,.31,.16,.07,0xd1c9a7);
-        batch.box(x+side*w*.32,.72,z+d*.515,.31,.15,.07,0x9b4537);
+        for(const a of [-1,1])parked(x+side*w*.47,.35,z+a*d*.29,.29,.56,.67,0x303636);
+        parked(x+side*w*.32,.72,z-d*.516,.31,.16,.07,0xd1c9a7);
+        parked(x+side*w*.32,.72,z+d*.515,.31,.15,.07,0x9b4537);
       }
     } else if (o.type==="factoryPress"){
       batch.box(x,.57,z,w,1.14,d,color);
@@ -988,7 +984,7 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x,height*.32,z,.15,height*.64,.15,0x4e3d30);
     } else if (isEquipment(o.type)) {
       for(const [dx,y,dz,bw,bh,bd,shade,angle] of equipmentParts(o.type,color,lowPower))
-        batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle);
+        batch.box(x+dx,y,z+dz,bw,bh,bd,shade,angle,0,0,undefined,"vehicle");
     } else if (o.type === "bush") {
       batch.box(x, 0.4, z, 1.4, 0.75, 1.2, color);
       batch.box(x, 0.85, z, 0.85, 0.35, 0.8, 0x6b9346);

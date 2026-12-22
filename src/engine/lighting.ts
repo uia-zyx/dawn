@@ -1,3 +1,5 @@
+import { Light } from "@babylonjs/core/Lights/light";
+import { localLightPower, outdoorEnergy } from "../config/physicalLighting";
 import { updateSkyEnvironment } from "./skyIBL";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { updateContactShadows, suspendContactShadows } from "./contactShade";
@@ -29,11 +31,19 @@ const headlight = new SpotLight(
   Vector3.Zero(),
   Vector3.Forward(),
   // Fade out before the shader cutoff, without a visible beam mesh.
-  1.74,
-  10,
+  1.35,
+  2,
   scene,
 );
-headlight.range = 21;
+headlight.range = 26;
+headlight.innerAngle=.68;
+headlight.falloffType=Light.FALLOFF_GLTF;
+headlight.radius=.18;
+headlight.renderPriority=2;
+for(const lamp of torches){
+  lamp.falloffType=Light.FALLOFF_GLTF;
+  lamp.radius=.32;
+}
 headlight.diffuse = Color3.FromHexString("#ffe5ae");
 
 const lastTorch=[-Infinity,-Infinity,-Infinity];
@@ -67,7 +77,9 @@ function gradeGameplay(exposure: number, contrast: number, vibrance: number) {
 export function lighting() {
   const p = w.player,
     t = w.elapsed;
-  const palette = terrainLight(w.dayTime, sky.light, Math.max(sky.storm, sky.rain * .83, sky.snow * .60));
+  const weatherCloud=Math.max(sky.storm,sky.rain*.83,sky.snow*.60);
+  const palette=terrainLight(w.dayTime,sky.light,weatherCloud);
+  const light=outdoorEnergy(w.dayTime,weatherCloud,sky.light);
   const { sun: sunAbove, night } = palette;
   updateCloudShadows(scene, cloudLighting(t, sunAbove, sky.storm, sky.rain, sky.snow,
     w.lightning, w.shadows, reduceCloudMotion.matches));
@@ -81,9 +93,9 @@ export function lighting() {
   // reflected environment, rather than washing the direct sun out with
   // another bright flat fill source. Strong key + soft cool bounce.
   updateSkyEnvironment(scene,w.dayTime,Math.max(sky.storm,sky.rain*.83,sky.snow*.60));
-  scene.environmentIntensity=.95;
-  ambient.intensity=palette.fill*(night>.5?.68:.47)+w.lightning*1.3;
-  sun.intensity=palette.direct*2.75+w.lightning*3.1;
+  scene.environmentIntensity=light.environment;
+  ambient.intensity=light.fill+w.lightning*.8;
+  sun.intensity=light.key+w.lightning*3.1;
   const blend = palette.haze;
   scene.fogColor.set(
     scene.fogColor.r*(1-blend)+palette.hazeTint[0]*blend,
@@ -91,7 +103,7 @@ export function lighting() {
     scene.fogColor.b*(1-blend)+palette.hazeTint[2]*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
-  gradeGameplay(palette.exposure*.95, palette.contrast*1.035, palette.vibrance);
+  gradeGameplay(light.exposure, palette.contrast*1.035, palette.vibrance);
   const sources = w.fires
     .filter((f) => f.until>t&&(f.start===undefined||f.start<=t)&&dist(f,p)<32)
     .flatMap(f=>{
@@ -100,12 +112,12 @@ export function lighting() {
         t-c.born<4&&(!best||dist(c,p)<dist(best,p))?c:best,undefined)??(f.cells?.length?undefined:f);
       if(!near)return [];
       if(dist(near,p)>=18)return [];
-      return [{...f,x:near.x,z:near.z,y:1.2,power:4+.45*Math.sin(t*19)}];
+      return [{...f,x:near.x,z:near.z,y:1.2,power:localLightPower("fire",1+.13*Math.sin(t*19))}];
     });
   for(const car of w.cars)
     if((car.fire??0)>0 && dist(car,p)<16 && waterDepth(car)<=.10)
       sources.push({x:car.x+Math.sin(car.angle)*1.13,z:car.z+Math.cos(car.angle)*1.13,
-        y:1.04,power:4.7+.9*Math.sin(t*23+car.x),until:0});
+        y:1.04,power:localLightPower("fire",1.3+.21*Math.sin(t*23+car.x)),until:0});
 
   if (night)
     for (const chunk of chunks.values())
@@ -115,7 +127,7 @@ export function lighting() {
             x: o.x - (o.type === "parkLamp" ? .48 : 1.6),
             z: o.z,
             y: o.type === "parkLamp" ? o.height-.16 : 4.3,
-            power: 4 * night,
+            power: localLightPower("street",night),
             until: 0,
           });
   sources.sort((a, b) => dist(a, p) - dist(b, p));
@@ -124,7 +136,7 @@ export function lighting() {
       x: p.x + Math.sin(p.angle),
       z: p.z + Math.cos(p.angle),
       y: 1.5 + playerHeight(),
-      power: 6,
+      power: localLightPower("flash"),
       until: 0,
     });
   torches.forEach((lamp, i) => {
@@ -134,12 +146,13 @@ export function lighting() {
     keepLight(lamp,!!f||t>=lastTorch[i]&&t-lastTorch[i]<1.2);
     if (!f) return;
     lamp.position.set(f.x, elevation(f.x, f.z) + f.y, f.z);
-    lamp.range = f.y > 3 ? 10 : 6;
-    lamp.diffuse.set(1, 0.52, 0.19);
+    lamp.range = f.y > 3 ? 15 : 9;
+    if(f.y>3)lamp.diffuse.set(1,.83,.57);
+    else lamp.diffuse.set(1,.52,.19);
   });
   const beam=p.car?survivingLamps(p.car).front:[false,false] as const;
   const lamps=Number(beam[0])+Number(beam[1]);
-  headlight.intensity=4*lamps*Math.max(night,sky.storm*.38);
+  headlight.intensity=localLightPower("headlight", lamps*Math.max(night,sky.storm*.42));
   if(headlight.intensity>0)lastHeadlight=t;
   keepLight(headlight,headlight.intensity>0||t>=lastHeadlight&&t-lastHeadlight<1.2);
   if (p.car) {

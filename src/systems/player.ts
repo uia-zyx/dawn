@@ -14,6 +14,7 @@ import { clamp } from "../engine/math";
 import { moveEntity } from "../engine/collision";
 import { updateDriving } from "../systems/vehicles";
 import { shoot } from "../systems/combat";
+import {aimedBird} from "./birdShot";
 import { sound } from "../systems/audio";
 import { keys, mouse } from "../systems/input";
 import { gameOver } from "../systems/session";
@@ -84,7 +85,8 @@ export function updatePlayer(dt: number) {
       moveEntity(world.player, dx * speed * dt, dz * speed * dt, 0.38);
   }
 
-  const aimPoint = aim(mouse.x, mouse.y);
+  const bird=aimedBird(mouse.x,mouse.y);
+  const aimPoint = bird??aim(mouse.x, mouse.y);
   {
     world.player.angle = Math.atan2(
       aimPoint.x - world.player.x,
@@ -129,7 +131,7 @@ export function updatePlayer(dt: number) {
     world.reloadTime <= 0
   ) {
     world.queuedShot = false;
-    shoot();
+    shoot(bird);
   }
 }
 
