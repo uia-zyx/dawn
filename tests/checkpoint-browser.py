@@ -8,6 +8,7 @@ bundle=Path(os.environ.get("DAWN_TEST_BUILD",Path(__file__).resolve().parents[1]
 with sync_playwright() as api:
  b=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
  p=b.new_page(offline=True,viewport={"width":1000,"height":700})
+ p.add_init_script('localStorage.setItem("ds.walkDirection","world");')
  p.set_default_timeout(65000)
  errors=[]
  p.on("pageerror",lambda e: errors.append(str(e)))

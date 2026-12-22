@@ -13,6 +13,7 @@ with sync_playwright() as api:
     browser = api.chromium.launch(executable_path=shutil.which("chromium"),
                                   args=["--enable-unsafe-swiftshader"])
     page = browser.new_page(offline=True, viewport={"width": 1080, "height": 740})
+    page.add_init_script('localStorage.setItem("ds.walkDirection","world");')
     page.set_default_timeout(30_000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

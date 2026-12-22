@@ -1,3 +1,5 @@
+import { cursorHeading, walkDirection } from "../config/walkDirection";
+import { cursorWalking } from "./walkControls";
 import { clearSeat, updateSeat } from "./seat";
 import { approachPose, poseState } from "../engine/humanPose";
 import { disarmed } from "./episode";
@@ -31,17 +33,13 @@ export function updatePlayer(dt: number) {
     return;
   }
 
-  let dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-  let dz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
-
-  const len = Math.hypot(dx, dz);
-
-  world.player.moving = len > 0;
-
-  if (len > 0) {
-    dx /= len;
-    dz /= len;
-  }
+  const side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const bird=aimedBird(mouse.x,mouse.y);
+  const aimPoint = bird??aim(mouse.x,mouse.y);
+  world.player.angle=cursorHeading(world.player,aimPoint,world.player.angle);
+  const {x:dx,z:dz}=walkDirection(side,forward,world.player.angle,cursorWalking());
+  world.player.moving = side!==0 || forward!==0;
 
   world.crouching = !!keys.KeyC;
   const running =
@@ -85,14 +83,7 @@ export function updatePlayer(dt: number) {
       moveEntity(world.player, dx * speed * dt, dz * speed * dt, 0.38);
   }
 
-  const bird=aimedBird(mouse.x,mouse.y);
-  const aimPoint = bird??aim(mouse.x, mouse.y);
-  {
-    world.player.angle = Math.atan2(
-      aimPoint.x - world.player.x,
-      aimPoint.z - world.player.z,
-    );
-  }
+  world.player.angle=cursorHeading(world.player,aimPoint,world.player.angle);
 
   const p=world.player;
   const a=poseState(p);

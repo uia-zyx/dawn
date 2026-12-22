@@ -1,3 +1,4 @@
+import {cursorWalking} from "../systems/walkControls";
 import {aimScreen} from "../engine/aimPointState";
 import { dachaPrompt } from "../systems/dachaDrive";
 import { seatPose, seatHint, toggleSeat } from "../systems/seat";
@@ -301,7 +302,7 @@ export function Hud() {
       <div id="controls" onPointerDown={(e) => e.stopPropagation()}>
         {help && (
           <div id="hudHelp">
-            <div>WASD — движение · SHIFT — бег</div>
+            <div>{c ? "WASD — управление машиной" : cursorWalking() ? "W — к курсору · A/D — в стороны · S — назад" : "WASD — движение"} · SHIFT — бег</div>
             <div>
               {keyLabel("KeyE")} — действие · {keyLabel("KeyQ")} — цель
             </div>

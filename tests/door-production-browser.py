@@ -7,6 +7,7 @@ out=Path(os.environ.get("DAWN_DOOR_SHOTS","/tmp/dawn103-door-shots"));out.mkdir(
 with sync_playwright() as api:
  b=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader","--no-sandbox"])
  p=b.new_page(offline=True,viewport={"width":1100,"height":760})
+ p.add_init_script('localStorage.setItem("ds.walkDirection","world");')
  p.set_default_timeout(55000)
  errors=[]
  p.on("pageerror",lambda e: errors.append(str(e)))

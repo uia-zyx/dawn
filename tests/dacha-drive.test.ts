@@ -51,3 +51,15 @@ test("normal traffic yields only in the player's lane, not the opposite lane", (
   };
   expect(dachaTrafficLane(p, plan)).toBe(false);
 });
+
+import {dachaCrashWreck,dachaUnavailable} from "../src/config/dachaDrive";
+test("burned-looking legacy car with remaining HP no longer blocks chapter",()=>{
+  const base={hp:160,fuel:100};
+  expect(dachaCrashWreck(base)).toBe(false);
+  expect(dachaCrashWreck({...base,hp:75,fire:0,wreckKind:"burned"})).toBe(true);
+  expect(dachaUnavailable({...base,hp:75,fire:0,wreckKind:"burned"})).toBe(true);
+  expect(dachaCrashWreck({...base,hp:0,wreckKind:"crushed"})).toBe(true);
+  expect(dachaCrashWreck({...base,exploded:true})).toBe(true);
+  expect(dachaCrashWreck({...base,fuel:0})).toBe(false);
+  expect(dachaUnavailable({...base,fuel:0})).toBe(true);
+});

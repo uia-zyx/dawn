@@ -7,6 +7,7 @@ bundle=(Path(__file__).resolve().parents[1]/"dist/index.html").read_bytes()
 with sync_playwright() as api:
     browser=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
     page=browser.new_page(offline=True,viewport={"width":960,"height":540})
+    page.add_init_script('localStorage.setItem("ds.walkDirection","world");')
     page.set_default_timeout(30000)
     page.route("http://localhost/",lambda r:r.fulfill(body=bundle,content_type="text/html"))
     page.add_init_script("""localStorage.setItem("ds.shadows","false");

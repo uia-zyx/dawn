@@ -1,5 +1,6 @@
 import {
   approachCrossing,
+  dachaCrashWreck, dachaUnavailable,
   projectDrive,
   roadCrashContact,
 } from "../config/dachaDrive";
@@ -18,11 +19,6 @@ import { resumeGame } from "./session";
 const active = () => w.episode?.step === 1 && episodeMap;
 const tripCar = () => w.cars.find((c) => c.episodeRole === "dacha");
 const crossCar = () => w.cars.find((c) => c.episodeRole === "cross-traffic");
-const unsafeCar = (car:Car) => car.hp<=0 || (car.fire??0)>0 || (car.waterlog??0)>.86;
-// Legacy saves can contain a burned car after the player left it. The
-// genuine collision/fire already happened; don't demand boarding the wreck.
-const crashWreck = (car:Car) => (car.fire??0)>0 ||
-  (car.hp<=0 && car.wreckKind==="burned");
 const ice = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, v));
 const dotVelocity = (car: Car): Point => ({ x: car.vx, z: car.vz });
@@ -45,7 +41,7 @@ export function dachaGoal() {
     ...(seated ? map.drive.exit : (car ?? map.drive.park)),
     place: seated ? "Дорога на дачу" : "Машина у обочины",
     title: "Поездка на дачу",
-    hint: car && unsafeCar(car) ? "Машина повреждена. Отойдите от огня; если поездка остановилась, воспользуйтесь журналом [J]." : seated
+    hint: car && dachaUnavailable(car) ? "Машина повреждена. Отойдите от огня; если поездка остановилась, воспользуйтесь журналом [J]." : seated
       ? "Езжайте по полосе к выезду: [W] газ, [A/D] руль, [Пробел] тормоз. Следите за перекрёстком."
       : "Подойдите к синей машине и сядьте за руль [E].",
   };
@@ -62,7 +58,7 @@ export function dachaPrompt() {
   if (!active() || w.episode?.driveImpact !== undefined) return "";
   const car = tripCar();
   if (!car) return "";
-  if (unsafeCar(car)) return w.player.car===car ? "[E] ПОКИНУТЬ МАШИНУ" : "[J] МАШИНА НЕ НА ХОДУ";
+  if (dachaUnavailable(car)) return w.player.car===car ? "[E] ПОКИНУТЬ МАШИНУ · [J] СЮЖЕТ" : "[J] МАШИНА НЕ НА ХОДУ · ПРОДОЛЖИТЬ СЮЖЕТ";
   if (w.player.car === car)
     return "[WASD] ЕХАТЬ НА ДАЧУ · [ПРОБЕЛ] ТОРМОЗ · [E] ВЫЙТИ";
   return w.floor === 1 && !w.lift && dist(w.player, car) < 3.7
@@ -82,8 +78,8 @@ export function dachaInteract() {
   }
   if (w.floor !== 1 || w.lift || w.player.car || dist(w.player, car) >= 3.7)
     return false;
-  if (unsafeCar(car)) {
-    notify("Машина не на ходу. Верните её на парковку через журнал [J].");
+  if (dachaUnavailable(car)) {
+    notify("Машина не на ходу. В журнале [J] можно продолжить сюжет или вернуть машину.");
     return true;
   }
   Object.assign(w.player, {
@@ -178,11 +174,12 @@ export function updateDachaDrive(dt: number, after: (scripted:boolean) => void):
   if (w.episode.driveImpact !== undefined) {
     const van=crossCar();
     const scripted=!!van?.panels&&Object.values(van.panels).some(n=>n>=.67);
+    if (w.elapsed < w.episode.driveImpact) w.episode.driveImpact=w.elapsed;
     if (w.elapsed - w.episode.driveImpact >= 0.68) after(scripted);
     return true;
   }
   if (!driver) return false;
-  if (crashWreck(driver) && (w.player.car===driver || w.floor===1 && !w.lift && dist(w.player,driver)<6)) {
+  if (dachaCrashWreck(driver) && (w.player.car===driver || w.floor===1 && !w.lift && dist(w.player,driver)<6)) {
     registerDachaImpact(driver,true);
     return true;
   }

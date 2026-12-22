@@ -1,3 +1,4 @@
+import {cursorWalking} from "../systems/walkControls";
 import { world as w } from "./state";
 import { atBuilding, ruinKey } from "./region";
 import { destroyed, chunks } from "./world";
@@ -19,11 +20,13 @@ export function stairHint() {
   const x = w.player.x - s.x,
     z = w.player.z - s.z;
   if (z < -1.6 || z > 5.5 || x < -4.5 || x > -0.3) return "";
+  if (w.lift && cursorWalking()) return "ЛЕСТНИЦА · НАПРАВЬТЕ КУРСОР ВДОЛЬ ПРОЛЁТА";
   if (w.lift) return "ЛЕСТНИЦА · " + keyLabel("KeyW") + " / " + keyLabel("KeyS");
   for (const lower of [w.floor, w.floor - 1]) {
     if (lower < 1 || lower >= s.floors || Math.abs(x - lane(lower)) > 0.84)
       continue;
     const up = lower === w.floor;
+    if(cursorWalking())return "ЛЕСТНИЦА · КУРСОР "+(((lower%2===1)===up)?"↑":"↓")+" · "+keyLabel("KeyW")+(up?" ВВЕРХ":" ВНИЗ");
     return (
       "ЛЕСТНИЦА · " +
       keyLabel((lower % 2 === 1) === up ? "KeyW" : "KeyS") +

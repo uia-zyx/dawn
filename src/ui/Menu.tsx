@@ -1,3 +1,4 @@
+import {cursorWalking,toggleCursorWalking} from "../systems/walkControls";
 import packageInfo from "../../package.json";
 import { graphicsLabels, parseGraphicsPreset, type GraphicsPreset } from "../config/graphicsPresets";
 import { rendererLabel, toggleRenderer } from "../engine/frame";
@@ -69,6 +70,7 @@ function settings() {
       settings();
     }],
     ["Плёночное зерно · "+(filmGrainEnabled()?"вкл":"выкл"),()=>{toggleFilmGrain();settings();}],
+    ["Ходьба · "+(cursorWalking()?"по курсору":"по экрану"),()=>{toggleCursorWalking();settings();}],
     ["Качество · "+graphicsLabels[currentQuality()],qualityMenu],
     ["Диагностика FPS",diagnostics],
     ...(saved || (world.state === "paused" && !world.survival)
@@ -81,7 +83,7 @@ function settings() {
 function help() {
   show(
     "Управление",
-    "WASD   Ходьба или управление машиной\nShift  Бег      Пробел  Ручник\nМышь   Прицел   ЛКМ     Огонь\n1–6    Оружие   R       Перезарядка\nE      Машина   F       Аптечка\nQ      Связь    J       Журнал\nI      Рюкзак   V       Удар\nC      Тихий шаг     M   Карта\nE      Дверь, ящик, спутник\nW / S  Подъём и спуск по лестнице\nP      Погода   Esc     Пауза\n\nЖёлтый ромб ведёт к цели. Красные точки — заражённые, синие — машины.",
+    "WASD   Ходьба (W — к курсору, S — назад, A/D — в стороны) или управление машиной\nShift  Бег      Пробел  Ручник\nМышь   Прицел   ЛКМ     Огонь\n1–6    Оружие   R       Перезарядка\nE      Машина   F       Аптечка\nQ      Связь    J       Журнал\nI      Рюкзак   V       Удар\nC      Тихий шаг     M   Карта\nE      Дверь, ящик, спутник\nЛестница: двигайтесь вдоль пролёта\nP      Погода   Esc     Пауза\n\nЖёлтый ромб ведёт к цели. Красные точки — заражённые, синие — машины.",
     [
       [
         "Назначить клавиши",

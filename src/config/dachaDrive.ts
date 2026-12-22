@@ -181,3 +181,15 @@ export function dachaTrafficLane(p: Point, plan: DachaDrive) {
   );
   return before > -4 && before < end && side < 1.78;
 }
+
+// The save may be from an earlier build: the burned hull was already
+// rendered as a wreck even if its remaining hit points were positive.
+export type DachaCondition = Pick<Car,"hp"|"wreckKind"|"fire"|"exploded"|"waterlog"|"fuel">;
+export function dachaCrashWreck(car:DachaCondition) {
+  return (car.fire??0)>0 || car.wreckKind==="burned" ||
+    car.wreckKind==="crushed" || car.hp<=0 || !!car.exploded;
+}
+export function dachaUnavailable(car:DachaCondition) {
+  return dachaCrashWreck(car) || car.fuel<=0 || (car.waterlog??0)>.86 ||
+    car.wreckKind==="flooded";
+}

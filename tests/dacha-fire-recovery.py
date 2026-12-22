@@ -46,6 +46,13 @@ with sync_playwright() as api:
     page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for(timeout=55000)
     assert raw_save(page)["episode"]["step"]==2
     print("PASS extinguished legacy wreck recovers")
+    # Prior saves could have a blackened hull but positive health.
+    partial=deepcopy(dry)
+    next(c for c in partial["cars"] if c.get("episodeRole")=="dacha").update(hp=75,exploded=False,fire=0)
+    load(partial)
+    page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for(timeout=55000)
+    assert raw_save(page)["episode"]["step"]==2
+    print("PASS blackened hull with positive remaining HP recovers")
     # A distant burned dacha car cannot instantly teleport the player.
     remote=deepcopy(wreck)
     remote["player"]["x"]+=45
@@ -55,6 +62,13 @@ with sync_playwright() as api:
     page.keyboard.press("Escape")
     assert raw_save(page)["episode"]["step"]==1
     print("PASS distant wreck does not trigger coma remotely")
+    page.keyboard.press("Escape")
+    page.keyboard.press("j")
+    page.get_by_text("Продолжить сюжет после аварии",exact=True).click()
+    page.get_by_text("Подтвердить пропуск поездки",exact=True).click()
+    page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for(timeout=55000)
+    assert raw_save(page)["episode"]["step"]==2
+    print("PASS confirmed journal fallback works even far from the wreck")
     # Fire on other ordinary city vehicles is not an excuse to skip the story.
     ordinary=deepcopy(parked)
     other=deepcopy(car)

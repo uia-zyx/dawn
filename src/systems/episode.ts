@@ -287,6 +287,14 @@ export function enterEpisodeJournal() {
     : "";
   const actions:Action[]=[["Вернуться", resumeGame], ...commuteActions(), ...petJournalActions(enterEpisodeJournal)];
   if (w.episode?.step===1 && w.episode.driveImpact===undefined) actions.push([
+    "Продолжить сюжет после аварии",()=>show("Пропустить поездку?",
+      "Поездка завершится аварией. Вы очнётесь в лагере через два месяца. Рабочие поручения сохранятся.",
+      [["Вернуться к журналу",enterEpisodeJournal],["Подтвердить пропуск поездки",()=>{
+        if(w.episode?.step!==1)return;
+        arriveInCamp();
+        playFilm(32,resumeGame);
+      }]]),
+  ],[
     "Вернуть машину на парковку",()=>show("Начать поездку заново?",
       "Машина вернётся к месту посадки. Выполненные офисные задания сохранятся.",
       [["Вернуться к журналу",enterEpisodeJournal],["Вернуть машину",recoverDachaCar]]),

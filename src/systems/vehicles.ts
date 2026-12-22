@@ -51,7 +51,7 @@ export function nearestCar() {
   for (const car of world.cars) {
     let d = dist(world.player, car);
 
-    if (car.hp > 0 && !(car.fire && car.fire>0) && d < distance) {
+    if (car.hp > 0 && car.wreckKind!=="burned" && !car.exploded && !(car.fire && car.fire>0) && d < distance) {
       best = car;
       distance = d;
     }
@@ -100,7 +100,7 @@ export function toggleCar() {
 export function updateDriving(dt: number) {
   let car = world.player.car;
 
-  if (!car || car.hp<=0) return;
+  if (!car || car.hp<=0 || car.exploded || (car.wreckKind==="burned" && !(car.fire&&car.fire>0))) return;
 
   let throttle = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
 
