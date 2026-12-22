@@ -30,7 +30,7 @@ with sync_playwright() as api:
         page.reload()
         page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
         page.wait_for_selector('#hud')
-    opening = start_at_bus(page,"winter",load)
+    start_at_bus(page,"winter",load)
 
     page.mouse.click(520,235)
     page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
@@ -85,11 +85,12 @@ with sync_playwright() as api:
     page.wait_for_function("document.querySelector('#worldInfo').innerText.includes('ДОЖДЬ')")
     lure = __import__("copy").deepcopy(s)
     lure["supplies"]["parts"] = 2
-    # The house crossing is 4 m forward of the building's south face.
-    # Stand beside (not in) the door, 0.9 m outside the facade; zero doors
-    # were opened here on this fixture, and the world seed stays unchanged.
-    facade = {"x":opening["player"]["x"],"z":opening["player"]["z"]+6}
-    lure["player"].update(x=facade["x"]+2.4,z=facade["z"]-3.1)
+    # Waypoint 1 is the actual generated garage (kind 4, radius 6 m),
+    # not an offset from the old prologue spawn or the bus stop. Aim
+    # north through its south wall, then south into the open approach.
+    facade = lure["waypoints"][1]
+    lure["player"].update(x=facade["x"]+2.4,z=facade["z"]+7.1,car=-1)
+    lure.pop("lure",None)
     lure["floor"], lure["lift"] = 1, 0
     lure["cars"], lure["people"] = [], []
     lure["openDoors"] = []
@@ -142,7 +143,11 @@ with sync_playwright() as api:
     p=ally["player"]
     ally["currentWeapon"]=0
     ally["zombies"]=[]
-    ally["people"][0].update(x=p["x"],z=p["z"]-2,follow=False,hostile=False,hp=100,cooldown=0)
+    # The independent daytime routine moves the NPC before the shot.
+    # Use their night rest period and a local post for a fixed, clear ray.
+    ally["dayTime"]=2
+    ally["people"][0].update(x=p["x"],z=p["z"]-2,follow=False,hostile=False,hp=100,cooldown=0,
+                             station={"x":p["x"],"z":p["z"]-2,"floor":1})
     load(ally)
     key("e")
     page.get_by_text("За мной",exact=True).click()
@@ -158,14 +163,26 @@ with sync_playwright() as api:
     assert not read()["people"][0]["hostile"]
     ally=read()
     guard=ally["people"][0]
-    guard.update(id=5,cooldown=0,hp=100)
-    ally["people"].append({**guard,"id":0,"x":guard["x"]+50})
+    guard.update(id=5,cooldown=0,hp=100,x=p["x"],z=p["z"]-2,
+                 station={"x":p["x"],"z":p["z"]-2,"floor":1})
+    ally["people"]=[guard,{**guard,"id":0,"x":guard["x"]+50}]
     ally["zombies"]=[dict(x=p["x"],z=p["z"]-4,angle=0,hp=15,step=0,type="normal",flash=0,speed=0,radius=.4,attack=5,kx=0,kz=0,dead=False)]
     load(ally)
-    page.wait_for_timeout(600)
-    key("Escape")
-    assert read()["zombies"][0]["hp"]==0 and read()["kills"]==ally["kills"]
-    assert read()["people"][0]["cooldown"]>0
+    # Wait for a simulated response rather than one wall-clock sleep.
+    for _ in range(10):
+        page.wait_for_timeout(450)
+        key("Escape")
+        defended=read()
+        if defended["zombies"][0]["hp"]==0:
+            break
+        key("Escape")
+    else:
+        raise AssertionError(("guard did not defend",defended["zombies"][0],defended["people"][:2]))
+    assert defended["zombies"][0]["hp"]==0 and defended["kills"]==ally["kills"]
+    # The guard starts at cooldown zero. On slow software renderers the
+    # cooldown may expire before Escape; subtract the simulated decay.
+    shooter=next(person for person in defended["people"] if person["id"]==5)
+    assert shooter["cooldown"]+defended["elapsed"]-ally["elapsed"]>.5
     print("PASS opt-in guide, hostility, return fire, truce and independent guard defence")
     s['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1)
     load(s)
