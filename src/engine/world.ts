@@ -1,3 +1,4 @@
+import {gradeWidth} from "./groundProfile";
 import {clearPendingTireTracks,finishPendingChunk} from "./pendingTireTracks";
 import {approachingChunks} from "../config/chunkPrefetch";
 import {medicalBed,equipmentParts as medicalEquipment} from "../config/campWardArt";
@@ -78,7 +79,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
     key,
     x0,
     z0,
-    batch: new VoxelBatch(6500),
+    batch: new VoxelBatch(6500,undefined,true),
     objects: [],
     ground: [],
     groundSamples: [],
@@ -134,11 +135,18 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
   }
   // Populate the actual ground vertices before colliders, decor and meshes.
   // Allow enough context for the widest high-elevation building-pad feather.
-  const padPlots=sites.filter(p=>Math.max(Math.abs(p.x-x0-16),Math.abs(p.z-z0-16))<=640+p.radius);
+  let tallest=0;
   for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
-    const x=x0+i,z=z0+j,t=terrain(x,z);
-    chunk.corners[i*33+j]=t;
-    heights.set(cell(x,z),authoredGroundHeight(x,z,t,padPlots));
+    const t=terrain(x0+i,z0+j);chunk.corners[i*33+j]=t;tallest=Math.max(tallest,t.h);
+  }
+  // The actual maximum grading distance in the chunk replaces the previous
+  // 640m site scan at every vertex. Explicitly retain possible runways.
+  const reach=gradeWidth(tallest)+4+16;
+  const padPlots=sites.filter(p=>Math.max(Math.abs(p.x-x0-16),Math.abs(p.z-z0-16))<=reach+p.radius||
+    p.kind===0&&Math.abs(p.x+14-x0-16)<=20&&Math.abs(p.z-z0-16)<=51);
+  for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
+    const x=x0+i,z=z0+j;
+    heights.set(cell(x,z),authoredGroundHeight(x,z,chunk.corners[i*33+j],padPlots));
   }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 32; j++) {

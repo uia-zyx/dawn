@@ -94,6 +94,10 @@ export function lighting() {
   ambient.groundColor.set(...palette.bounce);
   sun.diffuse.set(...palette.key);
   const direction = sunlightDirection(w.dayTime);
+  // There is no useful detailed sun shadow at night. Hysteresis avoids
+  // recompiling variants around dawn/dusk; street/head lights remain active.
+  const castSun=scene.shadowsEnabled&&w.shadows&&(sun.shadowEnabled?light.key>.34:light.key>.48);
+  if(sun.shadowEnabled!==castSun)sun.shadowEnabled=castSun;
   setSunAnchor(p.x, elevation(p.x,p.z)+Math.min(9,playerHeight()*.6), p.z, direction.x, direction.y, direction.z);
   // Physically based energy balance: use diffuse sky irradiance and
   // reflected environment, rather than washing the direct sun out with

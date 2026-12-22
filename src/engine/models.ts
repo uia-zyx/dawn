@@ -522,6 +522,9 @@ function drawLooseWheel(t:NonNullable<Car["looseWheels"]>[number]){
 export function renderModels() {
   elevations=new WeakMap();
   dynamic.begin();
+  const viewX=camera.orthoRight!+9,viewZ=camera.orthoTop!*screenToGroundZ+12;
+  const onScreen=(p:Point,margin=0)=>Math.abs(p.x-camera.position.x)<viewX+margin
+    &&Math.abs(p.z-(camera.position.z-cameraDepth))<viewZ+margin;
   drawPendingTireTracks(dynamic);
   buildings();
   if(world.episode&&world.episode.step>=2&&episodeMap)for(const p of episodeMap.props){
@@ -541,7 +544,7 @@ export function renderModels() {
   const activeHouse = atBuilding(world.player);
   {
     for (const s of world.people) {
-      if (dist(s, world.player) > 35) continue;
+      if (dist(s, world.player) > 35||!onScreen(s,3)) continue;
       const house=atBuilding(s), floor=survivorFloor(s);
       if(house&&house===activeHouse){
         if(!s.stair&&floor!==world.floor)continue;
@@ -586,9 +589,7 @@ export function renderModels() {
   if(disarmed() && (cityDrivers.length || cityPedestrians.length || cityActivityActors.length)){
     // Nearby traffic still simulates offscreen. Draw only the camera span
     // plus a shadow margin, rather than a full circle of moving models.
-    const viewX=camera.orthoRight!+8,viewZ=camera.orthoTop!*screenToGroundZ+10;
-    const onScreen=(p:Point)=>Math.abs(p.x-camera.position.x)<viewX
-      &&Math.abs(p.z-(camera.position.z-cameraDepth))<viewZ;
+
     for(const {person} of cityPedestrians)
       if(onScreen(person))drawPerson(person);
     for(const {person,seated} of cityActivityActors)
@@ -612,6 +613,7 @@ export function renderModels() {
   }
 
   for (const z of world.zombies) {
+    if(!onScreen(z,3))continue;
     if (world.floor > 1 && atBuilding(z) === atBuilding(world.player)) continue;
     if (z.fallenAt !== undefined) {
       drawInfected(z,Math.min(1,Math.max(0,(world.elapsed-z.fallenAt)/.48)));
@@ -619,12 +621,12 @@ export function renderModels() {
   }
 
   for (const car of world.cars) {
-    if (dist(car, world.player) < 48) drawCar(car);
-    for(const t of car.looseWheels??[])if(dist(t,world.player)<38)drawLooseWheel(t);
+    if (car===world.player.car||dist(car,world.player)<48&&onScreen(car,4)) drawCar(car);
+    for(const t of car.looseWheels??[])if(dist(t,world.player)<38&&onScreen(t,2))drawLooseWheel(t);
   }
 
   for (const drop of world.drops) {
-    if (world.floor > 1 || dist(drop, world.player) > 36) continue;
+    if (world.floor > 1 || dist(drop, world.player) > 36||!onScreen(drop,1)) continue;
 
     let y =
       elevation(drop.x, drop.z) +
@@ -645,6 +647,7 @@ export function renderModels() {
   }
 
   for (const p of world.particles) {
+    if(!onScreen(p,2))continue;
     dynamic.box(
       p.x,
       p.y + elevation(p.x, p.z),
@@ -674,13 +677,11 @@ export function renderModels() {
   if (sky.snow > 0) {
     const player = world.player,
       base = playerHeight() + elevation(player.x, player.z);
-    for (let i = 0; i < weatherParticles.length; i++) {
-      const ratio = (i + 0.5) / weatherParticles.length,
-        snow = ratio < sky.snow;
-      if (!snow) continue;
+    const count=Math.max(0,Math.min(weatherParticles.length,Math.ceil(sky.snow*weatherParticles.length-.5)));
+    for (let i = 0; i < count; i++) {
       const p = weatherParticles[i], x = player.x + p.x, z = player.z + p.z;
       // Do not spill flakes onto lower ground along the mountain boundary.
-      if (!snowAt(x, z)) continue;
+      if (!onScreen({x,z},2)||!snowAt(x,z)) continue;
       dynamic.box(
         x,
         p.y + base,

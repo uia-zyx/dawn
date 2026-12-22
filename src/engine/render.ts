@@ -1,3 +1,4 @@
+import {BoundingInfo} from "@babylonjs/core/Culling/boundingInfo";
 import { PixelEntities } from "./pixelEntities";
 import {entityPixelProfiles,type EntityPixelStyle} from "../config/entityPixelArt";
 import { updateSkyEnvironment } from "./skyIBL";
@@ -153,7 +154,7 @@ export function projection(target: number, smooth: number) {
   camera.orthoRight = top * aspect;
 }
 let resolution:number=graphics.start;
-let frames:number[]=[];
+let frames:number[]=[],windowTime=0;
 let measured=frameSummary([]);
 export function graphicsDiagnostics(){
   return {...measured,scale:resolution,width:engine.getRenderWidth(),height:engine.getRenderHeight(),
@@ -163,14 +164,15 @@ export function adapt(seconds:number) {
   if(!Number.isFinite(seconds)||seconds<=0)return;
   // Include slow frames in the diagnostic; do not lower resolution solely
   // because of a suspended tab (that context resets the sample window).
-  if(seconds>1){frames=[];return;}
-  frames.push(seconds);
-  if(frames.length<50)return;
+  if(document.hidden){frames=[];windowTime=0;return;}
+  const sample=Math.min(seconds,2);
+  frames.push(sample);windowTime+=sample;
+  if(frames.length<40&&(frames.length<6||windowTime<1.15))return;
   measured=frameSummary(frames);
   const old=resolution;
   resolution=nextResolution(resolution,measured.meanMs/1000,graphics);
   if(resolution!==old)resize();
-  frames=[];
+  frames=[];windowTime=0;
 }
 function resize() {
   engine.setSize(
@@ -208,10 +210,15 @@ export class VoxelBatch {
     this.mesh.thinInstanceCount=this.count;
     this.mesh.thinInstanceBufferUpdated("matrix");
   });
-  constructor(readonly capacity: number, mesh?:Mesh) {
+  private changedColor=false;
+  private changedPbr=false;
+  private changedPixels=false;
+  private minX=Infinity;private minY=Infinity;private minZ=Infinity;
+  private maxX=-Infinity;private maxY=-Infinity;private maxZ=-Infinity;
+  constructor(readonly capacity: number, mesh?:Mesh,private readonly staticBounds=false) {
     this.mesh = mesh ?? CreateBox("batch", { size: 1 }, scene);
     this.mesh.material = material;
-    this.mesh.alwaysSelectAsActiveMesh = true;
+    this.mesh.alwaysSelectAsActiveMesh = !staticBounds;
     this.mesh.doNotSyncBoundingInfo = true;
     this.mesh.receiveShadows = true;
     shadows.addShadowCaster(this.mesh);
@@ -225,7 +232,11 @@ export class VoxelBatch {
     this.mesh.thinInstanceSetBuffer("dawnPixelPart",this.pixelParts,4,false);
   }
   begin() {
-    this.count = 0;
+    this.count=0;this.changedColor=this.changedPbr=this.changedPixels=false;
+    if(this.staticBounds){
+      this.minX=this.minY=this.minZ=Infinity;
+      this.maxX=this.maxY=this.maxZ=-Infinity;
+    }
   }
   box(
     x: number,
@@ -261,28 +272,40 @@ export class VoxelBatch {
     m[i + 13] = y + this.offset;
     m[i + 14] = z;
     m[i + 15] = 1;
-    this.colors[j] = ((color >> 16) & 255) / 255;
-    this.colors[j + 1] = ((color >> 8) & 255) / 255;
-    this.colors[j + 2] = (color & 255) / 255;
-    this.colors[j + 3] = 1;
+    if(this.staticBounds){
+      const rx=(Math.abs(m[i])+Math.abs(m[i+4])+Math.abs(m[i+8]))*.5,
+        ry=(Math.abs(m[i+1])+Math.abs(m[i+5])+Math.abs(m[i+9]))*.5,
+        rz=(Math.abs(m[i+2])+Math.abs(m[i+6])+Math.abs(m[i+10]))*.5;
+      this.minX=Math.min(this.minX,m[i+12]-rx);this.maxX=Math.max(this.maxX,m[i+12]+rx);
+      this.minY=Math.min(this.minY,m[i+13]-ry);this.maxY=Math.max(this.maxY,m[i+13]+ry);
+      this.minZ=Math.min(this.minZ,m[i+14]-rz);this.maxZ=Math.max(this.maxZ,m[i+14]+rz);
+    }
+    const r=Math.fround(((color>>16)&255)/255),g=Math.fround(((color>>8)&255)/255),b=Math.fround((color&255)/255);
+    if(this.colors[j]!==r||this.colors[j+1]!==g||this.colors[j+2]!==b||this.colors[j+3]!==1){
+      this.changedColor=true;this.colors[j]=r;this.colors[j+1]=g;this.colors[j+2]=b;this.colors[j+3]=1;
+    }
     const spec=surfaceSpecs[surface??inferSurface(color,w,h,d)];
-    this.pbrParams.set(spec,j);
-    this.pixelParts[j]=w;this.pixelParts[j+1]=h;this.pixelParts[j+2]=d;
-    this.pixelParts[j+3]=entityPixelProfiles[pixel].kind;
+    if(this.pbrParams[j]!==Math.fround(spec[0])||this.pbrParams[j+1]!==Math.fround(spec[1])||
+      this.pbrParams[j+2]!==Math.fround(spec[2])||this.pbrParams[j+3]!==Math.fround(spec[3])){
+      this.changedPbr=true;this.pbrParams.set(spec,j);
+    }
+    const fw=Math.fround(w),fh=Math.fround(h),fd=Math.fround(d),kind=entityPixelProfiles[pixel].kind;
+    if(this.pixelParts[j]!==fw||this.pixelParts[j+1]!==fh||this.pixelParts[j+2]!==fd||this.pixelParts[j+3]!==kind){
+      this.changedPixels=true;this.pixelParts[j]=fw;this.pixelParts[j+1]=fh;this.pixelParts[j+2]=fd;this.pixelParts[j+3]=kind;
+    }
   }
   end() {
     this.mesh.setEnabled(this.count > 0);
     this.mesh.thinInstanceCount = this.count;
+    if(!this.count)return;
+    if(this.staticBounds)this.mesh.setBoundingInfo(new BoundingInfo(
+      new Vector3(this.minX-.05,this.minY-.05,this.minZ-.05),new Vector3(this.maxX+.05,this.maxY+.05,this.maxZ+.05)));
     this.mesh.thinInstanceBufferUpdated("matrix");
-    const colors=this.mesh.getVertexBuffer("instanceColor")?.getBuffer();
-    if(colors&&this.count)
-      engine.updateDynamicVertexBuffer(colors,this.colors,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
-    const pbr=this.mesh.getVertexBuffer("dawnPbr")?.getBuffer();
-    if(pbr&&this.count)
-      engine.updateDynamicVertexBuffer(pbr,this.pbrParams,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
-    const pixels=this.mesh.getVertexBuffer("dawnPixelPart")?.getBuffer();
-    if(pixels&&this.count)
-      engine.updateDynamicVertexBuffer(pixels,this.pixelParts,0,this.count*4*Float32Array.BYTES_PER_ELEMENT);
+    // Stable material attributes need not be transferred for every walking
+    // animation or camera frame. Matrix data still updates each frame.
+    if(this.changedColor)this.mesh.thinInstancePartialBufferUpdate("color",this.count,0);
+    if(this.changedPbr)this.mesh.thinInstancePartialBufferUpdate("dawnPbr",this.count,0);
+    if(this.changedPixels)this.mesh.thinInstancePartialBufferUpdate("dawnPixelPart",this.count,0);
   }
   dispose() {
     engine.onContextRestoredObservable.remove(this.restored);
@@ -314,5 +337,5 @@ export const dynamic = new class extends VoxelBatch {
   override begin(){super.begin();bodyVolumes.begin();skinVolumes.begin();}
   override end(){super.end();bodyVolumes.end();skinVolumes.end();}
 }(6000);
-export const structures = new VoxelBatch(6000);
+export const structures = new VoxelBatch(6000,undefined,true);
 structures.mesh.setEnabled(false);

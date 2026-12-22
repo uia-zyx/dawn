@@ -26,6 +26,23 @@ export function clearLine(a: Point, b: Point, r = 0.06, floor = w.floor) {
 const finder = new PF.AStarFinder({
   diagonalMovement: PF.DiagonalMovement.OnlyWhenNoObstacles,
 });
+// Zombies often query overlapping 25x25 grids in the same AI tick.
+// Cache only short-lived ground-floor occupancy, never actual collisions
+// or shot visibility. Door motion is checked exactly when the actor moves.
+let navStamp="",navElapsed=-Infinity;
+const occupancy=new Map<number,Map<string,boolean>>();
+function blockedGrid(x:number,z:number,r:number,floor:number){
+  if(floor!==1)return blocked(x,z)||!!obstacleAt(x,z,r,floor);
+  const stamp=w.seed+"|"+Math.floor(w.elapsed*6)+"|"+w.openDoors.size;
+  if(stamp!==navStamp||w.elapsed<navElapsed){occupancy.clear();navStamp=stamp;}
+  navElapsed=w.elapsed;
+  let cache=occupancy.get(r);if(!cache){cache=new Map();occupancy.set(r,cache);}
+  const k=x+","+z,old=cache.get(k);
+  if(old!==undefined)return old;
+  const value=blocked(x,z)||!!obstacleAt(x,z,r,1);
+  if(cache.size<8192)cache.set(k,value);
+  return value;
+}
 export function detour(z: Point & { radius: number }, target: Point, floor = w.floor) {
   const x = Math.floor(z.x) - 12,
     y = Math.floor(z.z) - 12;
@@ -35,8 +52,7 @@ export function detour(z: Point & { radius: number }, target: Point, floor = w.f
     for (let b = 0; b < 25; b++) {
       if (
         (room&&(atBuilding({x:x+a+.5,z:y+b+.5},-.2)!==room||inFloorOpening(room,floor,{x:x+a+.5,z:y+b+.5}))) ||
-        blocked(x + a + 0.5, y + b + 0.5) ||
-        obstacleAt(x + a + 0.5, y + b + 0.5, z.radius, floor)
+        blockedGrid(x+a+.5,y+b+.5,z.radius,floor)
       )
         grid.setWalkableAt(a, b, false);
     }

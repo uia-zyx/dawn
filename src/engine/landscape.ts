@@ -76,7 +76,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
     (s) => Math.max(Math.abs(s.x-c.x0-16),Math.abs(s.z-c.z0-16)) < Math.max(48,s.compound?s.radius+22:0),
   );
   const mesh = (c.land ??= new Mesh("hill", scene));
-  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.alwaysSelectAsActiveMesh = false;
   const positions: number[] = [],
     colors: number[] = [],
     normals: number[] = [],

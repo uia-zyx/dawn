@@ -23,6 +23,6 @@ export function naturalGroundRelief(seed:number,x:number,z:number,t:NaturalGroun
   const broad=reliefNoise(seed,x,z,5.4,11);
   const hummock=reliefNoise(seed,x,z,2.4,19);
   const granular=reliefNoise(seed,x,z,1.35,27);
-  const bump=(broad-.5)*.49+(hummock-.5)*.30+(granular-.5)*.14;
+  const bump=(broad-.5)*.57+(hummock-.5)*.37+(granular-.5)*.18;
   return bump*blend*wet*alpine;
 }

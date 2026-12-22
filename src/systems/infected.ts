@@ -1,3 +1,4 @@
+import {PointIndex} from "../engine/pointIndex";
 import { survivorFloor, wound } from "./survivors";
 import { discoverZone } from "./pressureZones";
 import { dist } from "../engine/math";
@@ -84,6 +85,8 @@ export function updateZombies(dt: number) {
   streamHorde();
   discoverZone();
   const night = world.dayTime < 6 || world.dayTime > 20;
+  const neighbors=new PointIndex(2,world.zombies);
+  const humans=new PointIndex(8,world.people);
 
   for (let i = 0; i < world.zombies.length; i++) {
     let z = world.zombies[i];
@@ -102,9 +105,12 @@ export function updateZombies(dt: number) {
     }
     z.attack -= dt;
     z.flash -= dt;
-    const human = world.people
-      .filter((p) => p.hp > 0 && !p.stair && survivorFloor(p)===1 && dist(p,z)<9 && clearLine(p,z,.31,1))
-      .sort((a, b) => dist(a, z) - dist(b, z))[0];
+    let human:typeof world.people[number]|undefined,nearest=81;
+    for(const p of humans.near(z.x,z.z,9)){
+      const dx=p.x-z.x,dz=p.z-z.z,d=dx*dx+dz*dz;
+      if(p.hp<=0||p.stair||d>=nearest||survivorFloor(p)!==1||!clearLine(p,z,.31,1))continue;
+      human=p;nearest=d;
+    }
     const available=world.floor===1&&!world.lift;
     const victim=human&&(!available||dist(human,z)<dist(world.player,z))?human:available?world.player:undefined;
     if(!victim)continue;
@@ -124,10 +130,8 @@ export function updateZombies(dt: number) {
 
     // Зомби стараются не накладываться друг на друга
 
-    for (let j = 0; j < world.zombies.length; j++) {
-      if (i === j || world.zombies[j].hp <= 0) continue;
-
-      let other = world.zombies[j];
+    for (const other of neighbors.near(z.x,z.z,1)) {
+      if(other===z||other.hp<=0)continue;
 
       let ox = z.x - other.x;
       let oz = z.z - other.z;
@@ -158,6 +162,7 @@ export function updateZombies(dt: number) {
         1,
       );
 
+      neighbors.move(z);
       if (wall && z.attack <= 0) {
         damageObject(wall, z.type === "tank" ? 32 : 9);
         z.attack = 0.68;

@@ -45,9 +45,15 @@ export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
     case "asphalt":return sat(.23+a*.12+b*.08+c*.36+f*.21+.10*sm((c-.67)/.33));
     case "concrete":return sat(.31+a*.19+b*.11+f*.07-.34*sm((.26-c)/.26));
     case "soil":{
-      const clod=soilClods(x,y),gravel=soilClods(x+.37,y-.21,29);
-      const stone=sm((gravel.shape-.68)/.27)*gravel.cap;
-      return sat(.11+clod.cap*.46+clod.shape*.08+a*.11+b*.07+stone*.14+c*.07+f*.035-clod.crevice*.065);
+      // Broad, uneven earth aggregates contain small sharp hollows and
+      // scattered grit. The pits are isolated cups, not a tiled crack grid.
+      const clod=soilClods(x,y,10),gravel=soilClods(x+.37,y-.21,24);
+      const holes=soilClods(x+.59,y-.43,17);
+      const stone=sm((gravel.shape-.63)/.32)*gravel.cap;
+      const hollow=sm((holes.cap-.48)/.49)*sm((.84-holes.shape)/.26);
+      const terrain=sm((a-.08)/.88);
+      return sat(.20+clod.cap*(.26+.26*terrain)+clod.shape*.13+a*.14+b*.08
+        +stone*.21+c*.065+f*.035-hollow*.35-clod.crevice*.095);
     }
     case "turf":{
       const tufts=soilClods(x,y,18);
@@ -61,7 +67,7 @@ export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
     case "metal":return sat(.48+.025*Math.sin(TAU*(u*21+v*3))+.055*(c-.5));
   }
 }
-const scales:Record<MaterialNormalLayer,number>={stone:.018,asphalt:.012,concrete:.012,soil:.035,turf:.023,wood:.009,brick:.015,fabric:.006,metal:.004};
+const scales:Record<MaterialNormalLayer,number>={stone:.018,asphalt:.012,concrete:.012,soil:.040,turf:.025,wood:.009,brick:.015,fabric:.006,metal:.004};
 export function buildMaterialNormalAtlas(size=normalMapSize) {
   const area=size*size,out=new Uint8Array(area*4*materialNormalLayers.length);
   for(let layer=0;layer<materialNormalLayers.length;layer++){

@@ -1,3 +1,4 @@
+import {PointIndex} from "../engine/pointIndex";
 import {
   acceptsEscort,
   dangerResponse,
@@ -411,6 +412,7 @@ function idle(s: Survivor, dt: number) {
 /** Run only NPC responses for a scripted camp; their calm schedule stays with the episode. */
 export function updatePeople(dt: number, scriptedOnly = false) {
   if (!scriptedOnly) meet();
+  const neighbors=new PointIndex(8,w.zombies);
   for (const s of w.people) {
     const script = scriptActor(s.id);
     if (scriptedOnly && !script) continue;
@@ -434,7 +436,7 @@ export function updatePeople(dt: number, scriptedOnly = false) {
     let nearest = 14;
     const building=atBuilding(s);
     if (floor === 1 || building)
-      for (const z of w.zombies) {
+      for(const z of neighbors.near(s.x,s.z,14)){
         if (z.hp <= 0) continue;
         const d = dist(z, s);
         // Upstairs residents hear immediate trouble at their building but

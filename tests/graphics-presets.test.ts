@@ -2,7 +2,7 @@ import {expect,test} from "vitest";
 import {graphicsProfile,parseGraphicsPreset,nextResolution,frameSummary} from "../src/config/graphicsPresets";
 test("graphics preset uses appropriate automatic renderer, actual LOD and budgets",()=>{
  expect(graphicsProfile("auto",true).active).toBe("low");
- expect(graphicsProfile("auto",false).active).toBe("high");
+ expect(graphicsProfile("auto",false).active).toBe("medium");
  expect(graphicsProfile("medium",true)).toMatchObject({lowDetail:false,shadowSize:1024});
  expect(graphicsProfile("low",false).lowDetail).toBe(true);
  expect(graphicsProfile("high",true).shadowSize).toBe(2048);

@@ -124,10 +124,8 @@ export function updateWeather(dt: number) {
   );
 
   {
-    for (let i = 0; i < weatherParticles.length; i++) {
-      const ratio = (i + 0.5) / weatherParticles.length,
-        snow = ratio < sky.snow;
-      if (!snow) continue;
+    const count=Math.max(0,Math.min(weatherParticles.length,Math.ceil(sky.snow*weatherParticles.length-.5)));
+    for (let i = 0; i < count; i++) {
       const p = weatherParticles[i];
       p.y -= dt * 2.7;
       p.x +=

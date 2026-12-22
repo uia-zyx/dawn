@@ -27,6 +27,7 @@ test("linear RGBA normal/height encoding is deterministic, unit normals, and bou
    }
    slopes.push(energy/(size*size));
  }
+ expect(slopes[3]).toBeGreaterThan(slopes[0]*2);
  expect(slopes[0]).toBeGreaterThan(slopes[8]*10);
  expect(slopes[1]).toBeGreaterThan(slopes[8]*8);
  expect(normalMapSize).toBe(128);

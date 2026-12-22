@@ -178,16 +178,37 @@ export class EnvironmentSurface extends MaterialPluginBase{
           float scorch=smoothstep(.06,.89,dawnWinterV.z)*(1.-sealed*.92);
           float soilHeightShade=.5;
           ${this.groundNormalMap?`
-          // DAWN_VOLUME_SOIL: the exact same height channel used by the
-          // native terrain normal supplies subtle crevice occlusion and
-          // warm exposed grains. No additional image or shadow pass.
-          vec2 soilUV=point*.76,soilDX=dFdx(soilUV),soilDY=dFdy(soilUV);
-          if(dirt+turf>.06&&dawnSurfaceParams.w>.5){
-            soilHeightShade=dawnSurfaceSlope(soilUV,soilDX,soilDY,3.).z;
-            float crevice=smoothstep(.22,.48,soilHeightShade);
-            float high=smoothstep(.51,.78,soilHeightShade);
-            vec3 soilTone=mix(vec3(.76,.73,.68),vec3(1.09,1.07,1.01),crevice)+vec3(.11,.085,.055)*high;
-            baseColor.rgb*=mix(vec3(1.),soilTone,clamp(dirt*.83+turf*.22,0.,1.));
+          // DAWN_VOLUME_SOIL DAWN_PITTED_EARTH: true height-derived relief, parallax at
+          // grazing angles and filtered recess occlusion. Reuse this very
+          // sample for albedo AND BRDF normals rather than sampling again.
+          vec2 soilUV=dawnRotate(point)*.77;
+          vec2 soilDX=dFdx(soilUV),soilDY=dFdy(soilUV);
+          float soilWeight=clamp(dirt,0.,1.);
+          vec3 soilSample=vec3(0.,0.,.5);
+          float soilFootprint=max(length(soilDX),length(soilDY));
+          float soilDetailFade=1.-smoothstep(.035,.12,soilFootprint);
+          if(soilWeight>.012&&(dawnSurfaceParams.w>.5||(sealed<=.5&&rough<=.48&&turf<=.45))){
+            soilSample=dawnSurfaceSlope(soilUV,soilDX,soilDY,3.);
+            if(dawnSurfaceParams.w>.5&&soilDetailFade>.01){
+              vec3 viewDir=normalize(viewDirectionW);
+              float faceView=max(.45,dot(normalize(normalW),viewDir));
+              // One extra filtered lookup at most, displacing centimetres;
+              // distant footprints naturally revert to the ordinary bump.
+              vec2 parallax=dawnRotate(viewDir.xz)/faceView;
+              parallax*=clamp((soilSample.z-.78)*.10,-.075,.012)
+                *soilDetailFade*soilWeight;
+              float limit=max(1.,length(parallax)/.052);
+              soilUV+=parallax/limit;
+              soilSample=dawnSurfaceSlope(soilUV,soilDX,soilDY,3.);
+            }
+            soilHeightShade=soilSample.z;
+            float crevice=smoothstep(.22,.51,soilHeightShade);
+            float high=smoothstep(.65,.94,soilHeightShade);
+            // Real crevice occlusion sourced from the same relief. Avoid
+            // baking a directional sunlight shadow into the material.
+            vec3 soilTone=mix(vec3(.46,.40,.34),vec3(1.10,1.045,.98),crevice)+vec3(.18,.13,.08)*high;
+            float volume=soilWeight*(.75+.25*soilDetailFade);
+            baseColor.rgb*=mix(vec3(1.),soilTone,volume);
           }
           `:""}
           float ashDust=.5;
@@ -235,13 +256,15 @@ export class EnvironmentSurface extends MaterialPluginBase{
             vec2 ux=face.y>=max(face.x,face.z)?px.xz:face.x>face.z?px.zy:px.xy;
             vec2 uy=face.y>=max(face.x,face.z)?py.xz:face.x>face.z?py.zy:py.xy;
             uv*=detailRate;ux*=detailRate;uy*=detailRate;
-            gradient=dawnSlopeGradient(n,px,py,ux,uy,dawnSurfaceSlope(uv,ux,uy,layer).xy)*.46;
+            if(layer==3.)gradient=dawnSlopeGradient(n,px,py,soilDX,soilDY,soilSample.xy)*1.95;
+            else gradient=dawnSlopeGradient(n,px,py,ux,uy,dawnSurfaceSlope(uv,ux,uy,layer).xy)*.46;
           }else{
             if(weightGround>.02){
               vec2 uv=vPositionW.xz*.76,ux=px.xz*.76,uy=py.xz*.76;
               float foliage=clamp(turf/max(.001,turf+dirt),0.,1.);
               vec2 slope=vec2(0.);
-              if(foliage<.98)slope+=dawnSurfaceSlope(uv,ux,uy,3.).xy*(1.-foliage);
+              if(foliage<.98)gradient+=dawnSlopeGradient(n,px,py,soilDX,soilDY,soilSample.xy)
+                *weightGround*(1.-foliage)*2.12;
               if(foliage>.02)slope+=dawnSurfaceSlope(uv,ux,uy,4.).xy*foliage;
               gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*weightGround*1.16;
             }
@@ -258,7 +281,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           // Normal strength of snow and paint stays subtle. WetTerrain
           // then flattens puddle normals and adds actual ripple perturbations.
           gradient*= (1.-snow*.78)*(1.-wet*.30)*(1.-scorch*.25)*(1.-sealed*smoothstep(.90,.96,cover.y)*.87);
-          normalW=dawnMappedNormal(n,gradient,mix(.42,.64,clamp(dirt+turf,0.,1.)));
+          normalW=dawnMappedNormal(n,gradient,mix(.48,1.05,soilWeight));
           // Keep the unresolved texels from turning into sharp specular
           // shimmer, especially on wet roads at grazing view angles.
           dawnTerrainRoughness=clamp(dawnTerrainRoughness+min(.035,length(gradient)*.045),.23,.99);

@@ -35,6 +35,22 @@ function mapTile(chunk:import("./types").Chunk) {
   mapTiles.set(chunk,tile);
   return tile;
 }
+const decorTiles=new WeakMap<import("./types").Chunk,{count:number;tile:HTMLCanvasElement}>();
+function mapDecor(chunk:import("./types").Chunk){
+  const cached=decorTiles.get(chunk);
+  if(cached&&cached.count===chunk.objects.length)return cached.tile;
+  const tile=cached?.tile??document.createElement("canvas");
+  // Include static vegetation/building icons once at local 2 pixels/metre,
+  // then composite a single image per chunk with live markers on top.
+  tile.width=tile.height=96;
+  const paint=tile.getContext("2d")!;
+  for(const o of chunk.objects){
+    if(o.hp<=0||!["wall","tree","pine","bus"].includes(o.type))continue;
+    paint.fillStyle=o.type==="wall"?"#ad9d83":"#416346";
+    paint.fillRect((o.x-o.w/2-chunk.x0+8)*2,(o.z-o.d/2-chunk.z0+8)*2,Math.max(1.9,o.w*2),Math.max(1.9,o.d*2));
+  }
+  decorTiles.set(chunk,{count:chunk.objects.length,tile});return tile;
+}
 export function drawMap() {
   ctx.fillStyle = "#21342a";
   ctx.fillRect(0, 0, 160, 160);
@@ -62,18 +78,9 @@ export function drawMap() {
   }
   for(const chunk of chunks.values()){
     if(Math.abs(chunk.x0+16-world.player.x)>55||Math.abs(chunk.z0+16-world.player.z)>55)continue;
-    for (const o of chunk.objects) {
-      if (!["wall", "tree", "pine", "bus"].includes(o.type)) continue;
-
-      ctx.fillStyle = o.type === "wall" ? "#ad9d83" : "#416346";
-
-      ctx.fillRect(
-        mx(o.x - o.w / 2),
-        mz(o.z - o.d / 2),
-        Math.max(2, o.w * scale),
-        Math.max(2, o.d * scale),
-      );
-    }
+    ctx.save();ctx.translate(mx(chunk.x0-8),mz(chunk.z0-8));
+    if(world.zone===4)ctx.scale(-1,1);
+    ctx.drawImage(mapDecor(chunk),0,0,48*scale,48*scale);ctx.restore();
   }
 
   for (const p of sites)

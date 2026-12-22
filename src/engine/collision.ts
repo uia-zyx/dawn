@@ -1,3 +1,4 @@
+import {collisionCandidates,invalidateObstacleIndex} from "./obstacleIndex";
 import {doorBlocks} from "./doorGeometry";
 import {doorProgress,doorSide} from "./doorState";
 import { cityDrivers } from "../systems/cityLife";
@@ -29,7 +30,7 @@ export function obstacleAt(x: number, z: number, radius = 0.4, floor = world.flo
 
       if (!chunk) continue;
 
-      for (const o of chunk.objects) {
+      for (const o of collisionCandidates(chunk,chunk.objects,x,z,radius)) {
         if (
           (o.floor && o.floor !== floor) ||
           o.hp <= 0 ||
@@ -132,7 +133,7 @@ export function damageObject(o: Prop, amount: number) {
 
   let index = o.chunk.objects.indexOf(o);
 
-  if (index !== -1) o.chunk.objects.splice(index, 1);
+  if (index !== -1) {o.chunk.objects.splice(index, 1);invalidateObstacleIndex(o.chunk);}
 
   burst(o.x, 1, o.z, o.color, 18, 5);
   if (["door", "window", "wall"].includes(o.type)) {

@@ -10,11 +10,11 @@ export function parseGraphicsPreset(value:string|null|undefined):GraphicsPreset{
  return value==="low"||value==="medium"||value==="high"?value:"auto";
 }
 export function graphicsProfile(preset:GraphicsPreset,software:boolean){
- const active:ResolvedQuality=preset==="auto"?(software?"low":"high"):preset;
+ const active:ResolvedQuality=preset==="auto"?(software?"low":"medium"):preset;
  return {...presets[active],active};
 }
 export function nextResolution(current:number,seconds:number,profile:{min:number;max:number}){
- return Math.max(profile.min,Math.min(profile.max,current+(seconds>.04?-.10:seconds<.0175?.05:0)));
+ return Math.max(profile.min,Math.min(profile.max,current+(seconds>.065?-.14:seconds>.034?-.07:seconds<.0165?.035:0)));
 }
 export function frameSummary(samples:readonly number[]){
  if(!samples.length)return {fps:0,meanMs:0,p95Ms:0,frames:0};

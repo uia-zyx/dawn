@@ -12,13 +12,20 @@ import { world } from "./state";
 import { destroyed, presentInfill, wallColors } from "./world";
 import { lowPower, structures } from "./render";
 
-let layout = "";
+let layout="",lastX=Infinity,lastZ=Infinity,lastElapsed=-Infinity,lastStamp="";
 export function buildings() {
   const p = world.player;
   const glow=valleyLight(world.dayTime,world.weatherIndex===4?1:0);
   const quiet=peaceful(world.episode);
   const lit=glow.dark+glow.sunset>.34;
   const warm=glow.sunset>.5;
+  // Stationary views need no repeated site/infill scan, sort, or string
+  // signature. Restoring from a film still enables the existing batch.
+  const signature=world.seed+"|"+Number(quiet)+"|"+Number(lit)+"|"+Number(warm)+"|"+
+    world.floor+"|"+sites.length+"|"+destroyed.size;
+  structures.mesh.setEnabled(structures.count>0);
+  if(p.x===lastX&&p.z===lastZ&&signature===lastStamp&&world.elapsed>=lastElapsed)return;
+  lastX=p.x;lastZ=p.z;lastStamp=signature;lastElapsed=world.elapsed;
   const nearby: Array<{site:typeof sites[number]; near:boolean; inside:boolean; side:number}>= [];
   let stamp=world.seed+"|"+Number(quiet)+"|"+Number(lit)+"|"+Number(warm)+"|"+world.floor;
   for (const site of sites) {

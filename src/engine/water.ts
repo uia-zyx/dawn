@@ -35,10 +35,16 @@ float waves(vec2 x){
 void main(){
  // Interpolate the same signed shore as the terrain triangles. Do not
  // render whole rectangular tiles above dry ground.
+ // DAWN_WATER_DERIVATIVES: one multi-octave wave sample, not three.
+ // Recover world-space wave slope from screen derivatives. The derivative
+ // also naturally averages features smaller than a rendered pixel.
+ float r=waves(p);
+ vec2 dx=dFdx(p),dy=dFdy(p);
+ float drx=dFdx(r),dry=dFdy(r),det=dx.x*dy.y-dx.y*dy.x;
+ vec2 slope=abs(det)>1e-8?vec2(drx*dy.y-dry*dx.y,dx.x*dry-dy.x*drx)/det*.05:vec2(0.);
+ slope=clamp(slope,vec2(-.45),vec2(.45));
  if(depth<.12)discard;
  float d=distance(actor,p);
- float r=waves(p);
- vec2 slope=vec2(waves(p+vec2(.05,0))-r,waves(p+vec2(0,.05))-r);
  float rip=swim*sin(d*15.-time*6.)*exp(-d*.79);
  float n=slope.y*5.+slope.x*2.+rip;
  if(rain>.02){
@@ -119,25 +125,25 @@ export function surface(c: Chunk, tiles: number[]) {
   }
   const mesh = (c.water = new Mesh("river", scene)),
     data = new VertexData();
-  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.alwaysSelectAsActiveMesh = false;
   const positions: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
-  for (let i = 0; i < tiles.length; i += 2) {
-    const n = positions.length / 3;
-    for (const [a, b] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ]) {
-      const x = tiles[i] + a,
-        z = tiles[i + 1] + b;
-      positions.push(x, -0.08, z);
-      const t=c.corners[(x-c.x0)*33+z-c.z0];
-      uv.push(-t.edge, t.wet ? 1 : 0);
-    }
-    indices.push(n, n + 1, n + 3, n + 1, n + 2, n + 3);
+  // Adjacent water tiles share their exact corner depth/marsh vertex.
+  // Same indices and shoreline, up to 75% fewer uploaded vertices.
+  const vertices=new Int32Array(33*33);vertices.fill(-1);
+  function vertex(x:number,z:number){
+    const k=(x-c.x0)*33+z-c.z0;
+    if(vertices[k]>=0)return vertices[k];
+    const n=positions.length/3;vertices[k]=n;
+    positions.push(x,-.08,z);
+    const t=c.corners[k];uv.push(-t.edge,t.wet?1:0);
+    return n;
+  }
+  for(let i=0;i<tiles.length;i+=2){
+    const x=tiles[i],z=tiles[i+1],a=vertex(x,z),b=vertex(x+1,z),
+      d=vertex(x,z+1),f=vertex(x+1,z+1);
+    indices.push(a,b,d,b,f,d);
   }
   data.positions = positions;
   data.uvs = uv;

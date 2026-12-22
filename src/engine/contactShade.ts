@@ -8,15 +8,19 @@ import type { Scene } from "@babylonjs/core/scene";
 import { canopyProjection,stampContact } from "../config/contactField";
 import { sunlightDirection, valleyLight } from "../config/valleyLight";
 import { world } from "./state";
-import { sites,elevation,terrain,ruinKey } from "./region";
+import { sites,elevation,terrain,ruinKey,atBuilding } from "./region";
+import {groundTriangle} from "./groundProfile";
 import { chunks,destroyed } from "./world";
 import {sample,seedKey} from "./scenery";
 import { sky } from "./skyState";
 const size=128,span=72;
-const contact=new Float32Array(size*size), shaded=new Float32Array(size*size),
+const contact=new Float32Array(size*size), staticContact=new Float32Array(size*size), shaded=new Float32Array(size*size),
   pixels=new Uint8Array(size*size*4);
+const heightStride=span+1,heightGrid=new Float32Array(heightStride*heightStride);
+let lastSun=0,staticStamp="",carStamp="";
+export const contactWork={staticBakes:0,carBakes:0,heightSamples:0};
 let texture:RawTexture|undefined, installed=false, last=-Infinity, lastProbe=-Infinity, ox=0,oz=0,groundBase=0,
-  lastHour=-999,seed="",stamp="",suspended=false;
+  lastHour=-999,seed="",suspended=false;
 const saturate=(n:number)=>Math.max(0,Math.min(1,n));
 class ContactShade extends MaterialPluginBase{
   constructor(material:Material,private readonly field:RawTexture){
@@ -31,7 +35,7 @@ class ContactShade extends MaterialPluginBase{
   }
   bindForSubMesh(b:UniformBuffer){
     const active=world.state==="playing"&&!suspended;
-    const sun=valleyLight(world.dayTime,sky.storm).sun;
+    const sun=lastSun;
     const gain=active?qualityProfiles.contact.ambient:0;
     const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*qualityProfiles.contact.canopy:0;
     b.updateFloat4("dawnContactParams",ox,oz,1/span,groundBase);
@@ -96,17 +100,25 @@ export function suspendContactShadows(){
 export function updateContactShadows(scene:Scene){
   if(!installed)install(scene);
   const p=world.player,t=world.elapsed;
-  const nextX=Math.floor(p.x/8)*8-span/2+4,nextZ=Math.floor(p.z/8)*8-span/2+4;
-  const moved=ox!==nextX||oz!==nextZ||seed!==world.seed;
+  lastSun=valleyLight(world.dayTime,sky.storm).sun;
+  // 12m snapped centre keeps the visible camera plus a generous fade
+  // margin, while reducing complete contact-map bakes during travel.
+  const nextX=Math.floor(p.x/12)*12-span/2+6,nextZ=Math.floor(p.z/12)*12-span/2+6;
+  const moved=ox!==nextX||oz!==nextZ||seed!==world.seed||t<last;
   if(!moved&&t>=lastProbe&&t-lastProbe<.72)return;
   lastProbe=t;
-  const cars=world.cars.filter(c=>Math.abs(c.x-p.x)<40&&Math.abs(c.z-p.z)<40)
-    .map(c=>Math.floor(c.x)+","+Math.floor(c.z)).join(";");
-  const currentStamp=world.seed+"|"+chunks.size+"|"+destroyed.size+"|"+world.floor+"|"+cars;
-  // Bake only on a changed footprint, streaming origin or sun direction.
-  // Stationary scenery never incurs a recurring 128² world sample.
-  if(!moved&&currentStamp===stamp&&Math.abs(world.dayTime-lastHour)<.12&&t>=last)return;
-  ox=nextX;oz=nextZ;last=t;lastHour=world.dayTime;seed=world.seed;stamp=currentStamp;
+  const cars=world.cars.filter(c=>Math.abs(c.x-p.x)<40&&Math.abs(c.z-p.z)<40&&Math.abs(c.speed??0)<.85);
+  const nextCars=cars.map(c=>Math.floor(c.x)+","+Math.floor(c.z)).join(";");
+  const house=atBuilding(p);
+  const nextStatic=world.seed+"|"+[...chunks.keys()].join(";")+"|"+destroyed.size+"|"+world.floor+
+    "|"+(house?ruinKey(house):"outside");
+  const needsStatic=moved||nextStatic!==staticStamp||Math.abs(world.dayTime-lastHour)>=.12;
+  if(!needsStatic&&nextCars===carStamp)return;
+  carStamp=nextCars;
+  if(needsStatic){
+    staticStamp=nextStatic;
+    contactWork.staticBakes++;
+    ox=nextX;oz=nextZ;last=t;lastHour=world.dayTime;seed=world.seed;
   groundBase=elevation(p.x,p.z)-32;
   contact.fill(0);shaded.fill(0);
   const inRange=(x:number,z:number,r=5)=>x>ox-r&&x<ox+span+r&&z>oz-r&&z<oz+span+r;
@@ -138,15 +150,30 @@ export function updateContactShadows(scene:Scene){
       else if(o.type==="wall"||o.type==="compoundWall")add(o.x,o.z,o.w*.5,o.d*.5,.68,.24,true);
     }
   }
-  for(const car of world.cars)if(inRange(car.x,car.z,4))
-    add(car.x,car.z,1.0,1.55,.72,.56,true);
-  const step=span/size;
-  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
-    const i=z*size+x,k=i*4;
-    pixels[k]=Math.round(contact[i]*255);
-    pixels[k+1]=Math.round(shaded[i]*255);
-    pixels[k+2]=Math.round(saturate((elevation(ox+(x+.5)*step,oz+(z+.5)*step)-groundBase)/64)*255);
-    pixels[k+3]=255;
+    staticContact.set(contact);
+    // Geometry is metre-grid based. Sample lattice once rather than
+    // thousands of repeated Map/terrain queries for sub-metre pixels.
+    for(let z=0;z<=span;z++)for(let x=0;x<=span;x++)
+      heightGrid[z*heightStride+x]=elevation(ox+x,oz+z);
+    contactWork.heightSamples+=heightGrid.length;
+    const step=span/size;
+    for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+      const i=z*size+x,k=i*4,a=(x+.5)*step,b=(z+.5)*step,ix=Math.floor(a),iz=Math.floor(b),
+        h=iz*heightStride+ix;
+      const y=groundTriangle(heightGrid[h],heightGrid[h+1],heightGrid[h+heightStride],
+        heightGrid[h+heightStride+1],a-ix,b-iz);
+      pixels[k+1]=Math.round(shaded[i]*255);
+      pixels[k+2]=Math.round(saturate((y-groundBase)/64)*255);
+      pixels[k+3]=255;
+    }
   }
+  // Vehicle changes do not regenerate trees, terrain or the canopy texture.
+  // Moving vehicles cast real dynamic shadows instead of a lagging decal.
+  contact.set(staticContact);contactWork.carBakes++;
+  for(const car of cars){
+    if(car.x<ox-4||car.x>ox+span+4||car.z<oz-4||car.z>oz+span+4)continue;
+    stampContact(contact,size,span,ox,oz,{x:car.x,z:car.z,rx:1,rz:1.55,falloff:.72,strength:.56,rect:true});
+  }
+  for(let i=0;i<contact.length;i++)pixels[i*4]=Math.round(contact[i]*255);
   texture?.update(pixels);
 }

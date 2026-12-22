@@ -171,7 +171,7 @@ export function visibleInfill(a:readonly Infill[],p:Point,budget:number):Infill[
   const lowZ=Math.floor((p.z-52)/32), highZ=Math.floor((p.z+52)/32);
   for(let x=lowX;x<=highX;x++)for(let z=lowZ;z<=highZ;z++)
     for(const q of b.get(x+","+z)??[])if(isInfillBuilding(q.kind)&&Math.abs(q.x-p.x)<43&&Math.abs(q.z-p.z)<51)found.add(q);
-  return [...found].sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z)||
+  return [...found].sort((a,b)=>((a.x-p.x)**2+(a.z-p.z)**2)-((b.x-p.x)**2+(b.z-p.z)**2)||
     a.x-b.x||a.z-b.z).slice(0,budget).sort((a,b)=>a.x-b.x||a.z-b.z);
 }
 
