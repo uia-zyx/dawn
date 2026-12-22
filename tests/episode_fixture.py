@@ -19,16 +19,25 @@ def start_at_bus(page,seed,load):
     load(s)
     return s
 
+def drive_to_crash(page):
+    """Board and drive in the actual game; reaching the marker or Q cannot crash."""
+    page.keyboard.press("e")
+    page.wait_for_selector("#carHealth",state="visible")
+    page.keyboard.down("w")
+    try:
+        page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for(timeout=70000)
+    finally:
+        page.keyboard.up("w")
+
+
 def trigger_crash(page):
     page.fill(".seed input","dawn")
     page.click("#start")
     s=raw_save(page)
     s["episode"]["step"]=1
-    s["player"].update(s["episodeWaypoints"][1])
+    s["player"].update(s["episodeWaypoints"][1],car=-1)
     page.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)",s)
     page.reload()
     page.click("#start")
     page.wait_for_selector("#hud")
-    page.keyboard.press("q")
-    page.get_by_role("button",name="Пойти домой",exact=True).click()
-    page.wait_for_selector("#film")
+    drive_to_crash(page)

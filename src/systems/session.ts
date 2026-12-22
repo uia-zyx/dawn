@@ -1,3 +1,4 @@
+import { ensureDachaCar } from "./dachaDrive";
 import { clearSeat } from "./seat";
 import { introControlled, placeEpisodePeople, placeEpisodePlayer } from "./episode";
 import { planEpisode } from "../engine/episodeLayout";
@@ -168,6 +169,7 @@ export function launch(load: boolean, free = false) {
 
   if(introControlled()) {
     if(load)placeEpisodePeople();else placeEpisodePlayer();
+    ensureDachaCar();
   } else {
     createInitialCar(load && saved!.layout >= 4);
     meet();

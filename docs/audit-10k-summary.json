@@ -1,0 +1,85 @@
+{
+  "count": 10000,
+  "elapsedMs": 3085,
+  "domains": {
+    "materials": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {}
+    },
+    "terrain": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {
+        "steep_1m_gradient": 31
+      }
+    },
+    "urban_roads": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {}
+    },
+    "weather_lighting": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {}
+    },
+    "vehicles": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {
+        "canister_capacity_depends_on_vehicle": 402
+      }
+    },
+    "vegetation_fire": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {
+        "low_detail_bare_sample": 64
+      }
+    },
+    "fauna_animation": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {}
+    },
+    "quests": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {}
+    },
+    "campaign": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {
+        "long_linear_travel": 1000
+      }
+    },
+    "save_performance": {
+      "cases": 1000,
+      "passed": 1000,
+      "failed": 0,
+      "observations": {
+        "low_fps_game_clock_slowdown": 103
+      }
+    }
+  },
+  "missionTypes": {
+    "search": 25,
+    "signal": 25,
+    "cross": 22
+  },
+  "uniqueQuestSignatures": 9,
+  "failures": [],
+  "note": "Diagnostic cases call real runtime functions. No claim of 10,000 full browser playthroughs or FPS measurements.",
+  "sha256": "d3e6ff1d70eedcc6e24f0c021d05a2e9ba2d49625e700ebec1cfd1a2941c7860"
+}

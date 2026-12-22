@@ -53,7 +53,8 @@ export function Atlas() {
     if (overview && cityDay) {
       const roads = cityDay.stops
           .map((s) => s.path)
-          .concat([cityDay.returnPath]),
+          .concat([world.episode?.step === 1 && episodeMap
+            ? [episodeMap.drive.park, episodeMap.drive.exit] : cityDay.returnPath]),
         points = roads.flat();
       const minX = Math.min(...points.map((p) => p.x)),
         maxX = Math.max(...points.map((p) => p.x));

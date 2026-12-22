@@ -4,6 +4,7 @@ export interface Point {
   z: number;
 }
 export interface Car extends Point {
+  episodeRole?: "dacha" | "cross-traffic";
   wheel?: number;
   steer?: number;
   braking?: boolean;

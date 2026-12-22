@@ -3,7 +3,7 @@ import { updateAnimals } from "./animals";
 import { updateIncendiary } from "./incendiary";
 import { updateCityLife } from "./cityLife";
 import { episodeActive, peaceful } from "../config/episode";
-import { updateEpisodePeople } from "./episode";
+import { updateEpisodeDrive, updateEpisodePeople } from "./episode";
 import { refreshRuts } from "./mudRuts";
 import { canAdvanceFrame, drawFrame } from "../engine/frame";
 import { filmFrame } from "../engine/cinema";
@@ -75,7 +75,8 @@ export function loop(now: number) {
     if(!peaceful(world.episode))updateVitals(dt);
     if (world.state !== "playing") return;
     const previousX=world.player.x, previousZ=world.player.z;
-    updatePlayer(dt);
+    if (!updateEpisodeDrive(dt)) updatePlayer(dt);
+    if (world.state !== "playing") return;
     if(!world.survival && !world.ending) {
       const meters=Math.hypot(world.player.x-previousX,world.player.z-previousZ);
       if(world.player.car) world.journey.driven+=meters;

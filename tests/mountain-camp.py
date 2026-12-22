@@ -1,7 +1,7 @@
 from pathlib import Path
 import math,shutil,os
 from playwright.sync_api import sync_playwright
-from episode_fixture import raw_save
+from episode_fixture import raw_save, drive_to_crash
 with sync_playwright() as api:
     browser=api.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader"])
     page=browser.new_page(offline=True,viewport={"width":1240,"height":820})
@@ -26,8 +26,7 @@ with sync_playwright() as api:
     s["episode"]["step"]=1
     s["player"].update(**marks[1],car=-1)
     load(s)
-    page.keyboard.press("q")
-    page.get_by_role("button",name="Пойти домой",exact=True).click()
+    drive_to_crash(page)
     page.wait_for_selector("#film")
     page.keyboard.press("Escape")
     page.wait_for_function("document.querySelector('#worldInfo')?.innerText.includes('Ущелье Каменный Лог')")

@@ -9,11 +9,11 @@ export const episodeBeats = [
     line: "Диспетчер просит проверить щиток. Коллега ставит рядом чай и жалуется, что снова обещали ремонт светофора. Смена проходит как сотни других.",
   },
   {
-    place: "Переход у дома",
-    action: "Пойти домой",
-    title: "По дороге домой",
-    hint: "Выйдите из мастерской и вернитесь к своему кварталу.",
-    line: "Окна уже горят. На переходе загорается зелёный. Слева по мокрому асфальту приближается фургон.",
+    place: "Машина у обочины",
+    action: "Сесть за руль",
+    title: "Поездка на дачу",
+    hint: "Подойдите к синей машине и сядьте за руль [E]. Выезжайте из города по обозначенной полосе.",
+    line: "Смена закончилась. Лариса просила привезти с дачи ключи. Сумка уже в машине, до выезда из города недалеко.",
   },
   {
     place: "Лазарет лагеря",
@@ -44,7 +44,7 @@ export const episodeBeats = [
     line: "Один из листков выпал из планшета. На нём Анна отметила автобус и частоту 87,6. В рации кто-то повторяет слова диспетчера со смены, но не может ответить на простой вопрос. Нужно найти того, кто ещё говорит своим голосом.",
   },
 ] as const;
-export type Episode = { step: number; office?:number; sheet?:number; campCheck?:boolean; morning?:boolean };
+export type Episode = { step: number; office?:number; sheet?:number; campCheck?:boolean; morning?:boolean; driveImpact?:number };
 export const peaceful = (e: Episode | null) => e !== null && e.step < 2;
 export const episodeActive = (e: Episode | null) =>
   e !== null && e.step < episodeComplete;

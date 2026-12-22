@@ -37,7 +37,7 @@ with sync_playwright() as api:
           sessionStorage.removeItem("fixture");
         }""")
         if forced:
-            page.add_init_script("""window.dawnTestBlank=true;
+            page.add_init_script("""window.dawnTestBlank=false;
                 for(const gl of [WebGLRenderingContext,WebGL2RenderingContext]) {
                   for(const k of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','drawRangeElements']) {
                     const d=gl.prototype[k];
@@ -47,8 +47,8 @@ with sync_playwright() as api:
         page.goto("http://localhost/")
         key=page.keyboard.press
         trigger_crash(page)
+        if forced: page.evaluate("window.dawnTestBlank=true")
         page.get_by_role("button",name="Пауза",exact=True).click()
-        key("ArrowRight")
         page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for()
         if forced:
             page.wait_for_selector("#game[data-renderer=canvas]",state="attached")

@@ -1,3 +1,5 @@
+import { dachaTrafficLane } from "../config/dachaDrive";
+import { episodeMap } from "../engine/episodeLayout";
 import { peaceful } from "../config/episode";
 import { carOverlaps } from "../engine/carFootprint";
 import { avenues, greenLight, joinLanes, laneAt, laneRadius, nodeId, type Avenue } from "../engine/cityRoutes";
@@ -23,6 +25,8 @@ function clearDriving(at:Point,angle:number,actor?:Car){
   const {player,cars,floor}=world;
   const dx=Math.sin(angle),dz=Math.cos(angle);
   const front={x:at.x+dx*2.7,z:at.z+dz*2.7}, probe={x:front.x+dx*.5,z:front.z+dz*.5};
+  const drive = world.episode?.step===1 ? episodeMap?.drive : undefined;
+  if(drive&&(dachaTrafficLane(at,drive)||dachaTrafficLane(front,drive)))return false;
   if(floor===1&&!player.car&&(square(player,front)<1.70**2||square(player,at)<1.36**2))return false;
   const blocks=(car:Car)=> car!==actor&&
     (carOverlaps(car,front.x,front.z,.74)||carOverlaps(car,probe.x,probe.z,.67)
@@ -134,7 +138,8 @@ export function updateCityLife(dt:number){
   if(!active)return;
   for(let i=cityDrivers.length-1;i>=0;i--){
     const {path,car}=cityDrivers[i];
-    if(square(center,car)>83**2||path.idle>39&&square(center,car)>27**2)cityDrivers.splice(i,1);
+    if(square(center,car)>83**2||path.idle>39&&square(center,car)>27**2||
+      (world.episode?.step===1&&episodeMap&&dachaTrafficLane(car,episodeMap.drive)))cityDrivers.splice(i,1);
     else move(path,car,dt,false);
   }
   for(let i=cityPedestrians.length-1;i>=0;i--){

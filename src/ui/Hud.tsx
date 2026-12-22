@@ -1,3 +1,4 @@
+import { dachaPrompt } from "../systems/dachaDrive";
 import { seatPose, seatHint, toggleSeat } from "../systems/seat";
 import { petMenu } from "../systems/petStory";
 import { officeStops } from "../config/office";
@@ -117,6 +118,7 @@ export function Hud() {
       ? "[E] " + nameOf(person) + (range <= 3 ? " · [Q] СЮЖЕТ" : "")
       : "") ||
     stairHint() ||
+    dachaPrompt() ||
     (w.floor === 1 && range <= 3
       ? pE
         ? "[Q] ВЫПОЛНИТЬ ЦЕЛЬ"
@@ -205,7 +207,7 @@ export function Hud() {
                 ) : w.episode?.step === 0 ? (
                   "Смена " + (officeIndex() + 1) + "/" + officeStops.length
                 ) : (
-                  "Дорога домой"
+                  "Поездка за город"
                 )
               ) : (
                 "Лагерь «Сосны»"

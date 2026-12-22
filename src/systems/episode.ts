@@ -1,3 +1,4 @@
+import { dachaGoal, dachaPath, ensureDachaCar, recoverDachaCar, updateDachaDrive } from "./dachaDrive";
 import { meetStoryPet,petJournalActions } from "./petStory";
 import { leavingCamp } from "../config/petStory";
 import { activateCampBasin } from "../engine/region";
@@ -55,6 +56,7 @@ const doorstep = () => {
   const door = episodeMap!.goals[1];
   return {
     ...door,
+    x: episodeMap!.home.x,
     z: episodeMap!.home.z + 5.5,
     place: "У подъезда",
     title: "Утренняя сводка",
@@ -64,14 +66,14 @@ const doorstep = () => {
 };
 export const introGoal = () => {
   if (!introControlled() || !episodeMap) return;
-  return morningTask() ? doorstep() : activeOfficePoint() ?? episodeMap.goals[w.episode!.step];
+  return morningTask() ? doorstep() : activeOfficePoint() ?? dachaGoal() ?? episodeMap.goals[w.episode!.step];
 };
 export function openingRoadPath() {
   const e = w.episode;
   return morningTask() ? undefined : e?.step === 0
     ? activeOfficePoint()?.path
     : e?.step === 1
-      ? episodeMap?.office.returnPath
+      ? dachaPath()
       : undefined;
 }
 export function openingRoadArrow() {
@@ -173,6 +175,9 @@ function seededThreats() {
 function arriveInCamp() {
   if (!episodeMap || !w.episode) return;
   w.episode.step = 2;
+  delete w.episode.driveImpact;
+  w.damageFlash = 0;
+  w.shake = 0;
   w.dayTime = 8.85;
   w.weatherIndex = w.front = 0;
   w.weatherTime = 400;
@@ -203,6 +208,12 @@ function arriveInCamp() {
   resumeGame();
   save();
   notify("ДВА МЕСЯЦА СПУСТЯ · ЛАГЕРЬ «СОСНЫ»");
+}
+export function updateEpisodeDrive(dt:number) {
+  return updateDachaDrive(dt,()=>{
+    arriveInCamp();
+    playFilm(31,resumeGame);
+  });
 }
 // Short local walks stay playable; rides compress only the long city links.
 const MIN_COMMUTE = 55;
@@ -265,6 +276,11 @@ export function enterEpisodeJournal() {
       "\nНа мини-карте голубая метка ведёт по дороге, жёлтая показывает место задачи.\n\n"
     : "";
   const actions:Action[]=[["Вернуться", resumeGame], ...commuteActions(), ...petJournalActions(enterEpisodeJournal)];
+  if (w.episode?.step===1 && w.episode.driveImpact===undefined) actions.push([
+    "Вернуть машину на парковку",()=>show("Начать поездку заново?",
+      "Машина вернётся к месту посадки. Выполненные офисные задания сохранятся.",
+      [["Вернуться к журналу",enterEpisodeJournal],["Вернуть машину",recoverDachaCar]]),
+  ]);
   if (office) actions.push(["Пропустить задание", () => {
     if (!morningTask()) return confirmOfficeSkip(officeIndex(), enterEpisodeJournal);
     show("Пропустить утреннюю сводку?",
@@ -301,6 +317,7 @@ function finishOffice(index:number,skip:boolean) {
   e.office = index + 1;
   if (e.office === officeStops.length) {
     e.step = 1;
+    ensureDachaCar();
     w.dayTime = Math.max(17.53, w.dayTime);
   }
   save();
@@ -350,6 +367,10 @@ export function episodeContact() {
     e = w.episode;
   if (!g || !e) return false;
   const stage = e.step;
+  if(stage===1){
+    notify(w.player.car ? "Езжайте к выезду из города" : "Подойдите к синей машине и сядьте [E]");
+    return true;
+  }
   if (
     w.floor !== 1 ||
     w.lift ||
@@ -448,10 +469,6 @@ export function episodeContact() {
     [
       g.action,
       () => {
-        if (stage === 1) {
-          playFilm(30, arriveInCamp);
-          return;
-        }
         e.step = Math.min(episodeComplete, stage + 1);
         if (stage === 3) {
           for (const chunk of chunks.values()) {

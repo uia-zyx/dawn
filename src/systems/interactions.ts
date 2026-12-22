@@ -1,3 +1,4 @@
+import { dachaInteract } from "./dachaDrive";
 import { seatPose, toggleSeat } from "./seat";
 import { poseState } from "../engine/humanPose";
 import { hurtAnimal, wildlife, type Wildlife } from "./animals";
@@ -23,6 +24,7 @@ export function nearDoor() {
 }
 export function interact() {
   if (seatPose()) return toggleSeat();
+  if (dachaInteract()) return;
   const action = disarmed()?undefined:nearbyAction();
   if (action) return action.run();
   const door = nearDoor();

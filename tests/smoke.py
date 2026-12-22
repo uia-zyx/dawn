@@ -87,7 +87,7 @@ with sync_playwright() as api:
     # The house crossing is 4 m forward of the building's south face.
     # Stand beside (not in) the door, 0.9 m outside the facade; zero doors
     # were opened here on this fixture, and the world seed stays unchanged.
-    facade = opening["episodeWaypoints"][1]
+    facade = {"x":opening["player"]["x"],"z":opening["player"]["z"]+6}
     lure["player"].update(x=facade["x"]+2.4,z=facade["z"]-3.1)
     lure["floor"], lure["lift"] = 1, 0
     lure["cars"], lure["people"] = [], []

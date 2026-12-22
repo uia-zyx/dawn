@@ -6,7 +6,7 @@ import shutil
 from playwright.sync_api import sync_playwright
 
 html = Path(__file__).resolve().parents[1] / "dist/index.html"
-shots = [("ПОСЛЕ СМЕНЫ", "crash"),("ДВА МЕСЯЦА", "ward"),("87,6 МГц", "receiver")]
+shots = [("ДВА МЕСЯЦА", "ward"),("87,6 МГц", "receiver")]
 
 with sync_playwright() as api:
     browser = api.chromium.launch(executable_path=shutil.which("chromium"),
@@ -24,15 +24,6 @@ with sync_playwright() as api:
         page.add_init_script("""if(sessionStorage.fixture){localStorage.setItem("ds.save.2",sessionStorage.fixture);
             sessionStorage.removeItem("fixture")}""")
         trigger_crash(page)
-        if not mobile:
-            page.wait_for_function(
-                "document.querySelector('#film[data-blackout] p')?.textContent.includes('Глухой удар')",
-                timeout=30000)
-            page.wait_for_function(
-                "document.querySelector('#film:not([data-blackout]) p')?.textContent.includes('Шум дождя')",
-                timeout=15000)
-            if os.environ.get("DAWN_FILM_PROOFS"):
-                page.screenshot(path=f"{os.environ['DAWN_FILM_PROOFS']}/aftermath-0.png")
         pause = page.get_by_role("button", name="Пауза", exact=True)
         pause.click()
         for i, (heading, name) in enumerate(shots):
@@ -51,5 +42,5 @@ with sync_playwright() as api:
         page.wait_for_function("document.querySelector('#wave').innerText.includes('Лазарет лагеря')")
         assert not failures, failures
         page.close()
-        print(f"PASS three crash and camp shots, pause, rewind and return to gameplay ({'portrait, reduced motion' if mobile else 'landscape, shadows'})")
+        print(f"PASS two post-impact camp shots, pause, rewind and return to gameplay ({'portrait, reduced motion' if mobile else 'landscape, shadows'})")
     browser.close()

@@ -5,7 +5,7 @@ import math
 import os
 import shutil
 from playwright.sync_api import sync_playwright
-from episode_fixture import raw_save
+from episode_fixture import raw_save, drive_to_crash
 from field_fixture import tune_radio
 
 answers=[
@@ -131,12 +131,10 @@ with sync_playwright() as api:
         click("Продолжить")
         save=raw_save(page)
         assert save["episode"]["office"]==station+1 and not save["zombies"]
-    goal("Переход у дома")
+    goal("Машина у обочины")
     assert save["episode"]["step"]==1 and save["dayTime"]>=17
     marks=start["episodeWaypoints"]
-    load(save,marks[1]);q("Пойти домой")
-    page.get_by_role("heading",name="ПОСЛЕ СМЕНЫ",exact=False).wait_for()
-    key("ArrowRight")
+    load(save,marks[1]);drive_to_crash(page)
     page.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for()
     key("Escape")
     goal("Лазарет лагеря")

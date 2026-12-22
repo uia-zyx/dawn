@@ -1,6 +1,7 @@
+import { planDachaDrive, type DachaDrive } from "../config/dachaDrive";
 import { campBasin } from "./massifs";
 import { planOfficeDay, type OfficeDay } from "./officeLayout";
-import { sites, shore, roadDistance, terrain, setCampBasin, type Site } from "./region";
+import { sites, shore, roadDistance, terrain, urbanDistricts, townDistrictAt, setCampBasin, type Site } from "./region";
 import { route } from "../config/route";
 import { sample, seedKey } from "./scenery";
 import type { Point } from "./types";
@@ -38,6 +39,7 @@ export let episodeMap:
       infected: Point[];
       cars: Point[];
       office:OfficeDay;
+      drive:DachaDrive;
     }
   | undefined;
 
@@ -55,6 +57,9 @@ export function planEpisode(seed: string, aftermath=false) {
   const home = point(house.x, house.z + house.radius - 2);
   const work = office.stops[0];
   const cross = door(house);
+  const district = townDistrictAt(home.x,home.z) ?? [...urbanDistricts.values()][0];
+  const drive = planDachaDrive(cross,district?.streets??[],p=>shore(p.x,p.z)>2.1 &&
+    !local.some(site=>Math.max(Math.abs(site.x-p.x),Math.abs(site.z-p.z))<site.radius+1.6));
   const rnd = seedKey(seed);
   const stop = route[0];
   const sizeX = 27,
@@ -332,7 +337,7 @@ export function planEpisode(seed: string, aftermath=false) {
       .slice(0, 9)
       .map((s) => f(s, -4.5, 5.2)),
   ];
-  const goals = [work, cross, clinic, log, trail, clues].map((p, i) => ({
+  const goals = [work, drive.park, clinic, log, trail, clues].map((p, i) => ({
     ...p,
     ...episodeBeats[i],
   }));
@@ -347,6 +352,7 @@ export function planEpisode(seed: string, aftermath=false) {
     infected,
     cars,
     office,
+    drive,
   };
   setCampBasin(campBasin(center,trail,clues,stop),aftermath);
   return episodeMap;
