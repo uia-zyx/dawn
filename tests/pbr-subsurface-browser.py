@@ -20,7 +20,7 @@ with sync_playwright() as api:
       const cache=new WeakMap(),tags=new WeakMap();
       const shader=type.prototype.shaderSource,link=type.prototype.linkProgram,compile=type.prototype.compileShader,use=type.prototype.useProgram;
       type.prototype.shaderSource=function(sh,s){cache.set(sh,s);return shader.call(this,sh,s);};
-      const name=(s)=>s.includes("DAWN_PBR_INSTANCE")?"blocks":s.includes("DAWN_SURFACE_earth")?"earth":s.includes("DAWN_PBR_SKIN")?"skin":s.includes("DAWN_SURFACE_plant")?"plant":s.includes("irradianceAndDiffusionProfile")?"post":s.includes("uniform float swim")?"water":null;
+      const name=(s)=>s.includes("DAWN_PBR_INSTANCE")?"blocks":s.includes("DAWN_SURFACE_earth")?"earth":s.includes("DAWN_PBR_SKIN")?"skin":s.includes("DAWN_SURFACE_plant")?"plant":s.includes("irradianceAndDiffusionProfile")?"post":s.includes("sunset,swim,fogDensity")?"water":null;
       type.prototype.compileShader=function(sh){const r=compile.call(this,sh);const t=cache.get(sh)||"";
         if(name(t)&&!this.getShaderParameter(sh,this.COMPILE_STATUS))sssCheck.failed.push([name(t),this.getShaderInfoLog(sh)]);
         return r;
@@ -54,6 +54,7 @@ with sync_playwright() as api:
     page.click("#start")
     template=raw_save(page)
     for name,x,z,hour in [("foliage-backlit",728,417,18.55),("skin-closeup",-869,-1000,11.50),("water-clear",-889,-995,14.4)]:
+        if os.environ.get("DAWN_SSS_CASE") not in (None,name): continue
         s=deepcopy(template)
         s.pop("episode",None)
         s["player"].update(x=x,z=z,hp=100,car=-1)
