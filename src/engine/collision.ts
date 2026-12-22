@@ -1,3 +1,5 @@
+import {doorBlocks} from "./doorGeometry";
+import {doorProgress,doorSide} from "./doorState";
 import { cityDrivers } from "../systems/cityLife";
 import { peaceful } from "../config/episode";
 import { carBlocksStep, carOverlaps } from "./carFootprint";
@@ -31,9 +33,15 @@ export function obstacleAt(x: number, z: number, radius = 0.4, floor = world.flo
         if (
           (o.floor && o.floor !== floor) ||
           o.hp <= 0 ||
-          world.openDoors.has(o.id)
+          (o.type!=="door"&&world.openDoors.has(o.id))
         )
           continue;
+        if(o.type==="door"){
+          const reach=Math.max(o.w,o.d)*1.5+radius;
+          if(Math.abs(x-o.x)<reach&&Math.abs(z-o.z)<reach&&
+            doorBlocks(o,doorSide(o),doorProgress(o),{x,z},radius))return o;
+          continue;
+        }
 
         const dx = Math.max(Math.abs(x - o.x) - o.w / 2, 0);
 

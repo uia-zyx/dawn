@@ -248,7 +248,6 @@ function run(s: Survivor, to: Point, dt: number, travellingSpeed?: number) {
   );
   if (hit?.type === "door") {
     w.openDoors.add(hit.id);
-    hit.chunk.dirty = true;
   }
   const moved = Math.hypot(s.x - fromX, s.z - fromZ);
   s.step += moved * 1.9;

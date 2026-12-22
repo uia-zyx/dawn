@@ -1,5 +1,5 @@
 import {test,expect} from "vitest";
-import {vehicleHullArt,carArtVariant,survivingLamps,carNoseTail} from "../src/config/vehicleArt";
+import {vehicleHullArt,staticVehicleArt,carArtVariant,survivingLamps,carNoseTail} from "../src/config/vehicleArt";
 import {emptyPanels} from "../src/config/vehiclePhysics";
 const intact={style:"sedan" as const,color:0x6d9285,hp:160,maxHp:160,wet:0,night:false,detailed:true};
 test("class silhouettes are bounded and physically distinguishable",()=>{
@@ -33,4 +33,23 @@ test("a burned car loses glazing, flooding dims rather than removes intact cabin
  expect(burned.some(p=>p.tag==="burnedRoofRail")).toBe(true);
  expect(flooded.some(p=>p.tag==="roof"||p.tag==="windshield")).toBe(true);
  expect(survivingLamps({...intact,waterlog:.97}).front).toEqual([false,false]);
+});
+test("voxel shells use hard-edged cuboids, contiguous beltlines and stepped roof slabs",()=>{
+ for(const style of ["sedan","pickup","van"] as const){
+   const art=vehicleHullArt({...intact,style});
+   expect(art.every(p=>!p.round)).toBe(true);
+   expect(art.some(p=>p.tag==="roofCrown")).toBe(true);
+   expect(art.some(p=>p.tag==="cabinBase")&&art.some(p=>p.tag==="frontValance")).toBe(true);
+   const roof=art.find(p=>p.tag==="roof")!,crown=art.find(p=>p.tag==="roofCrown")!;
+   expect(roof.w).toBeGreaterThan(crown.w);expect(roof.d).toBeGreaterThan(crown.d);
+   expect(crown.y).toBeGreaterThan(roof.y);
+   expect(art.filter(p=>p.tag==="windshield").length).toBe(1);
+ }
+});
+test("parked scenery and roadside wreck share angular road car shell and retain wheel state",()=>{
+ const parked=staticVehicleArt(0x986c4c,false,true),wreck=staticVehicleArt(0x986c4c,true,true);
+ expect(parked.some(p=>p.tag==="roofCrown")&&parked.some(p=>p.tag==="headlightLens")).toBe(true);
+ expect(wreck.some(p=>p.tag==="burnedRoofRail")&&!wreck.some(p=>p.tag==="windshield")).toBe(true);
+ expect(parked.filter(p=>p.tag==="tire").length).toBeGreaterThan(wreck.filter(p=>p.tag==="tire").length);
+ expect([...parked,...wreck].every(p=>!p.round)).toBe(true);
 });

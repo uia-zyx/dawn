@@ -1,4 +1,5 @@
 import {entityPixelStyle} from "../config/entityPixelArt";
+import {voxelHead} from "../config/voxelPerson";
 import { vehicleSurface,type SurfaceFamily } from "../config/pbrSurfaces";
 import { paintSwings, seatPose } from "../systems/seat";
 import { humanPose, meleePoseDuration, poseState } from "./humanPose";
@@ -84,7 +85,7 @@ export function localBox(
   );
 }
 
-/** Body parts use shared rounded volumes close up; tiny markings and
+/** Hard-edged chamfered voxel volumes close up; tiny markings and
  * distant figures retain the low-cost box primitives. */
 export const localBody:typeof localBox=(entity,x,y,z,w,h,d,color,scale=1)=>
   localBox(entity,x,y,z,w,h,d,color,scale,world.state==="film" ||
@@ -118,81 +119,68 @@ function drawInfected(e: Person, fall=0) {
   const skin=(e.flash??0)>.02?0xeed2bd:v.skin;
   for(const s of [-1,1]){
     const pace=s*stride+(s===v.side ? stride*.20 : 0);
-    b(s*.16,.35,pace,.255,.59,.30,v.pants);
-    b(s*.16,.12,pace+.057,.29,.19,.40,v.boot);
+    b(s*.145,.355,pace,.224,.59,.245,v.pants);
+    b(s*.145,.105,pace+.050,.244,.18,.346,v.boot);
     if(detail&&v.wear>.22&&s===v.side)b(s*.16,.28,pace+.153,.12,.082,.021,v.marks);
   }
   const short=v.outfit==="denim"||v.outfit==="hoodie"||v.outfit==="plaid";
-  b(0,short?.98:.89,0,.68,short?.60:.76,.435,v.coat);
+  b(0,.75,0,.47,.23,.337,scaleColor(v.coat,.86));
+  b(0,short?1.00:.92,0,.57,short?.55:.70,.354,v.coat);
   b(0,1.30,.025,.225,.205,.23,skin,true);
   if(detail){
     const seam=v.outfit==="mechanic"||v.outfit==="roadwork" ? v.marks : scaleColor(v.coat,.79);
-    b(0,1.02,.224,.059,.43,.018,seam);
-    b(0,1.23,.226,.20,.11,.022,v.shirt);
+    b(0,1.02,.179,.059,.43,.018,seam);
+    b(0,1.23,.182,.20,.11,.022,v.shirt);
     if(v.outfit==="office"){
-      b(.006,1.104,.241,.052,.223,.022,v.marks);
-      b(.203,1.092,.228,.120,.108,.028,scaleColor(v.coat,1.15));
+      b(.006,1.104,.189,.052,.223,.022,v.marks);
+      b(.203,1.092,.185,.120,.108,.028,scaleColor(v.coat,1.15));
     }else if(v.outfit==="medic"||v.outfit==="mechanic"){
-      b(-.185,1.13,.230,.158,.083,.027,v.marks);
-      b(.18,.93,.231,.151,.117,.035,scaleColor(v.coat,1.10));
+      b(-.185,1.13,.185,.158,.083,.027,v.marks);
+      b(.18,.93,.188,.151,.117,.035,scaleColor(v.coat,1.10));
     }else if(v.outfit==="roadwork"){
-      b(0,.935,.231,.61,.077,.022,v.marks);
-      b(v.side*.222,1.125,.229,.114,.28,.028,v.marks);
+      b(0,.935,.188,.61,.077,.022,v.marks);
+      b(v.side*.222,1.125,.184,.114,.28,.028,v.marks);
     }else{
-      b(v.side*.218,1.056,.228,.105,.22,.022,seam);
+      b(v.side*.218,1.056,.185,.105,.22,.022,seam);
       if(v.outfit==="plaid"){
-        b(0,.94,.229,.60,.048,.022,v.marks);
-        b(0,1.143,.235,.59,.035,.021,v.marks);
+        b(0,.94,.184,.60,.048,.022,v.marks);
+        b(0,1.143,.185,.59,.035,.021,v.marks);
       }
     }
     // Frayed asymmetrical hem and a sleeve cuff, no visible wounds.
     if(v.wear>.36){
       b(-v.side*.234,short?.69:.56,.187,.135,.064,.070,scaleColor(v.coat,.81));
-      b(v.side*.175,short?.80:.68,.229,.129,.072,.020,v.marks);
+      b(v.side*.175,short?.80:.68,.184,.129,.072,.020,v.marks);
     }
   }
   const swing=Math.sin(phase+.54)*.10;
   for(const s of [-1,1]){
     const forward=v.reach*(s===v.side?1:.53)+s*swing;
     const armY=s===v.side?1.014:.893;
-    b(s*.409,armY,forward*.55,.184,.324,.36,v.coat);
-    b(s*.422,armY-.089,forward+.090,.166,.223,.275,s===v.side&&v.wear>.55?skin:v.coat,s===v.side&&v.wear>.55);
-    b(s*.429,armY-.124,forward+.232,.132,.153,.175,skin,true);
+    b(s*.357,armY,forward*.55,.176,.324,.29,v.coat);
+    b(s*.369,armY-.089,forward+.090,.155,.223,.246,s===v.side&&v.wear>.55?skin:v.coat,s===v.side&&v.wear>.55);
+    b(s*.374,armY-.124,forward+.232,.128,.145,.154,skin,true);
   }
-  b(v.side*.032,1.576,.068,.51,.475,.454,skin,true);
-  // Hair silhouette reads from the normal top-down game camera.
-  if(v.cut!==4){
-    b(v.side*.025,1.812,.015,.52,v.cut===2?.117:.088,.466,v.hair);
-    if(v.cut===1||v.cut===3)b(v.side*.033,1.63,-.173,v.cut===3?.527:.443,v.cut===3?.349:.223,.109,v.hair);
-    if(v.cut===2)b(-v.side*.163,1.734,.142,.206,.158,.228,v.hair);
-    if(v.cut===3)b(v.side*.253,1.587,-.004,.095,.34,.294,v.hair);
-    if(v.cut===5){
-      b(0,1.82,.028,.526,.10,.465,v.coat);
-      b(v.side*.02,1.783,.245,.47,.055,.194,v.coat);
-    }
-  }
-  if(detail){
-    const eyes=0x343936;
-    b(-.10,1.618,.298,.061,.055,.02,eyes);
-    b(.13,1.602,.299,.061,.048,.02,eyes);
-    b(.022,1.538,.313,.068,.079,.049,scaleColor(skin,.90));
-    b(.018,1.463,.295,.131,.035,.019,scaleColor(skin,.65));
-    if(v.wear>.73)b(v.side*.174,1.526,.30,.103,.057,.020,scaleColor(skin,.76));
-  }
+  // The infected reuse the same authored human head rig, with pale colour,
+  // asymmetrical hair, torn clothes and distinct head pitch.
+  for(const p of voxelHead({skin,hair:v.hair,face:1.04,cut:v.cut,
+    cap:v.cut===5?v.coat:undefined,infected:true,wear:v.wear},detail))
+    b(v.side*.024+p.x,1.565+p.y,.040+p.z,p.w,p.h,p.d,p.color,p.skin);
+
 }
 
 type Joint={x:number;y:number;z:number};
 const joint=(x:number,y:number,z:number):Joint=>({x,y,z});
 const blendJoint=(a:Joint,b:Joint,t:number)=>joint(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);
 
-export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, player=e===world.player) {
+export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;visualCoat?:number}, zombie = false, player=e===world.player) {
   if(zombie)return drawInfected(e);
   const seat=player?seatPose():undefined;
   if(seat)e={...e,x:seat.x,z:seat.z,angle:seat.angle,
     heightOffset:seat.y-.72-elevation(seat.x,seat.z)};
   const civilian=e.type==="civilian", film=world.state==="film";
   const outfit=civilianLook(e.outfit??0),look=humanLook(civilian?(e.outfit??0):6,!civilian);
-  const skin=look.skin, shirt=civilian?outfit.coat:0x70683b, pants=look.pants, boot=look.boots;
+  const skin=look.skin, shirt=e.visualCoat??(civilian?outfit.coat:0x70683b), pants=look.pants, boot=look.boots;
   const a=player?poseState(world.player):undefined;
   const near=film||Math.abs(e.x-world.player.x)+Math.abs(e.z-world.player.z)<(lowPower?18:29);
   const weapon=weapons[world.currentWeapon];
@@ -290,85 +278,73 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
     const knee=seat?joint(s*.17,.65,.42+seat.swing*.19):
       kneeJoint(hip,ankle,{x:s*.13,y:0,z:1},.377,.355);
     if(near){
-      bone(hip,knee,.227*look.build,.221,pants);
-      bone(knee,ankle,.178*look.build,.191,pants);
+      bone(hip,knee,.212*look.build,.211,pants);
+      bone(knee,ankle,.178*look.build,.183,scaleColor(pants,.94));
     }else bone(hip,ankle,.22,.215,pants);
-    put(joint(ankle.x,ankle.y,ankle.z+.045),.23,.177,.36,boot,shoePitch);
-    if(near)put(joint(ankle.x,ankle.y-.065,ankle.z+.063),.234,.048,.362,scaleColor(boot,.7),shoePitch);
-  }
-
-  // The leg line reaches the pelvis, narrower waist and wider shoulders.
-  // Two overlapping rounded volumes soften the formerly single box torso.
-  b(0,.82,0,.49*look.build,.27,.39,scaleColor(shirt,.90));
-  b(0,1.055,0,.61*look.build,.48,.41,shirt);
-  b(0,1.31,.025,.201,.19,.201,skin,true);
-  if(near){
-    // Visible seams and narrow collar clusters, not extra voxel limbs.
-    b(0,1.22,.213,.25,.043,.024,scaleColor(shirt,.70));
-    b(look.build*.19,.94,.216,.11,.075,.026,scaleColor(shirt,.78));
-  }
-  b(0,1.535,.023,.397*look.face,.438,.399,skin,true);
-  b(0,1.421,.019,.329*look.face,.188,.35,scaleColor(skin,.95),true);
-  if(near){
-    for(const s of [-1,1]){
-      b(s*.084*look.face,1.551,.215,.045,.039,.023,0x292c2c);
-      b(s*.197*look.face,1.505,.025,.072,.126,.100,scaleColor(skin,.92),true);
-      b(s*.083*look.face,1.585,.214,.063,.023,.024,scaleColor(look.hair,.91));
+    put(joint(ankle.x,ankle.y,ankle.z+.045),.229,.177,.337,boot,shoePitch);
+    if(near){
+      put(joint(ankle.x,ankle.y-.065,ankle.z+.063),.234,.048,.341,scaleColor(boot,.72),shoePitch);
+      put(joint(ankle.x,ankle.y+.036,ankle.z+.118),.176,.041,.122,scaleColor(boot,1.20),shoePitch);
     }
-    b(0,1.497,.226,.069,.085,.068,scaleColor(skin,1.04));
-    b(0,1.439,.199,.092,.026,.027,scaleColor(skin,.66));
-    if(look.beard)b(0,1.417,.152,.27,.095,.125,scaleColor(look.hair,1.06));
   }
 
+  // Tailored, distinct cubic torso/waist. All pieces share the moving chest
+  // rig rather than floating in world space while walking, sitting or aiming.
+  const bodyW=.551*look.build;
+  b(0,.78,0,.452*look.build,.185,.326,scaleColor(shirt,.90));
+  b(0,1.047,0,bodyW,.421,.345,shirt);
+  b(0,1.27,.018,.172,.158,.171,skin,true);
+  b(0,.815,.001,.465*look.build,.046,.348,scaleColor(pants,.84));
+  if(near){
+    b(0,1.221,.177,.225,.043,.029,scaleColor(shirt,.72));
+    b(look.build*.171,.96,.177,.119,.078,.028,scaleColor(shirt,.85));
+    b(look.build*.171,1.006,.189,.119,.025,.026,scaleColor(shirt,1.12));
+  }
+  const cap=e.headwear??(!civilian?0x455842:look.haircut===5?outfit.cap:undefined);
+  for(const p of voxelHead({skin,hair:look.hair,cut:look.haircut,face:look.face,cap,
+    beard:look.beard,hero:!civilian},near))
+    b(p.x,1.538+p.y,p.z,p.w,p.h,p.d,p.color,p.skin);
   if(civilian){
-    if(look.haircut!==4){
-      b(0,1.692,-.024,.415*look.face,.177,.40,look.hair);
-      if(look.haircut===1||look.haircut===3)
-        b(0,1.54,-.137,.411*look.face,look.haircut===3?.35:.22,.15,look.hair);
-      if(look.haircut===2)b(-.07,1.709,.082,.23,.157,.22,look.hair);
-      if(look.haircut===5){
-        b(0,1.701,-.019,.447,.129,.428,outfit.cap);
-        b(0,1.660,.212,.367,.054,.178,outfit.cap);
-      }
-    }
     if(look.style==="coat"){
-      b(0,.77,0,.575,.41,.427,shirt);
-      if(near)b(0,.997,.213,.043,.47,.03,scaleColor(shirt,.70));
+      b(0,.77,0,.529*look.build,.41,.362,shirt);
+      if(near)b(0,.997,.184,.043,.47,.03,scaleColor(shirt,.70));
     }else if(look.style==="hoodie"){
       b(0,1.286,-.122,.41,.24,.31,scaleColor(shirt,.86));
-      if(near)b(0,.963,.213,.31,.149,.062,scaleColor(shirt,.85));
+      if(near)b(0,.963,.18,.31,.149,.062,scaleColor(shirt,.85));
     }else if(look.style==="workwear"){
-      b(0,1.042,.213,.568,.072,.038,0xa58456);
-      if(near)b(.193,1.13,.221,.111,.094,.035,0x504b3b);
+      b(0,1.042,.18,.568,.072,.038,0xa58456);
+      if(near)b(.193,1.13,.18,.111,.094,.035,0x504b3b);
     }else if(look.style==="shirt"){
       if(near){
-        b(-.149,1.15,.202,.16,.12,.037,scaleColor(shirt,.89));
-        b(.038,1.178,.212,.064,.17,.028,0xb7a58d);
+        b(-.149,1.15,.179,.16,.12,.037,scaleColor(shirt,.89));
+        b(.038,1.178,.182,.064,.17,.028,0xb7a58d);
       }
     }else if(look.style==="knit"){
       if(near)for(const y of [.91,1.02,1.14])
-        b(0,y,.211,.548,.046,.032,scaleColor(shirt,y===1.02?.84:1.13));
+        b(0,y,.179,.548,.046,.032,scaleColor(shirt,y===1.02?.84:1.13));
     }else if(near){
-      b(0,1.126,.216,.047,.269,.028,scaleColor(shirt,.78));
-      b(.164,1.047,.212,.155,.13,.042,scaleColor(shirt,1.21));
+      b(0,1.126,.182,.047,.269,.028,scaleColor(shirt,.78));
+      b(.164,1.047,.182,.155,.13,.042,scaleColor(shirt,1.21));
     }
     if(look.bag)b(0,1,-.265,.46,.49,.21,outfit.gear);
   }else{
-    b(0,1.718,-.010,.478,.222,.469,0x36483b);
-    b(0,1.655,.194,.462,.066,.235,0x485d42);
-    b(0,.98,.22,.57,.56,.13,0x435243);
-    b(0,.96,-.28,.59,.65,.27,0x685036);
-    b(0,.91,-.45,.32,.28,.12,0x927447);
+    b(0,.994,.184,.415,.410,.083,0x46523d);
+    b(0,.978,-.271,.482,.552,.245,0x66523a);
+    b(0,1.238,-.281,.49,.108,.258,0x806344);
+    b(0,.909,-.411,.327,.233,.070,0x917247);
     if(near){
       for(const sign of [-1,1]){
-        b(sign*.20,1.12,-.414,.052,.23,.029,0x51412e);
-        b(sign*.19,.86,-.426,.074,.061,.041,0xc0ad76);
+        b(sign*.189,1.106,-.406,.042,.25,.034,0x51412e);
+        b(sign*.18,.86,-.437,.067,.053,.025,0xbeaa75);
+        b(sign*.175,1.084,.238,.052,.255,.041,0x303a2e);
+        b(sign*.145,.873,.239,.137,.138,.058,0x696b46);
+        b(sign*.145,.946,.244,.137,.036,.065,0x81906a);
       }
-      b(0,1.13,-.433,.27,.055,.034,0x7d694a);
+      b(0,1.13,-.421,.27,.052,.034,0x7d694a);
     }
-    b(.39,1.12,.16,.16,.10,.27,0xc66027);
+    b(.302,1.14,.026,.097,.117,.180,0xb15c2e);
     for(const s of [-1,1])
-      b(s*.23,.77,.27,.15,.19,.12,0x74623d);
+      b(s*.218,.78,.207,.128,.14,.10,0x74623d);
   }
 
   const raised=pose.gunAim, kick=pose.recoil;
@@ -402,9 +378,9 @@ export function drawPerson(e: Person & {heightOffset?:number}, zombie = false, p
       ?chest(s*.34,1.14,.20):chest(s*.22,.79,.34);
     const elbow=blendJoint(shoulder,hand,.55);
     elbow.x+=s*.10;elbow.y-=.13;
-    if(near){bone(shoulder,elbow,.172,.191,shirt);bone(elbow,hand,.135,.158,shirt);}
+    if(near){bone(shoulder,elbow,.177,.179,shirt);bone(elbow,hand,.142,.155,scaleColor(shirt,.93));}
     else bone(shoulder,hand,.18,.21,shirt);
-    put(hand,.121,.149,.146,skin,pose.lean,0,true);
+    put(hand,.126,.133,.139,skin,pose.lean,0,true);
   }
 
   if(held){
@@ -451,13 +427,13 @@ export function drawCar(car: Car) {
   const rubber=(paint:number)=>mixCarColor(paint,0x5c4733,mud*.72);
   const detailDistance=dist(car,world.player);
   const detailed=!lowPower&&detailDistance<17;
-  const roundShapes=detailDistance<(lowPower?22:34);
+
   const b=(x:number,y:number,z:number,w:number,h:number,d:number,col:number,
-    round=false,partPitch=0,partRoll=0,surface?:SurfaceFamily)=>{
+    _round=false,partPitch=0,partRoll=0,surface?:SurfaceFamily)=>{
     const p=chassisLocal(x,y,z,pitch,roll);
-    localBox(car,p.x,p.y,p.z,w,h,d,col,1,round&&roundShapes,pitch+partPitch,roll+partRoll,true,false,surface);
+    localBox(car,p.x,p.y,p.z,w,h,d,col,1,false,pitch+partPitch,roll+partRoll,true,false,surface);
   };
-  if(wet<.12)b(0,0.07,0,2.2,0.04,4.23,0x303637);
+  // No opaque road-sized fake shadow; the real shadow map supplies contact.
   for(const part of cachedVehicleHull(car,wet,world.dayTime<6||world.dayTime>18.6,detailed)){
     b(part.x,part.y,part.z,part.w,part.h,part.d,part.color,part.round,part.pitch,part.roll,vehicleSurface(part.tag));
   }
@@ -487,36 +463,36 @@ export function drawCar(car: Car) {
         heightOffset:0, vehicleVisual:true,
       };
       wheel.heightOffset=world.state==="film"?0:support.base+support.supports[slot]-elevation(wheel.x,wheel.z)+lift;
-      const tireY=.43, radius=.34;
-      if(!detailed){
-        localBox(wheel,0,tireY,0,.39,radius*2,radius*2,rubber(0x222522),1,roundShapes,0,0,false,false,"rubber");
-      } else {
-        for(let j=0;j<10;j++){
-          const phase=(car.wheel??0)+j*Math.PI/5;
-          localBox(wheel,0,tireY+.275*Math.cos(phase),.275*Math.sin(phase),.38,.19,.22,
-            rubber(j%3?0x222522:0x353934),1,true,phase,0,true,false,"rubber");
-        }
-      }
-      localBox(wheel,x*.19,tireY,0,.085,.38,.38,rubber(0x777e81),1,roundShapes,0,0,false,false,"metal");
-      localBox(wheel,x*.239,tireY,0,.035,.14,.14,0xb8b8b1,1,true);
-      if(detailed)for(let j=0;j<4;j++){
-        const a=(car.wheel??0)+j*Math.PI/2;
-        localBox(wheel,x*.243,tireY+.12*Math.cos(a),.12*Math.sin(a),.029,.064,.043,0x363b3e,1,true,a,0,true);
-      }
+      const tireY=.43;
+      drawVoxelTire(wheel,tireY, x, rubber(0x262b29),rubber(0x3a403c),rubber(0x858b85),detailed,car.wheel??0);
+
     }
   }
 }
 
+/** Stepped octagonal tire made of rectilinear slabs. Tread shape remains
+ * angular, rather than a ring of rounded beads; only inset hub details spin. */
+function drawVoxelTire(wheel:Point & {angle?:number},y:number, side:number,tire:number,tread:number,hub:number,detailed:boolean,spin:number){
+  const box=(x:number,dy:number,z:number,w:number,h:number,d:number,col:number,surface:SurfaceFamily,pitch=0)=>
+    localBox(wheel,x,y+dy,z,w,h,d,col,1,false,pitch,0,true,false,surface);
+  box(0,0,0,.37,.38,.68,tire,"rubber");
+  for(const s of [-1,1]){
+    box(0,s*.237,0,.37,.095,.55,tire,"rubber");
+    box(0,s*.309,0,.36,.065,.40,tread,"rubber");
+  }
+  // Inset rim reads as a blocky metal octagon rather than a second tire.
+  box(side*.189,0,0,.05,.22,.38,hub,"metal");
+  box(side*.190,0,0,.05,.38,.22,hub,"metal");
+  box(side*.22,0,0,.025,.13,.13,0xb9bdb2,"metal");
+  if(detailed)for(let j=0;j<4;j++){
+    const a=spin+j*Math.PI/2;
+    box(side*.235,.108*Math.cos(a),.108*Math.sin(a),.018,.046,.039,0x3c4544,"metal",a);
+  }
+}
 function drawLooseWheel(t:NonNullable<Car["looseWheels"]>[number]){
   const wet=waterDepth(t);
   const wheel={...t,heightOffset:t.height-.35-Math.min(1.7,wet*.70),vehicleVisual:true};
-  if(lowPower)localBox(wheel,0,.35,0,.35,.69,.69,0x232524,1,true);
-  else for(let j=0;j<10;j++){
-    const a=t.spin+j*Math.PI/5;
-    localBox(wheel,0,.35+.28*Math.cos(a),.28*Math.sin(a),.36,.21,.23,j%3?0x222522:0x373a38,1,true,a,0,true);
-  }
-  localBox(wheel,.17,.35,0,.07,.39,.39,wet>.12?0x4f6166:0x777e7a,1,true);
-  localBox(wheel,.22,.35,0,.045,.20,.20,0x454947);
+  drawVoxelTire(wheel,.35,1,0x262b29,0x3a403c,wet>.12?0x4f6166:0x858b85,!lowPower,t.spin);
 }
 
 export function renderModels() {

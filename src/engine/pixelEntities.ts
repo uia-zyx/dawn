@@ -17,9 +17,11 @@ export class PixelEntities extends MaterialPluginBase {
         attribute vec4 dawnPixelPart;
         varying vec4 dawnPixelLocal;
         varying vec3 dawnPixelLocalNormal;
+        varying vec3 dawnPixelSize;
       `,
       CUSTOM_VERTEX_UPDATE_POSITION:`
         dawnPixelLocal=vec4(positionUpdated*dawnPixelPart.xyz,dawnPixelPart.w);
+        dawnPixelSize=dawnPixelPart.xyz;
         #ifdef NORMAL
         dawnPixelLocalNormal=normalUpdated;
         #else
@@ -32,6 +34,7 @@ export class PixelEntities extends MaterialPluginBase {
       CUSTOM_FRAGMENT_DEFINITIONS:`
         varying vec4 dawnPixelLocal;
         varying vec3 dawnPixelLocalNormal;
+        varying vec3 dawnPixelSize;
         float dawnPixelHash(vec2 c){
           vec3 q=fract(vec3(c.xyx)*.1031);
           q+=dot(q,q.yzx+33.33);
@@ -53,20 +56,19 @@ export class PixelEntities extends MaterialPluginBase {
           vec2 grid=pos/cellSize;
           vec2 cell=floor(grid+vec2(.5));
           float resolved=1.-smoothstep(.72,1.52,max(fwidth(grid.x),fwidth(grid.y)));
-          float cloth=dawnPixelHash(floor((cell+vec2(1.,3.))/vec2(2.,3.)));
-          float panel=dawnPixelHash(floor((cell+vec2(4.,2.))/vec2(2.,2.)));
-          float cluster=mix(cloth,panel,vehicle);
-          float shade=cluster>.74?1.11:cluster<.23?.84:1.;
-          // Painted panels are nearly solid enamel; retain a readable
-          // silhouette instead of making every road car look like camouflage.
-          shade=mix(shade,1.,vehicle*.58);
-          ${this._material.name==="character-skin"?"shade=mix(shade,1.,.55);":""}
-          // Sparse alternating texel groups, short vertical stitch marks on
-          // clothing, and broad nearly solid enamel panels on cars.
-          float small=dawnPixelHash(cell+vec2(9.,19.));
-          float detail=mix(.048,.018,vehicle)*(small<.14?-1.:small>.87?1.:0.);
+          // Broad solid colour is the visual language of a real voxel model.
+          // Details (seams, windows, face and clothing) are hand-authored
+          // geometry, not procedural camouflage on every exposed surface.
+          vec2 halfSize=face.y>=max(face.x,face.z)?dawnPixelSize.xz:
+            face.z>=face.x?dawnPixelSize.xy:dawnPixelSize.zy;
+          float edge=min(halfSize.x*.5-abs(pos.x),halfSize.y*.5-abs(pos.y));
+          float edgeWear=1.-smoothstep(cellSize*.28,cellSize*.80,edge);
+          float sparse=dawnPixelHash(cell+vec2(13.,29.));
+          float fabricTexel=(sparse>.88?.025:sparse<.12?-.035:0.)*(1.-vehicle);
+          float shade=1.+fabricTexel-edgeWear*mix(.055,.027,vehicle);
+          ${this._material.name==="character-skin"?"shade=1.;":""}
           dawnPixelDither=mod(cell.x+2.*cell.y,4.)*.25;
-          dawnPixelStrength=.62+resolved*.25;
+          dawnPixelStrength=mix(.53,.36,vehicle)+resolved*.10;
           // The instance tint is the authored colour. The old world-position
           // masonry grain would visibly slide across a travelling model.
           #if defined(VERTEXCOLOR) || (defined(INSTANCESCOLOR) && defined(INSTANCES))
@@ -74,9 +76,9 @@ export class PixelEntities extends MaterialPluginBase {
           #else
           vec3 pigment=toGammaSpace(surfaceAlbedo);
           #endif
-          pigment=clamp(pigment*(mix(1.,shade+detail,resolved)),0.,1.);
-          vec3 ramp=floor(pigment*24.+.5)/24.;
-          surfaceAlbedo=toLinearSpace(mix(pigment,ramp,.85));
+          pigment=clamp(pigment*(mix(1.,shade,resolved)),0.,1.);
+          vec3 ramp=floor(pigment*32.+.5)/32.;
+          surfaceAlbedo=toLinearSpace(mix(pigment,ramp,.60));
         }
       `,
       CUSTOM_FRAGMENT_BEFORE_FOG:`
@@ -85,7 +87,7 @@ export class PixelEntities extends MaterialPluginBase {
         if(dawnPixelStrength>.01){
           float luminance=dot(max(vec3(0.),finalColor.rgb),vec3(.2126,.7152,.0722));
           float perceived=sqrt(luminance);
-          float band=max(.012,floor(perceived*11.+dawnPixelDither*.48+.26)/11.);
+          float band=max(.012,floor(perceived*9.+dawnPixelDither*.18+.40)/9.);
           // Do not clip HDR: brightest actual specular highlights remain soft.
           float ratio=band*band/max(luminance,.0001);
           float strength=dawnPixelStrength*(1.-smoothstep(.95,1.55,perceived));

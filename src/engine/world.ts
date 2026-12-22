@@ -1,3 +1,8 @@
+import {wallSegments} from "./doorGeometry";
+import {registerDoor} from "./doorState";
+import {drawDoorFrame} from "./doorView";
+import { staticVehicleArt } from "../config/vehicleArt";
+import { vehicleSurface } from "../config/pbrSurfaces";
 import { infillWalls, isInfillBuilding, localInfill, type Infill } from "./urbanInfill";
 import { buildingDecay, reclaimCity, blendTone } from "./urbanDecay";
 import { urbanSkin, drawUrbanGroundFace, type UrbanSkin } from "./urbanArchitecture";
@@ -322,6 +327,7 @@ export function createChunk(cx: number, cz: number) {
     function addNewCityProp(...args:Parameters<typeof add>){
       const o=add(...args);
       if(o)newCityObstacles.add(o);
+      return o;
     }
     const infill=Math.max(Math.abs(x0+16-district.hub.x),Math.abs(z0+16-district.hub.z))<=district.extent+29
       ?district.infill:undefined;
@@ -331,8 +337,11 @@ export function createChunk(cx: number, cz: number) {
       if(isInfillBuilding(kind)){
         const facade=kind==="garage"?undefined:urbanSkin(sceneSeed,x,z,kind==="shop"?16:14,kind==="shop",district.identity);
         paving(x,z,w,d,kind==="shop"?0xa89b81:kind==="civic"?0x9e9a86:0x858476,.030);
-        for(const wall of infillWalls(plot))addNewCityProp(wall.type,wall.x,wall.z,wall.w,wall.d,
-          wall.type==="wall"?140:90,plot.color,wall.height,undefined,facade);
+        for(const wall of infillWalls(plot)){
+          const prop=addNewCityProp(wall.type,wall.x,wall.z,wall.w,wall.d,
+            wall.type==="wall"?140:90,plot.color,wall.height,undefined,facade);
+          if(prop&&wall.type==="door")registerDoor(prop,front,kind==="garage"||kind==="workshop"?"steel":kind==="shop"||kind==="civic"?"glass":"wood");
+        }
         if(kind==="shop"||kind==="civic"){
           addNewCityProp("officeDesk",x-w*.29,z-front*d*.25,1.72,.92,95,0x897d60,1.45);
           addNewCityProp("supplyShelf",x+w*.31,z-front*d*.23,2.4,1.25,85,0x777055,1.9);
@@ -539,32 +548,17 @@ export function createChunk(cx: number, cz: number) {
       machine("military-truck",x+r+5,z+2,0x666a47);
       machine("tracked-wreck",x-r-5,z+4,0x535e43);
     }
-    for (let i = -r / 2; i <= r / 2; i++)
-      for (const side of [-1, 1]) {
-        add(
-          i === 0 ? "door" : i % 2 === 0 ? "window" : "wall",
-          x + i * 2,
-          z + r * side,
-          2,
-          0.4,
-          i === 0 ? 65 : 100,
-          color,
-          2.6,
-          undefined,skin,
-        );
-        if (Math.abs(i) < r / 2)
-          add(
-            i === 0 && side === 1 ? "door" : i % 2 ? "window" : "wall",
-            x + side * r,
-            z + 2 * i,
-            0.4,
-            2,
-            100,
-            color,
-            2.6,
-          undefined,skin,
-          );
+    const style=kind===3||kind===4||kind===5||kind===8||kind===9?"steel":skin?"glass":"wood";
+    for(const side of [-1,1]){
+      for(const row of wallSegments(r,false,true)){
+        const prop=add(row.type,x+row.along,z+r*side,row.span,.4,row.type==="door"?65:100,color,2.6,undefined,skin);
+        if(prop&&row.type==="door")registerDoor(prop,side,style);
       }
+      for(const row of wallSegments(r,true,side===1)){
+        const prop=add(row.type,x+r*side,z+row.along,.4,row.span,100,color,2.6,undefined,skin);
+        if(prop&&row.type==="door")registerDoor(prop,side,style);
+      }
+    }
     for (let floor = 1; floor <= site.floors; floor++) {
       const side = floor % 2 ? 1 : -1;
       add("crate", x - 2 * side, z - 3, 1.3, 1.3, 45, 0x785329, 1, floor);
@@ -754,19 +748,13 @@ export function rebuildChunk(chunk: Chunk) {
         if(!ruin)batch.box(x,3.49,z,.64,.59,.65,metal);
         batch.box(x,1.21,z+.52,.51,.49,.09,0x625747);
       }
-    } else if(o.type==="infillParked"){
-      const parked=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>batch.box(
-        x,y,z,w,h,d,col,0,0,0,undefined,"vehicle");
-      parked(x,.57,z,w,.73,d,color);
-      parked(x,1.06,z+.07,w*.93,.37,d*.53,0x415761);
-      parked(x,1.34,z+.09,w*.91,.19,d*.43,color);
-      parked(x,.61,z-d*.51,w*.93,.18,.15,0x827d70);
-      parked(x,.57,z+d*.51,w*.92,.17,.15,0x74776d);
-      for(const side of [-1,1]){
-        for(const a of [-1,1])parked(x+side*w*.47,.35,z+a*d*.29,.29,.56,.67,0x303636);
-        parked(x+side*w*.32,.72,z-d*.516,.31,.16,.07,0xd1c9a7);
-        parked(x+side*w*.32,.72,z+d*.515,.31,.15,.07,0x9b4537);
-      }
+    } else if(o.type==="infillParked"||o.type==="wreck"){
+      // Same authored car silhouette, scaled to the existing static prop.
+      // This is still ordinary scenery; no duplicate moving/saved vehicle.
+      const wreck=o.type==="wreck",sx=w/2.3,sz=d/4.2,sign=wreck?1:-1;
+      for(const part of staticVehicleArt(color,wreck,!lowPower))batch.box(
+        x+sign*part.x*sx,part.y,z+sign*part.z*sz,part.w*sx,part.h,part.d*sz,part.color,
+        sign<0?Math.PI:0,part.pitch,part.roll,vehicleSurface(part.tag),"vehicle");
     } else if (o.type==="factoryPress"){
       batch.box(x,.57,z,w,1.14,d,color);
       batch.box(x,height-.24,z,w,.48,d*.67,0x59665f);
@@ -897,7 +885,12 @@ export function rebuildChunk(chunk: Chunk) {
         0x70695e,
       );
       batch.box(x, 1, z, 2.04, 0.32, 2.04, 0xddd5bb);
-    } else if(o.facade&&!upper&&(o.type==="wall"||o.type==="window"||o.type==="door")){
+    } else if(o.type==="door"){
+      if(upper){
+        batch.box(x,.52,z,w,1.04,d,color);
+        batch.box(x,1.05,z,w+.14,.12,d+.14,0x393e40);
+      }else drawDoorFrame(o,(...args)=>batch.box(...args));
+    } else if(o.facade&&!upper&&(o.type==="wall"||o.type==="window")){
       drawUrbanGroundFace((dx,y,dz,ow,oh,od,c)=>batch.box(x+dx,y,z+dz,ow,oh,od,c),o.facade,w,d,o.type,
         world.openDoors.has(o.id),o.hp<o.maxHp*.50,sample(sceneSeed,x,z,8687),
         peaceful(world.episode)?0:buildingDecay(sceneSeed,x,z));
@@ -916,17 +909,6 @@ export function rebuildChunk(chunk: Chunk) {
           0xe6cf9d,
         );
       batch.box(x, 1.1, z, w + 0.2, 0.12, d + 0.2, 0xe0c49c);
-    } else if (o.type === "door") {
-      if (upper) {
-        batch.box(x, 0.52, z, w, 1.04, d, color);
-        batch.box(x, 1.05, z, w + 0.14, 0.12, d + 0.14, 0x393e40);
-      } else if (world.openDoors.has(o.id)) {
-        batch.box(x, 0.13, z, w, 0.06, d, 0xcaa661);
-      } else {
-        batch.box(x, 1, z, w, 2, d, color);
-        batch.box(x, 2, z, w + 0.07, 0.11, d + 0.07, 0xddaa62);
-        batch.box(x, 1, z, w + 0.03, 0.12, d + 0.03, 0x453531);
-      }
     } else if (o.type === "bus") {
       const part = (
         dx: number,

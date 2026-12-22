@@ -1,3 +1,4 @@
+import {doorProgress,occupiedDoor} from "../engine/doorState";
 import { nearbyCityChatter } from "./cityLife";
 import { dachaInteract } from "./dachaDrive";
 import { seatPose, toggleSeat } from "./seat";
@@ -19,9 +20,14 @@ import { toggleCar } from "./vehicles";
 import type { Prop } from "../engine/types";
 export function nearDoor() {
   if (w.player.car || w.floor > 1) return;
+  let result:Prop|undefined,nearest=2.2;
   for (const chunk of chunks.values())
     for (const o of chunk.objects)
-      if (o.type === "door" && dist(o, w.player) < 2) return o;
+      if (o.type === "door" && o.hp>0){
+        const d=dist(o,w.player);
+        if(d<nearest){nearest=d;result=o;}
+      }
+  return result;
 }
 export function interact() {
   if (seatPose()) return toggleSeat();
@@ -37,12 +43,11 @@ export function interact() {
   if (!door && toggleSeat()) return;
   if (!door) return disarmed()?undefined:toggleCar();
   if (w.openDoors.has(door.id)) {
-    if ([w.player, ...w.zombies, ...w.cars].some((p) => dist(p, door) < 1.4))
-      return notify("Проход занят");
+    if (occupiedDoor(door)) return notify("Проход занят");
     w.openDoors.delete(door.id);
   } else w.openDoors.add(door.id);
-  door.chunk.dirty = true;
-  sound(140, 0.18);
+  doorProgress(door);
+  sound(w.openDoors.has(door.id)?178:126,.16,.055,"triangle");
 }
 export function melee() {
   const p = w.player;

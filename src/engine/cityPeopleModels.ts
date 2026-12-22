@@ -1,3 +1,5 @@
+import {voxelHead} from "../config/voxelPerson";
+import {humanLook} from "../config/humanLook";
 import {civilianLook} from "../config/polish";
 import type {Person} from "./types";
 import type {localBox} from "./models";
@@ -6,9 +8,11 @@ import type {localBox} from "./models";
 export function drawUrbanSeat(p:Person,put:typeof localBox){
   const c=civilianLook(p.outfit??0);
   const a=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>put(p,x,y,z,w,h,d,color);
+  const look=humanLook(p.outfit??0);
   a(0,.84,-.09,.49,.50,.31,c.coat);
-  a(0,1.20,-.06,.34,.31,.32,0xc79974);
-  a(0,1.37,-.08,.40,.115,.39,c.cap);
+  for(const piece of voxelHead({skin:look.skin,hair:look.hair,face:look.face,cut:look.haircut,
+    cap:look.haircut===5?c.cap:undefined},true))
+    a(piece.x,1.213+piece.y,-.06+piece.z,piece.w,piece.h,piece.d,piece.color);
   a(0,.74,-.27,.39,.27,.15,c.gear);
   for(const sign of [-1,1]){
     a(sign*.13,.60,.21,.23,.17,.56,0x44484c);

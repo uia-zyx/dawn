@@ -19,7 +19,7 @@ import {
   filmAltitude as altitude,
   filmLight,
 } from "./filmLight";
-import { drawPerson, localBody, localBox } from "./models";
+import { drawPerson, localBox } from "./models";
 import { keys } from "../systems/input";
 import { suspendGameplayLights } from "./lighting";
 import { noise, sound, tone } from "../systems/audio";
@@ -164,29 +164,10 @@ export function filmFrame(dt: number) {
       step: (reducedMotion ? 0 : time) * 9 + x,
       moving: run,
       outfit,
+      ...(medic?{headwear:0xc3b89f,visualCoat:0xc9c5ac}:{}),
     };
     drawPerson(person, kind === "infected");
     if (kind === "civilian") {
-      localBody(
-        person,
-        0,
-        1.85,
-        0,
-        0.53,
-        0.19,
-        0.52,
-        medic ? 0xc3b89f : 0x44332f,
-      );
-      localBody(
-        person,
-        0,
-        1.19,
-        0.03,
-        medic ? 0.73 : 0.21,
-        0.29,
-        0.57,
-        medic ? 0xc9c5ac : 0xb4784f,
-      );
       if (medic) {
         localBox(person, -0.48, 0.92, 0.08, 0.045, 0.18, 0.19, 0xc3c4b1);
         localBox(person, -0.507, 0.92, 0.08, 0.015, 0.145, 0.043, 0x943e36);

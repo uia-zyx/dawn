@@ -1,3 +1,5 @@
+import {voxelHead} from "../config/voxelPerson";
+import {humanLook} from "../config/humanLook";
 import { civilianLook } from "../config/polish";
 import type { Survivor } from "./types";
 import type { localBox } from "./models";
@@ -13,9 +15,10 @@ export function paintSeated(s:Survivor, put:typeof localBox, furniture:typeof lo
   furniture(person,0,.44,-.15,.9,.09,.49,0x866951);
   c(0,.71,-.12,.52,.52,.33,look.coat);
   c(0,.61,-.3,.42,.29,.17,look.gear);
-  c(0,1.10,-.06,.36,.33,.32,0xc69067);
-  c(0,1.30,-.10,.42,.13,.39,look.cap);
-  c(0,1.25,.04,.43,.075,.32,look.cap);
+  const head=humanLook(s.id);
+  for(const piece of voxelHead({skin:head.skin,hair:head.hair,face:head.face,cut:head.haircut,
+    cap:look.cap},true))
+    c(piece.x,1.13+piece.y,-.06+piece.z,piece.w,piece.h,piece.d,piece.color);
   const pants=[0x4c4940,0x3e4850,0x645542][s.id%3];
   for(const sign of [-1,1]){
     c(sign*.15,.50,.23,.22,.21,.64,pants);

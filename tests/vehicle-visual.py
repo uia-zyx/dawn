@@ -14,7 +14,7 @@ with sync_playwright() as api:
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
-    page.add_init_script("""localStorage.setItem("ds.shadows","true");if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));sessionStorage.removeItem("fixture");}""")
+    page.add_init_script("""localStorage.setItem("ds.shadows","true");localStorage.setItem("ds.quality","medium");if(sessionStorage.fixture){localStorage.setItem("ds.save.2",JSON.stringify({...JSON.parse(sessionStorage.fixture),savedRevision:Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1}));sessionStorage.removeItem("fixture");}""")
     page.goto("http://localhost/")
     page.fill(".seed input","dawn")
     page.click("#start")
@@ -39,7 +39,11 @@ with sync_playwright() as api:
         car.update(x=x+(i-1)*6.8,z=z,angle=pi/2,style=style,color=color,speed=0,vx=0,vz=0,hp=160,fuel=70)
         fixture["cars"].append(car)
     load(fixture)
-    if shots: page.screenshot(path=str(shots/"classes.png"))
+    if shots:
+        page.screenshot(path=str(shots/"classes.png"))
+        page.locator("#game").dispatch_event("wheel",{"deltaY":-650})
+        page.wait_for_timeout(450)
+        page.screenshot(path=str(shots/"classes-close.png"))
     # Corrupted/damaged visuals are fed through normal persisted physics fields.
     damaged=deepcopy(fixture)
     damaged["cars"][0].update(hp=52,panels={"front":.87,"rear":.12,"left":.7,"right":.08},mudCoat=.82,wheelsLost=2,

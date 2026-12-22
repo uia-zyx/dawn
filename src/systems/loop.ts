@@ -1,3 +1,4 @@
+import {renderDoors,hideDoors} from "../engine/doorView";
 import { updateWorldAudio } from "./worldAudio";
 import { updateUrbanResidents } from "./urbanResidents";
 import { cancelObservationWhenAway } from "./fieldOperations";
@@ -104,6 +105,7 @@ export function loop(now: number) {
   if (world.state === "film") {
     clock.reset();
     hideFallingLeaves();
+    hideDoors();
     filmFrame(Math.min(frameTime,.2));
     return;
   }
@@ -119,6 +121,7 @@ export function loop(now: number) {
     updateCityLife(0);
     updateCamera(0,true);
     renderModels();
+    renderDoors();
     lighting();
     drawFrame();
     return;
@@ -133,6 +136,7 @@ export function loop(now: number) {
   updateCamera(Math.min(frameTime,.2));
   updateFallingLeaves();
   renderModels();
+  renderDoors();
   updateHUD(elapsed);
   if((autosave+=elapsed)>=balance.saveInterval){
     save();

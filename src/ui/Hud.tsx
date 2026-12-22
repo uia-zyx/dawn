@@ -129,7 +129,7 @@ export function Hud() {
         : action
           ? "[E] " + action.label
           : door
-            ? "[E] ДВЕРЬ"
+            ? (w.openDoors.has(door.id) ? "[E] ЗАКРЫТЬ ДВЕРЬ" : "[E] ОТКРЫТЬ ДВЕРЬ")
             : seatHint() || (!disarmed() && nearestCar()
               ? "[E] СЕСТЬ В МАШИНУ"
               : ""));

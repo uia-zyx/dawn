@@ -13,20 +13,24 @@ type Posed=Point&{angle:number;step:number};
 function painter(p:Posed,height=0){
   const c=Math.cos(p.angle),s=Math.sin(p.angle), base=elevation(p.x,p.z)+height;
   return (x:number,y:number,z:number,w:number,h:number,d:number,color:number,round=false,turn=0)=>{
-    (round?bodyVolumes:dynamic).box(p.x+x*c+z*s,base+y,p.z-x*s+z*c,w,h,d,color,p.angle+turn);
+    (round?bodyVolumes:dynamic).box(p.x+x*c+z*s,base+y,p.z-x*s+z*c,w,h,d,color,p.angle+turn,0,0,"fabric","human");
   };
 }
 function dog(p:Posed,v:number,sick:boolean,pet=false,dead=false){
   const b=painter(p);
   const c=sick?0x67684f:dogCoats[v],mark=sick?0x3e4940:dogMark[v];
   const stride=dead?0:Math.sin(p.step)*.12, bob=dead?-.34:.032*Math.sin(p.step*2), head=sick?-.07:.012;
-  b(0,.50+bob,-.13,.45,.43,.90,c,true);
+  b(0,.50+bob,-.13,.43,.41,.83,c,true);
+  b(0,.685+bob,-.17,.40,.09,.62,mark);
+  b(0,.335+bob,-.06,.36,.10,.53,mark);
   b(0,.63+bob,.235,.43,.46,.39,mark,true);
-  b(0,.76+bob+head,.41,.38,.35,.37,c,true);
+  b(0,.76+bob+head,.42,.35,.33,.34,c,true);
+  b(0,.805+bob+head,.572,.27,.12,.064,mark);
   b(0,.66+bob+head,.63,.24,.135,.29,mark,true);
   b(0,.68+bob+head,.765,.137,.087,.07,0x312c29,true);
   for(const sign of [-1,1]){
-    b(sign*.135,.97+bob+head,.395,.105,sick?.14:.24,.145,mark,true,sign*.15);
+    b(sign*.119,.94+bob+head,.37,.11,sick?.12:.17,.13,mark);
+    b(sign*.119,1.023+bob+head,.365,.071,sick?.06:.12,.085,c);
     b(sign*.124,.806+bob+head,.562,.054,.047,.045,sick?0xc47759:0x22221e);
     if(!dead){
       b(sign*.16,.23,.22+sign*stride,.121,.40,.15,c,true);
@@ -62,16 +66,18 @@ function bird(a:Wildlife){
     b(.08,.035,-.23,.07,.045,.105,0xb19a76,false,.55);
     return;
   }
-  b(0,.115,0,.165,.19,.32,core,true);
+  b(0,.115,0,.165,.17,.30,core,true);
+  b(0,.188,-.035,.13,.04,.22,pale);
   b(0,.206,.158,.121,.115,.122,core,true);
   b(0,.183,.24,.06,.044,.089,a.infected?0x987964:0xc2a276);
   b(0,.087,-.204,.15,.032,.24,core,false);
-  b(.058,.213,.186,.018,.02,.025,a.infected?0xc98769:0x1d201d);
+  for(const sign of [-1,1])b(sign*.059,.213,.186,.018,.025,.025,a.infected?0xc98769:0x1d201d);
   if(!dead&&a.height>.29){
     for(const sign of [-1,1]){
       const spread=.22+.025*flap;
       b(sign*spread,.115+flap*.085,-.04,.37,.036,.165,core,false,sign*.22);
       b(sign*(spread+.2),.115+flap*.17,-.102,.23,.027,.12,pale,false,sign*.52);
+      if(!lowPower)b(sign*(spread+.05),.137+flap*.095,-.07,.15,.014,.053,pale,false,sign*.22);
       if(!lowPower)b(sign*(spread+.29),.115+flap*.22,-.143,.107,.026,.097,core,false,sign*.67);
     }
   }else{
