@@ -165,8 +165,11 @@ export function planOfficeDay(
   const stops = officeStops.map((s, i): OfficePoint => {
     const ref = anchors[i],
       inside = s.venue !== "street" && s.venue !== "handoff";
+    // The east side of these entrances can contain a crate. Stand on the
+    // west side of the door aisle, adjacent to the desk; the old marker is
+    // still within the existing 2.8m interaction radius.
     const where = inside
-      ? interior(ref, s.venue === "desk" ? 1.5 : 0)
+      ? interior(ref, s.venue === "desk" ? -1.0 : 0)
       : s.venue === "street" && parkEntry
         ? parkEntry.cabinet
         : outside(ref, s.venue === "street" ? -5.3 : 4.7);
