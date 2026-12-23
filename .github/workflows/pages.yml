@@ -2,7 +2,7 @@ name: Publish Dawn to GitHub Pages
 
 on:
   push:
-    branches: [next-webgpu]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,12 +25,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm test
+      - run: npm run build
       - run: npm run build:next
-      - name: Verify static site entry point
-        run: test -s dist-next/index.html
+      - name: Stage stable game and experimental renderer
+        run: |
+          test -s dist/index.html
+          test -s dist-next/index.html
+          mkdir -p dist/next
+          cp -a dist-next/. dist/next/
+          test -s dist/next/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist-next
+          path: dist
 
   deploy:
     needs: build
