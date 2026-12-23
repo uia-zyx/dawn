@@ -28,7 +28,8 @@ import { groundNormal, groundTriangle } from "./groundProfile";
 import { elevation, groundCorner, heights, terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
 import { arable, containsField, fieldCell, fieldInCell, furrow, fieldRowProfile, sample, seedKey } from "./scenery";
 import { world } from "./state";
-import { collected } from "./world";
+import { collected, presentInfill } from "./world";
+import { localInfill, isInfillBuilding } from "./urbanInfill";
 import { ashCoverage, ashSurfaceAllowed, grassMark } from "./grassMarks";
 import { seeded, clamp } from "./math";
 import { grassCount } from "../config/polish";
@@ -60,6 +61,8 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
   const rng = seeded(c.x0 + 674, c.z0 - 521);
   const seed = seedKey(world.seed);
   const district=townDistrictAt(c.x0+16,c.z0+16);
+  const infillFloors=district?.infill?localInfill(district.infill,c.x0,c.z0).filter(p=>isInfillBuilding(p.kind)&&presentInfill(p)):[];
+  const insideInfill=(x:number,z:number)=>infillFloors.some(p=>Math.abs(p.x-x)<p.w*.5+.35&&Math.abs(p.z-z)<p.d*.5+.35);
   const decay=district&&!peaceful(world.episode)&&!campClearing(c.x0+16,c.z0+16)?district.identity:undefined;
   const bounds={x0:c.x0,z0:c.z0,x1:c.x0+32,z1:c.z0+32};
   const cuts=buildRoadCuts(c.key,seed,decay?district:undefined,bounds,shore,campClearing);
@@ -243,7 +246,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
     if(decay)for(const layer of drawRoadDamage(seed,district,bounds,intact,shore)){
       if(layer.scrub){
         const {x,z}=layer.scrub;
-        if(!campClearing(x,z)&&!excavated.has(cell(x,z))&&grassMark(collected,cell(x,z))!=="ash"){
+        if(!insideInfill(x,z)&&!campClearing(x,z)&&!excavated.has(cell(x,z))&&grassMark(collected,cell(x,z))!=="ash"){
           const q=sample(seed,x,z,10134),h=.21+q*.22;
           accents.push({card:{x,z,y:.036-roadCutAt(x,z)+h*.45,width:.46+q*.17,height:h,rotation:q*Math.PI*2,
             tilt:1.28,tile:plantTile.grass,tint:q>.44?0x758253:0x656840},rank:q*.73});
@@ -314,7 +317,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
   const clodBudget=lowPower?14:38;
   for(let i=1;i<31&&clods<clodBudget;i+=2)for(let j=1;j<31&&clods<clodBudget;j+=2){
     const t=c.groundSamples[i*32+j],x=c.x0+i,z=c.z0+j,k=i*33+j;
-    if(t.edge<.55||t.road<4.2||t.campPath||t.surface&&t.surface!=="park"||campClearing(x,z)||
+    if(insideInfill(x+.5,z+.5)||t.edge<.55||t.road<4.2||t.campPath||t.surface&&t.surface!=="park"||campClearing(x,z)||
       excavated.has(cell(x,z))||rutAt(x,z)>.065||tireTrackAt(x,z)[1]>.10||
       plots.some(p=>Math.max(Math.abs(x-p.x),Math.abs(z-p.z))<p.radius+1.6))continue;
     const ash=grassMark(collected,cell(x,z))==="ash",cover=surface[k*4]??0;
@@ -371,6 +374,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         x = c.x0 + i,
         z = c.z0 + j;
       const t = c.groundSamples[i*32+j];
+      if(insideInfill(x+.5,z+.5))continue;
       if(world.episode&&world.episode.step>=2&&episodeMap&&introCampGround(x+.5,z+.5)>.49){
         const detail=campGroundDetail(x+.5-episodeMap.center.x,z+.5-episodeMap.center.z);
         const q=sample(seed,x,z,9747);

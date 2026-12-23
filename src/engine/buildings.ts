@@ -1,4 +1,6 @@
-import { visibleInfill } from "./urbanInfill";
+import { visibleInfill, type Infill } from "./urbanInfill";
+import { interiorFloor, siteFloorFinish, infillFloorFinish } from "./interiorFloor";
+import type { SurfaceFamily } from "../config/pbrSurfaces";
 import { drawInfill } from "./urbanInfillView";
 import { buildingDecay } from "./urbanDecay";
 import { urbanSkin, drawUrbanRoof, drawUrbanStorey, urbanSurfaceFamily } from "./urbanArchitecture";
@@ -26,7 +28,7 @@ export function buildings() {
   structures.mesh.setEnabled(structures.count>0);
   if(p.x===lastX&&p.z===lastZ&&signature===lastStamp&&world.elapsed>=lastElapsed)return;
   lastX=p.x;lastZ=p.z;lastStamp=signature;lastElapsed=world.elapsed;
-  const nearby: Array<{site:typeof sites[number]; near:boolean; inside:boolean; side:number}>= [];
+  const nearby: Array<{site:typeof sites[number]; near:boolean; inside:boolean; occluded:boolean; side:number}>= [];
   let stamp=world.seed+"|"+Number(quiet)+"|"+Number(lit)+"|"+Number(warm)+"|"+world.floor;
   for (const site of sites) {
     const {x,z,radius:r,floors:n,kind}=site;
@@ -35,28 +37,36 @@ export function buildings() {
     const inside=dx<r+.7&&dz<r+.7;
     // Keep the roof-cutaway behavior and visible side; only rebuild when
     // either actually changes, not for every animation frame.
-    if(!inside&&dx<r+1&&rawZ<0&&dz<r+2.75*n+2)continue;
+    const occluded=!inside&&dx<r+1&&rawZ<0&&dz<r+2.75*n+2;
     const near=dx*dx+dz*dz<900;
     const side=p.x>x?1:-1;
-    stamp+="|"+x+","+z+","+r+","+n+","+kind+","+Number(inside)+","+Number(near)+","+side;
-    nearby.push({site,near,inside,side});
+    stamp+="|"+x+","+z+","+r+","+n+","+kind+","+Number(inside)+","+Number(occluded)+","+Number(near)+","+side;
+    nearby.push({site,near,inside,occluded,side});
   }
   const local=townDistrictAt(p.x,p.z);
   const pieces=local&&Math.max(Math.abs(p.x-local.hub.x),Math.abs(p.z-local.hub.z))<=local.extent+46 ?local.infill:undefined;
+  const interiorInfill:Infill[]=[];
   const infill=pieces?visibleInfill(pieces,p,lowPower?14:27).filter(q=>{
     if(!presentInfill(q))return false;
     const dx=Math.abs(p.x-q.x),dz=p.z-q.z;
     const inside=dx<q.w*.5+.55&&Math.abs(dz)<q.d*.5+.67;
     const hidden=dx<q.w*.5+.8&&dz<0&&-dz<q.d*.5+q.height+1.25;
-    stamp+="|infill:"+q.id+":"+Number(inside||hidden)+":"+Number(Math.hypot(p.x-q.x,p.z-q.z)<30);
+    stamp+="|infill:"+q.id+":"+Number(inside)+":"+Number(hidden)+":"+Number(Math.hypot(p.x-q.x,p.z-q.z)<30);
+    if(inside||hidden)interiorInfill.push(q);
     return !inside&&!hidden;
   }):[];
   structures.mesh.setEnabled(structures.count>0);
   if(stamp===layout)return;
   layout=stamp;
   structures.begin();
+  // Preserve the local interior even if distant facades exhaust the shared batch.
+  for(const q of interiorInfill){
+    for(const panel of interiorFloor(q.w,q.d,1,infillFloorFinish(q.kind),storey))
+      structures.box(q.x+panel.x,panel.y,q.z+panel.z,panel.w,panel.h,panel.d,panel.color,0,0,0,panel.surface);
+  }
+  nearby.sort((a,b)=>Number(b.inside)-Number(a.inside));
   const seed = seedKey(world.seed);
-  for(const {site,inside,near,side} of nearby){
+  for(const {site,inside,occluded,near,side} of nearby){
     const {x,z,radius:r,floors:n,kind}=site;
     const s=site;
     const district=townDistrictAt(x,z);
@@ -73,7 +83,13 @@ export function buildings() {
       y: number,
       d: number,
       c: number,
-    ) => structures.box(x + a, h, z + b, w, y, d, c,0,0,0,skin?urbanSurfaceFamily(skin,c,w,y,d):undefined);
+      material?: SurfaceFamily,
+    ) => structures.box(x + a, h, z + b, w, y, d, c,0,0,0,material??(skin?urbanSurfaceFamily(skin,c,w,y,d):undefined));
+    if(occluded){
+      if(!s.compound)for(const panel of interiorFloor(r*2,r*2,1,siteFloorFinish(kind,s.landmark==="office"),storey))
+        box(panel.x,panel.y,panel.z,panel.w,panel.h,panel.d,panel.color,panel.surface);
+      continue;
+    }
     const w = 2 * r + 1,
       paint = s.urban ? [0x9a8f7e,0xb3a38b,0x897d6c,0xa27059,0x848582][Math.floor(sample(seed,x,z,860)*5)]
         : wallColors[(kind + Math.abs(Math.floor(z))) % wallColors.length];
@@ -134,23 +150,11 @@ export function buildings() {
     }
     if (inside) {
       const h = storey * (world.floor - 1);
-      const slab = (l: number, right: number, a: number, b: number) =>
-        box(
-          (l + right) / 2,
-          h - 0.09,
-          (a + b) / 2,
-          right - l,
-          0.18,
-          b - a,
-          0x956f4e,
-        );
-      if (world.floor > 1) {
-        const hole = lane(world.floor - 1);
-        slab(-r, r, -r, 0);
-        slab(-r, r, 4, r);
-        slab(-r, hole - 0.73, 0, 4);
-        slab(hole + 0.73, r, 0, 4);
-      }
+      // Compounds already have their individual authored role-specific
+      // flooring. Ordinary buildings need a real floor instead of the
+      // exterior landscape mesh, even at their street-level entrance.
+      if(!s.compound)for(const panel of interiorFloor(r*2,r*2,world.floor,siteFloorFinish(kind,s.landmark==="office"),storey))
+        box(panel.x,panel.y,panel.z,panel.w,panel.h,panel.d,panel.color,panel.surface);
       for (const lower of [world.floor - 1, world.floor]) {
         if (lower < 1 || lower >= n) continue;
         const a = lane(lower);
