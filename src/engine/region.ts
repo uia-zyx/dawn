@@ -1,6 +1,6 @@
 import {tireTrackDepth} from "./tireTracks";
 import { roadCutAt } from "./roadCutGrid";
-import { groundTriangle, featherGrade } from "./groundProfile";
+import { featherGrade } from "./groundProfile";
 import { amenityGround } from "./cityAmenities";
 import { compoundNames, placeCompound, type CompoundKind } from "./compoundPlan";
 import { authoredPath } from "./authoredDistrict";
@@ -389,8 +389,26 @@ export function groundCorner(x:number,z:number,fallback=0) {
 }
 export function elevation(x: number, z: number) {
   const a=Math.floor(x),b=Math.floor(z),u=x-a,v=z-b;
-  return groundTriangle(groundCorner(a,b),groundCorner(a+1,b),
-    groundCorner(a,b+1),groundCorner(a+1,b+1),u,v)-roadCutAt(x,z)-tireTrackDepth(x,z);
+  // The actual land mesh has two planar triangles. At an integer vertex
+  // there is only one contributing corner (not four); along the grid edge
+  // there are two. Contact shadows sample a 73×73 integer grid on each
+  // static bake, and all physics/vehicle queries share this function.
+  // Retain the same interpolation order, road cuts and fine tire grooves.
+  let height:number;
+  if(u===0){
+    const nw=groundCorner(a,b);
+    height=v===0?nw:nw+v*(groundCorner(a,b+1)-nw);
+  }else if(v===0){
+    const nw=groundCorner(a,b);
+    height=nw+u*(groundCorner(a+1,b)-nw);
+  }else if(u+v<=1){
+    const nw=groundCorner(a,b);
+    height=nw+u*(groundCorner(a+1,b)-nw)+v*(groundCorner(a,b+1)-nw);
+  }else{
+    const se=groundCorner(a+1,b+1);
+    height=se+(1-u)*(groundCorner(a,b+1)-se)+(1-v)*(groundCorner(a+1,b)-se);
+  }
+  return height-roadCutAt(x,z)-tireTrackDepth(x,z);
 }
 export function blocked(x: number, z: number) {
   return (

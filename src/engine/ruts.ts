@@ -6,6 +6,11 @@ export function rutAt(x:number,z:number) {
   if(!ruts.size)return 0;
   const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j;
   const get=(a:number,b:number)=>ruts.get(rutKey(a,b))??0;
+  // groundCorner always requests an integer rut vertex. Avoid computing
+  // three neighboring keys with zero weights in every terrain query.
+  if(u===0&&v===0)return get(i,j);
+  if(u===0)return (1-v)*get(i,j)+v*get(i,j+1);
+  if(v===0)return (1-u)*get(i,j)+u*get(i+1,j);
   return (1-v)*((1-u)*get(i,j)+u*get(i+1,j))+
     v*((1-u)*get(i,j+1)+u*get(i+1,j+1));
 }
