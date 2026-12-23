@@ -1,3 +1,4 @@
+import { terrainWorkerStats } from "./terrainPrefetch";
 import {BoundingInfo} from "@babylonjs/core/Culling/boundingInfo";
 import { PixelEntities } from "./pixelEntities";
 import {entityPixelProfiles,type EntityPixelStyle} from "../config/entityPixelArt";
@@ -15,6 +16,7 @@ import { Material } from "@babylonjs/core/Materials/material";
 import { playerHeight, world } from "./state";
 import { elevation } from "../engine/region";
 import { Engine } from "@babylonjs/core/Engines/engine";
+import { rendererFor } from "./rendererBackend";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
@@ -39,7 +41,7 @@ import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator"
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#game")!;
-export const engine = new Engine(canvas, true, { stencil: true });
+export const engine = rendererFor(canvas);
 export const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
 updateSkyEnvironment(scene,world.dayTime,0);
@@ -61,7 +63,7 @@ sun.diffuse = Color3.FromHexString("#ffe1ac");
 sun.shadowMinZ = 1;
 sun.shadowMaxZ = 100;
 sun.shadowFrustumSize = 58;
-const softwareRenderer=/swiftshader|llvmpipe|software/i.test(engine.getGlInfo().renderer);
+const softwareRenderer=/swiftshader|llvmpipe|software/i.test((engine instanceof Engine?engine.getGlInfo():engine.getInfo()).renderer);
 function chosenPreset(){try{return parseGraphicsPreset(localStorage.getItem("ds.quality"));}catch{return "auto" as const;}}
 export const graphicsPreset=chosenPreset();
 export const graphics=graphicsProfile(graphicsPreset,softwareRenderer);
@@ -158,7 +160,7 @@ let frames:number[]=[],windowTime=0;
 let measured=frameSummary([]);
 export function graphicsDiagnostics(){
   return {...measured,scale:resolution,width:engine.getRenderWidth(),height:engine.getRenderHeight(),
-    preset:graphics.active,software:softwareRenderer};
+    preset:graphics.active,software:softwareRenderer,terrainWorker:terrainWorkerStats()};
 }
 export function adapt(seconds:number) {
   if(!Number.isFinite(seconds)||seconds<=0)return;

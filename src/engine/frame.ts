@@ -6,6 +6,8 @@ import { nextFrameRecovery, recoveryLimits } from "./frameRecovery";
 import { world } from "./state";
 import "./rendererStatus.css";
 
+const backend=engine.isWebGPU?"webgpu":"webgl";
+
 let mode: "auto" | "canvas" = "auto";
 try {
   if (localStorage.getItem("ds.render") === "canvas") mode = "canvas";
@@ -35,7 +37,7 @@ function setStatus(message:string, nextReason:string, waiting=false) {
 function useFallback(active:boolean) {
   if (compatible === active) return;
   compatible = active;
-  game.dataset.renderer = active ? "canvas" : "webgl";
+  game.dataset.renderer = active ? "canvas" : backend;
   showCompatibility(active);
   ready=active;
 }
@@ -68,7 +70,7 @@ export function toggleRenderer() {
 export const canAdvanceFrame = () => ready || compatible;
 export const rendererLabel = () =>
   compatible ? (mode==="canvas"?"совместимый Canvas":"временный Canvas · восстановление 3D") :
-    ready ? "3D WebGL" : "3D WebGL · подготовка";
+    ready ? "3D "+backend.toUpperCase() : "3D "+backend.toUpperCase()+" · подготовка";
 
 engine.onContextLostObservable.add(() => {
   lost=true;
@@ -81,7 +83,7 @@ engine.onContextRestoredObservable.add(() => {
   retried=false;
   armFrameCheck();
 });
-game.dataset.renderer="webgl";
+game.dataset.renderer=backend;
 if(mode==="canvas")fallback("manual");
 window.addEventListener("resize", armFrameCheck);
 document.addEventListener("visibilitychange", () => {
@@ -124,12 +126,12 @@ function warmup(now:number, why:string) {
 
 // Check the actual displayed buffer, not simply that a mesh exists or its
 // material isReady(). GL readPixels issues synchronously in this WebGL engine.
-function check(now:number, stamp:number) {
+async function check(now:number, stamp:number) {
   const size=12,w=engine.getRenderWidth(true),h=engine.getRenderHeight(true);
   if(document.hidden||checking||w<8||h<8)return;
   if(w<40||h<40){
     ready=true;
-    setStatus("","webgl");
+    setStatus("",backend);
     return;
   }
   const clear=[scene.clearColor.r*255,scene.clearColor.g*255,scene.clearColor.b*255];
@@ -140,12 +142,13 @@ function check(now:number, stamp:number) {
     // Ensure the probe targets the screen, including after a camera postpass
     // or a film shadow map. Never read a leftover intermediate framebuffer.
     engine.restoreDefaultFramebuffer();
+    const probe=engine.isWebGPU?new Uint8Array(pixels.length):pixels;
     for(const [x,y] of offsets){
-      pixels.fill(0);
+      probe.fill(0);
       const result=engine.readPixels(Math.floor(w*x)-6,Math.floor(h*y)-6,
-        size,size,true,false,pixels);
-      const noScene=isClearPatch(pixels,clear);
-      void result.catch(()=>{});
+        size,size,true,engine.isWebGPU,probe);
+      if(engine.isWebGPU){await result;if(stamp!==sequence)return;}else void result.catch(()=>{});
+      const noScene=isClearPatch(probe,clear);
       if(!noScene)break;
       count++;
     }
@@ -157,7 +160,7 @@ function check(now:number, stamp:number) {
       // A healthy native frame does not need repeated synchronous GPU readback.
       // Resize, context events, camera/renderer transitions and draw errors re-arm.
       nextCheck=Infinity;
-      setStatus("","webgl");
+      setStatus("",backend);
       return;
     }
     warmup(now,"empty-frame");

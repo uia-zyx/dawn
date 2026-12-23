@@ -17,7 +17,9 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "dev": "vite  --host 0.0.0.0",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:next": "tsc --noEmit && vite build --config vite.next.config.ts",
+    "preview:next": "vite preview --config vite.next.config.ts"
   },
   "version": "0.10.11",
   "name": "dead-signal",

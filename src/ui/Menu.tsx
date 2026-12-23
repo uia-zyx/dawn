@@ -40,7 +40,8 @@ function diagnostics(){
     (d.frames?("Последние "+d.frames+" кадров: "+d.fps.toFixed(1)+" FPS; среднее "+d.meanMs.toFixed(1)+" мс; p95 "+d.p95Ms.toFixed(1)+" мс."):
       "Показатели появятся после игровой сцены, когда накопится 50 кадров.")+
     "\nПрофиль: "+graphicsLabels[d.preset]+". Внутреннее разрешение "+d.width+"×"+d.height+" ("+Math.round(d.scale*100)+"%)."+
-    (d.software?"\nПрограммный WebGL. Высокое качество может быть медленным.":""),
+    (d.software?"\nПрограммный WebGL. Высокое качество может быть медленным.":"")+
+    (d.terrainWorker.requested?"\nФоновая подгрузка: "+d.terrainWorker.consumed+" готовых, "+d.terrainWorker.pending+" в очереди; отклонено "+d.terrainWorker.rejected+".":""),
     [["Назад",settings]]);
 }
 function settings() {

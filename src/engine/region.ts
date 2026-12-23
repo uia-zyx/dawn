@@ -281,6 +281,9 @@ export function setCampBasin(basin?:ReturnType<typeof campBasin>,active=false) {
   prologueBasin=basin;
   prologueBasinActive=active;
 }
+/** Immutable inputs required by a terrain sampling worker. Mutable tracks,
+ * ash and excavations are deliberately not transferred as static terrain. */
+export function terrainRegionContext(){return {seed:regionSeed,basin:prologueBasin,active:prologueBasinActive};}
 export function activateCampBasin() {
   prologueBasinActive=!!prologueBasin;
 }

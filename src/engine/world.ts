@@ -1,3 +1,4 @@
+import {requestTerrain,takeTerrain,clearTerrainPrefetch} from "./terrainPrefetch";
 import {gradeWidth} from "./groundProfile";
 import {clearPendingTireTracks,finishPendingChunk} from "./pendingTireTracks";
 import {approachingChunks} from "../config/chunkPrefetch";
@@ -75,6 +76,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
     key = cx + "," + cz,
     random = seeded(cx, cz);
   expandAround({ x: x0 + 16, z: z0 + 16 });
+  const sampled=takeTerrain(cx,cz);
   const chunk: Chunk = {
     key,
     x0,
@@ -137,7 +139,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
   // Allow enough context for the widest high-elevation building-pad feather.
   let tallest=0;
   for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
-    const t=terrain(x0+i,z0+j);chunk.corners[i*33+j]=t;tallest=Math.max(tallest,t.h);
+    const t=sampled?.corners[i*33+j]??terrain(x0+i,z0+j);chunk.corners[i*33+j]=t;tallest=Math.max(tallest,t.h);
   }
   // The actual maximum grading distance in the chunk replaces the previous
   // 640m site scan at every vertex. Explicitly retain possible runways.
@@ -152,7 +154,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
     for (let j = 0; j < 32; j++) {
       const x = x0 + i + 0.5,
         z = z0 + j + 0.5;
-      const t = terrain(x, z);
+      const t = sampled?.centers[i*32+j]??terrain(x, z);
       chunk.groundSamples[i*32+j]=t;
       const camp = world.episode && world.episode.step>=2 ? introCampGround(x,z) : 0;
       const plot = nearby.find(
@@ -1255,6 +1257,7 @@ export let lastCX = Infinity;
 export let lastCZ = Infinity;
 
 export function resetWorldChunks(){
+  clearTerrainPrefetch();
   clearPendingTireTracks();
   for(const chunk of chunks.values()){
     disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch.dispose();
@@ -1316,6 +1319,9 @@ export function updateWorld(prefetch=false,paintDeferred=false) {
   // Prewarm at most one neighboring tile between frames, never in the
   // same frame as a boundary load or tire mesh rebuild.
   const car=world.player.car;
+  // New browser build asks a worker for static samples ahead of the car even
+  // during slow frames. Main-thread collision and visual material state remain authoritative.
+  if(car)for(const p of approachingChunks(car.x,car.z,car.vx,car.vz,CHUNK))if(!chunks.has(p.x+","+p.z))requestTerrain(p.x,p.z);
   let metadataBuilt=false;
   // A collision-ready tile at the actual player's location is always
   // rendered immediately. The newly approached outer ring can wait.
