@@ -1,3 +1,4 @@
+import {parkLampAge,streetLens} from "./streetFixture";
 import {dropUnownedCorners} from "./chunkEviction";
 import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife";
 import {requestTerrain,takeTerrain,clearTerrainPrefetch,terrainAvailability} from "./terrainPrefetch";
@@ -934,7 +935,8 @@ export function rebuildChunk(chunk: Chunk) {
           i % 2 ? 0xa5352c : 0xe6ddba,
         );
       batch.box(x, 8.35, z, 3, 0.32, 3, 0x3e4543);
-      batch.box(x, 9, z, 1.6, 1.25, 1.6, 0xffcb58);
+      const lens=streetLens(o,sceneSeed,peaceful(world.episode))!;
+      batch.box(x+lens.dx,lens.y,z,lens.w,lens.h,lens.d,lens.color);
       batch.box(x, 9.8, z, 2.4, 0.4, 2.4, 0x963824);
     } else if (o.type === "plane") {
       batch.box(x, 1, z, 1, 1, 6, color);
@@ -1084,7 +1086,8 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x, 0.45, z, 0.34, 0.9, 0.34, 0x746e5f);
       batch.box(x - 0.8, 4.8, z, 1.76, 0.11, 0.14, 0x434340);
       batch.box(x - 1.6, 4.7, z, 0.88, 0.26, 0.4, 0x343432);
-      batch.box(x - 1.6, 4.55, z, 0.76, 0.11, 0.34, 0xffd272);
+      const lens=streetLens(o,sceneSeed,peaceful(world.episode))!;
+      batch.box(x+lens.dx,lens.y,z,lens.w,lens.h,lens.d,lens.color);
     } else if (o.type === "pine" || o.type === "tree") {
       // Textured trunk, roots and branches share the existing plant layer.
       // Keep the solid prop and use a thin hidden axis for its local shadow.
@@ -1127,11 +1130,12 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x+.32,.94,z+.25,.38,.07,.17,0xc0b69d);
       batch.box(x+.64,.925,z+.18,.20,.045,.30,0xdbd1b3);
     } else if(o.type==="parkLamp"){
-      const quiet=peaceful(world.episode), old=quiet?0:sample(sceneSeed,x,z,9942);
+      const quiet=peaceful(world.episode), old=parkLampAge(sceneSeed,o,quiet);
+      const lens=streetLens(o,sceneSeed,quiet);
       batch.box(x,.18,z,.39,.33,.39,0x686b67);
       batch.box(x,height*.49,z,.13,height,.13,old>.58?0x685747:color);
       batch.box(x+.26,height-.08,z,.64,.105,.115,color);
-      if(old<.81)batch.box(x+.62,height-.12,z,.37,.11,.21,quiet?0xd5c8a4:0x9a9581);
+      if(lens)batch.box(x+lens.dx,lens.y,z,lens.w,lens.h,lens.d,lens.color);
       else batch.box(x+.40,height-.28,z,.05,.27,.058,0x675644);
     } else if(o.type==="trafficLight"){
       const powered=peaceful(world.episode), old=powered?0:sample(sceneSeed,x,z,9943);

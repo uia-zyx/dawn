@@ -1,3 +1,6 @@
+import {streetEmitter} from "./streetFixture";
+import {seedKey} from "./scenery";
+import {peaceful} from "../config/episode";
 import {updateHeightFog} from "./heightFog";
 import {vehicleRenderPose} from "./vehiclePresentation";
 import {cinematicGrade} from "../config/cinematicGrade";
@@ -18,7 +21,7 @@ import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { waterDepth } from "./river";
 import { playerHeight } from "./stairs";
 import { sky } from "./skyState";
-import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import {LocalPointLight} from "./streetOptics";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -29,7 +32,7 @@ import { chunks } from "./world";
 import { dist } from "./math";
 import {flashlightOptics,flashlightPose} from "../config/flashlight";
 
-const torches = Array.from({length:lowPower?1:3},(_,i)=>new PointLight("lamp" + i, Vector3.Zero(), scene));
+const torches = Array.from({length:lowPower?1:3},(_,i)=>new LocalPointLight("lamp" + i, Vector3.Zero(), scene));
 const headlight = new SpotLight(
   "headlights",
   Vector3.Zero(),
@@ -171,7 +174,7 @@ export function lighting() {
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
   gradeGameplay(light.exposure, cinematicGrade(w.dayTime,weatherCloud));
-  const sources = w.fires
+  const sources: {x:number;z:number;y:number;power:number;until:number;baseY?:number;streetHood?:boolean}[] = w.fires
     .filter((f) => f.until>t&&(f.start===undefined||f.start<=t)&&dist(f,p)<32)
     .flatMap(f=>{
       // No per-frame sort: reduce directly to the nearest live tile.
@@ -186,17 +189,15 @@ export function lighting() {
       sources.push({x:car.x+Math.sin(car.angle)*1.13,z:car.z+Math.cos(car.angle)*1.13,
         y:1.04,power:localLightPower("fire",1.3+.21*Math.sin(t*23+car.x)),until:0});
 
-  if (night>.015)
+  if (night>.015){
+    const seed=seedKey(w.seed),quiet=peaceful(w.episode);
     for (const chunk of chunks.values())
       for (const o of chunk.objects)
-        if ((o.type === "lamp" || o.type === "parkLamp" || o.type === "lighthouse") && dist(o, p) < 19)
-          sources.push({
-            x: o.x - (o.type === "parkLamp" ? .48 : 1.6),
-            z: o.z,
-            y: o.type === "parkLamp" ? o.height-.16 : 4.3,
-            power: localLightPower("street",night),
-            until: 0,
-          });
+        if ((o.type === "lamp" || o.type === "parkLamp" || o.type === "lighthouse") && dist(o, p) < 19 && o.hp>0){
+          const emitter=streetEmitter(o,seed,quiet,elevation);
+          if(emitter)sources.push({...emitter,streetHood:o.type!=="lighthouse",power:localLightPower("street",night),until:0});
+        }
+  }
   sources.sort((a, b) => dist(a, p) - dist(b, p));
   if (w.flash > 0)
     sources.unshift({
@@ -209,8 +210,9 @@ export function lighting() {
   torches.forEach((lamp, i) => {
     const f = sources[i];
     lamp.intensity = f?.power ?? 0;
+    lamp.streetHood=f?.streetHood??false;
     if (!f) return;
-    lamp.position.set(f.x, elevation(f.x, f.z) + f.y, f.z);
+    lamp.position.set(f.x, (f.baseY??elevation(f.x, f.z)) + f.y, f.z);
     lamp.range = f.y > 3 ? 15 : 9;
     if(f.y>3)lamp.diffuse.set(1,.83,.57);
     else lamp.diffuse.set(1,.52,.19);
