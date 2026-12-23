@@ -1,4 +1,5 @@
 import {Mesh} from "@babylonjs/core/Meshes/mesh";
+import {DynamicQuadBounds} from "./dynamicQuadBounds";
 import {StandardMaterial} from "@babylonjs/core/Materials/standardMaterial";
 import {Material} from "@babylonjs/core/Materials/material";
 import {Texture} from "@babylonjs/core/Materials/Textures/texture";
@@ -13,7 +14,7 @@ export const softParticles:SoftParticle[]=[];
 const kinds:EffectKind[]=["dust","splash","spark","smoke","chip","leaf"];
 export const softParticleCap=()=>lowPower?96:192;
 export const effectDiagnostics={active:0,drawn:0,emitted:0,skipped:0};
-let mesh:Mesh|undefined;
+let mesh:Mesh|undefined,quadBounds:DynamicQuadBounds|undefined;
 const visible:SoftParticle[]=[];
 const pos=new Float32Array(192*4*3),uv=new Float32Array(192*4*2),colors=new Float32Array(192*4*4);
 const indices:number[]=[];
@@ -46,13 +47,13 @@ function ensure(){
  for(let i=0;i<192;i++){const j=i*4;indices.push(j,j+1,j+2,j,j+2,j+3);}
  m.setVerticesData(VertexBuffer.PositionKind,pos,true);m.setVerticesData(VertexBuffer.UVKind,uv,true);
  m.setVerticesData(VertexBuffer.ColorKind,colors,true);m.setIndices(indices);
- m.setEnabled(false);
+ quadBounds=new DynamicQuadBounds(m);quadBounds.update(pos,0);
  scene.onBeforeRenderObservable.add(draw);
 }
 export function prepareEffectSprites(){ensure();return mesh!;}
 function draw(){
  if(!mesh)return;
- if(world.state!=="playing"||!softParticles.length){mesh.setEnabled(false);effectDiagnostics.drawn=0;effectDiagnostics.active=softParticles.length;const canvas=document.getElementById("game");if(canvas&&canvas.dataset.effectSprites!=="0")canvas.dataset.effectSprites="0";return;}
+ if(world.state!=="playing"||!softParticles.length){quadBounds!.update(pos,0);effectDiagnostics.drawn=0;effectDiagnostics.active=softParticles.length;const canvas=document.getElementById("game");if(canvas&&canvas.dataset.effectSprites!=="0")canvas.dataset.effectSprites="0";return;}
  visible.length=0;
  for(const p of softParticles)if(Math.hypot(p.x-world.player.x,p.z-world.player.z)<44)visible.push(p);
  const matrix=camera.getWorldMatrix();
@@ -75,12 +76,11 @@ function draw(){
  }
  // Fixed-size buffers are reused; transparent unused quads do not allocate nodes.
  for(let i=used*16;i<colors.length;i+=4)colors[i+3]=0;
- mesh.setEnabled(used>0);
  if(used){
   mesh.updateVerticesData(VertexBuffer.PositionKind,pos,false);mesh.updateVerticesData(VertexBuffer.UVKind,uv,false);
   mesh.updateVerticesData(VertexBuffer.ColorKind,colors,false);
-  mesh.subMeshes[0].indexCount=used*6;
  }
+ quadBounds!.update(pos,used);
  effectDiagnostics.active=softParticles.length;effectDiagnostics.drawn=used;
  const canvas=document.getElementById("game");
  if(canvas&&canvas.dataset.effectSprites!==String(used))canvas.dataset.effectSprites=String(used);

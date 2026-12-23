@@ -1,4 +1,5 @@
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { DynamicQuadBounds } from "./dynamicQuadBounds";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { airborneLeaf, leafBudget, leafSource, leafWind, type LeafSource } from "./leafDesign";
 import { plantMaterial } from "./plantLayer";
@@ -14,7 +15,7 @@ import { sky } from "./skyState";
 const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
 const cap=lowPower?leafBudget.airborneLow:leafBudget.airborne;
 const positions=new Float32Array(cap*12), colors=new Float32Array(cap*16);
-let mesh:Mesh|undefined;
+let mesh:Mesh|undefined,quadBounds:DynamicQuadBounds|undefined;
 let trees:Array<LeafSource&{tree:Prop}>=[];
 let scan=-100,whichSeed="",oldX=Infinity,oldZ=Infinity;
 
@@ -39,6 +40,7 @@ function meshForLeaves(){
   m.isPickable=false;
   m.receiveShadows=true;
   m.material=plantMaterial;
+  quadBounds=new DynamicQuadBounds(m);quadBounds.update(positions,0);
   return m;
 }
 function scanNearby(x:number,z:number){
@@ -61,7 +63,7 @@ function scanNearby(x:number,z:number){
     return {...leafSource(key,tree.x,tree.z,y,design.height,design.radius,ground.wet),tree};
   });
 }
-export function hideFallingLeaves(){mesh?.setEnabled(false);}
+export function hideFallingLeaves(){quadBounds?.update(positions,0);}
 export function updateFallingLeaves(){
   if(reduced.matches||sky.snow>.44){
     hideFallingLeaves();
@@ -96,10 +98,9 @@ export function updateFallingLeaves(){
     }
     count++;
   }
-  if(!count){mesh?.setEnabled(false);return;}
+  if(!count){hideFallingLeaves();return;}
   const m=mesh??(mesh=meshForLeaves());
   m.updateVerticesData("position",positions,false,false);
   m.updateVerticesData("color",colors,false,false);
-  m.subMeshes[0].indexCount=count*6;
-  m.setEnabled(true);
+  quadBounds!.update(positions,count);
 }
