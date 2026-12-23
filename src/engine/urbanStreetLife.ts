@@ -9,7 +9,7 @@ const round=(v:number)=>Math.round(v*4)/4;
 /** Shared city furniture budget. Candidates are attached to a real street
  * frontage or to the edge of a walking courtyard, not to the carriageway.
  * Ground and collision validation is supplied by the owning streamed chunk. */
-export function streetPockets(seed:number,city:CityPlan,bounds:Bounds,clear:(p:StreetPocket)=>boolean,low:boolean):StreetPocket[]{
+export function streetPockets(seed:number,city:CityPlan,bounds:Bounds,clear:(p:StreetPocket)=>boolean):StreetPocket[]{
  const {x0,z0}=bounds, candidates:StreetPocket[]=[];
  const local=(p:Point)=>Math.floor(p.x/32)===Math.floor(x0/32)&&Math.floor(p.z/32)===Math.floor(z0/32);
  const propose=(x:number,z:number,vertical:boolean,interior=false)=>{
@@ -58,7 +58,9 @@ export function streetPockets(seed:number,city:CityPlan,bounds:Bounds,clear:(p:S
    if(unique.has(k))continue;unique.add(k);
    if(out.some(q=>overlap(q,p,1.8))||!clear(p))continue;
    out.push(p);
-   if(out.length>=(low?2:5))break;
+   // Physical city layout must be independent of graphics quality: these
+   // pockets become collidable props and can exist in a player's save.
+   if(out.length>=5)break;
  }
  return out;
 }

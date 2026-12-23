@@ -499,7 +499,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
           episodeMap?.office.stops.some(q=>dist(q,p)<7)||episodeMap&&dist(episodeMap.drive.park,p)<11)return false;
       return !chunk.objects.some(q=>pocketOverlaps(p,q,1.6));
     };
-    for(const p of streetPockets(sceneSeed,district,{x0,z0},streetClear,lowPower)){
+    for(const p of streetPockets(sceneSeed,district,{x0,z0},streetClear)){
       const {x,z,w,d,kind,vertical,roll}=p;
       const at=(u:number,v:number)=>({x:x+(vertical?v:u),z:z+(vertical?u:v)});
       if(kind==="garden"){
@@ -511,7 +511,9 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
         addNewCityProp("urbanBin",c.x,c.z,.44,.44,65,0x59665b,.81);
         // A low border visually anchors the pocket without making the
         // courtyard an obstacle course. Slightly varied perennial clusters.
-        for(const u of [-2.1,.15,2.1]){
+        // Graphics quality changes only small, noncolliding paving accents,
+        // never the physical trees, benches, bins or parking obstacles.
+        if(!lowPower)for(const u of [-2.1,.15,2.1]){
           const q=at(u,vertical?-.8:-1.05);
           paving(q.x,q.z,vertical?.63:1.02,vertical?1.02:.63,ruin?0x77734d:0x84965f,.077);
         }
