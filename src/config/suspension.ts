@@ -41,3 +41,31 @@ export function chassisLocal(
     z: sp * y + cp * z,
   };
 }
+
+/** Vehicle art and suspension share one hub radius. An intact wheel is rigidly
+ * attached in chassis X/Z; the only allowed displacement is spring travel.
+ * A wheel over a cliff may hang in air, but it never leaves its axle. */
+export const nominalHubHeight = .43;
+export const tireRadius = .3415;
+export const springDroop = .24;
+export const springCompression = .22;
+
+export function attachedWheel(
+  car: {x:number;z:number;angle:number},
+  fit: {y:number;pitch:number;roll:number},
+  side:number, axle:number, dent:number, groundAt:(x:number,z:number)=>number,
+  lift:number,
+){
+  const inset=side*(1-clamp(dent,0,1)*.24);
+  const local=chassisLocal(inset,nominalHubHeight,axle,fit.pitch,fit.roll);
+  const c=Math.cos(car.angle),s=Math.sin(car.angle);
+  const x=car.x+local.x*c+local.z*s,z=car.z-local.x*s+local.z*c;
+  const ground=groundAt(x,z),mountY=fit.y+local.y;
+  // Sample the transformed attachment instead of the original flat wheel
+  // position. The spring cannot extend indefinitely to follow a cliff or
+  // compress through the fender when hull interpolation lags behind terrain.
+  const contactY=ground+tireRadius+lift;
+  const travel=clamp(contactY-mountY,-springDroop,springCompression);
+  return {x,z,y:mountY+travel,mountY,ground,travel,
+    grounded:Math.abs(contactY-mountY-travel)<.001};
+}

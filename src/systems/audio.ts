@@ -1,12 +1,14 @@
 import { world } from "../engine/state";
-import {admitVoice,footLayers,type AudioBus,type FootSurface,midi,score,type MusicMood} from "../config/audioDesign";
+import {admitVoice,type AudioBus,type FootSurface,midi,score,type MusicMood} from "../config/audioDesign";
 
+import {footSampleRate,footVariantCount,footPlayback} from "../config/footstepSound";
+import {bakedFootstep} from "../config/footstepBank";
 import {birdBufferRate,renderBirdPhrase,type BirdMotif} from "../config/birdSong";
 
 type Bus=AudioBus;
 type Loop={gain:GainNode;filter:BiquadFilterNode;pan:StereoPannerNode;osc?:OscillatorNode};
 type Mixer={audio:AudioContext;master:GainNode;effects:GainNode;ambience:GainNode;music:GainNode;
-  output:AudioNode;noise:AudioBuffer;birdBuffers:Map<string,AudioBuffer>;loops:Record<string,Loop>;mood?:MusicMood;step:number;nextBeat:number;muted?:boolean;active?:boolean;mode?:string;voices:Record<Bus,number>};
+  output:AudioNode;noise:AudioBuffer;birdBuffers:Map<string,AudioBuffer>;footBuffers:Map<string,AudioBuffer>;loops:Record<string,Loop>;mood?:MusicMood;step:number;nextBeat:number;muted?:boolean;active?:boolean;mode?:string;voices:Record<Bus,number>};
 let mix:Mixer|undefined;
 const clamp=(x:number,min=0,max=1)=>Math.max(min,Math.min(max,x));
 function ramp(param:AudioParam,value:number,t:number,seconds=.11){param.cancelScheduledValues(t);param.setTargetAtTime(value,t,seconds);}
@@ -27,7 +29,7 @@ function getMixer():Mixer|undefined{
   for(let i=0;i<length;i++){seed=(Math.imul(seed,1664525)+1013904223)|0;data[i]=((seed>>>0)/2147483648-1)*.84;}
   // Smooth the loop seam.
   for(let i=0;i<128;i++){const f=i/128;data[i]*=f;data[length-i-1]*=f;}
-  return mix={audio,master,effects,ambience,music,output:compressor,noise:buffer,birdBuffers:new Map<string,AudioBuffer>(),loops:{},step:0,nextBeat:0,voices:{effects:0,ambience:0,music:0}};
+  return mix={audio,master,effects,ambience,music,output:compressor,noise:buffer,birdBuffers:new Map<string,AudioBuffer>(),footBuffers:new Map<string,AudioBuffer>(),loops:{},step:0,nextBeat:0,voices:{effects:0,ambience:0,music:0}};
 }
 export function syncAudio(state:string){
   const m=getMixer();if(!m)return;
@@ -77,11 +79,29 @@ export function filteredNoise(duration:number,volume:number,hz:number,kind:Biqua
   src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();stereo?.disconnect();releaseVoice(m,bus);};
 }
 export function noise(duration:number,volume:number){filteredNoise(duration,volume,2400,"lowpass");}
+const previousFoot:Partial<Record<FootSurface,number>>={};
 export function footfall(place:FootSurface,running:boolean,crouched:boolean,left:boolean){
- const layer=footLayers(place,running,crouched,Math.random()),pan=left?-.13:.13;
- filteredNoise(layer.body.duration,layer.body.gain,layer.body.frequency,layer.body.filter,pan);
- tone(layer.thump,.12,layer.heel,"sine",layer.thump*.48,"effects",pan,undefined,.006);
- filteredNoise(layer.detail.duration,layer.detail.gain,layer.detail.frequency,layer.detail.filter,-pan,"effects",.024);
+ const m=getMixer();if(!m||m.audio.state!=="running"||world.muted||!reserveVoice(m,"effects"))return;
+ const a=m.audio,half=footVariantCount/2;
+ let index=(left?0:half)+Math.floor(Math.random()*half);
+ if(index===previousFoot[place])index=(left?0:half)+(index+1)%half;
+ previousFoot[place]=index;
+ const key=place+":"+index;
+ let buffer=m.footBuffers.get(key);
+ if(!buffer){
+   const pcm=bakedFootstep(place,index);
+   buffer=a.createBuffer(1,pcm.length,footSampleRate);buffer.getChannelData(0).set(pcm);
+   // Bounded cache, at most ~750 KiB. One transient node per footfall.
+   if(m.footBuffers.size>=18)m.footBuffers.delete(m.footBuffers.keys().next().value!);
+   m.footBuffers.set(key,buffer);
+ }else{
+   m.footBuffers.delete(key);m.footBuffers.set(key,buffer);
+ }
+ const sound=a.createBufferSource(),gain=a.createGain(),p=footPlayback(running,crouched,Math.random());
+ sound.buffer=buffer;sound.playbackRate.value=p.rate;gain.gain.value=p.gain;
+ sound.connect(gain);const stereo=connect(gain,m,"effects",left?-.10:.10);
+ sound.onended=()=>{sound.disconnect();gain.disconnect();stereo?.disconnect();releaseVoice(m,"effects");};
+ sound.start();
 }
 export function impact(level:number=1,pan=0){
   filteredNoise(.32,.43*level,1600,"lowpass",pan);

@@ -20,7 +20,7 @@ import { disarmed, scriptActor } from "../systems/episode";
 import { episodeMap } from "./episodeLayout";
 import {suspensionAt} from "./vehicleSupport";
 import {sprungChassis,vehicleRenderPose} from "./vehiclePresentation";
-import {chassisLocal} from "../config/suspension";
+import {attachedWheel,chassisLocal} from "../config/suspension";
 import {vehicleHullArt,mixCarColor} from "../config/vehicleArt";
 import { emptyPanels, lostWheelCount } from "../config/vehiclePhysics";
 import { waterDepth } from "./river";
@@ -473,21 +473,25 @@ export function drawCar(physical:Car) {
         b(x*1.07,.43,z,.09,.11,.11,tint(0xb9a894),true);
         continue;
       }
-      const dent=sideDent(x),
-        a = car.angle,
-        s = Math.sin(a),
-        c = Math.cos(a);
+      const dent=sideDent(x), staged=world.state==="film";
+      const hub=attachedWheel(car,fit,x,z,dent,staged?()=>0:elevation,lift);
       const wheel = {
-        x: car.x + x * (1-dent*.24) * c + z * s,
-        z: car.z - x * (1-dent*.24) * s + z * c,
-        angle: a + (z > 0 ? (car.steer ?? 0) : 0) + dent*x*.34,
-        // The hub follows its own support contact; avoid counting terrain
-        // slope twice when localBox samples elevation at the wheel position.
-        heightOffset:0, vehicleVisual:true,
+        x:hub.x,z:hub.z,
+        angle:car.angle+(z>0?(car.steer??0):0)+dent*x*.34,
+        heightOffset:staged?0:hub.y-hub.ground,
+        vehicleVisual:true,
       };
-      wheel.heightOffset=world.state==="film"?0:support.base+support.supports[slot]-elevation(wheel.x,wheel.z)+lift;
-      const tireY=.43;
-      drawVoxelTire(wheel,tireY, x, rubber(0x262b29),rubber(0x3a403c),rubber(0x858b85),detailed,car.wheel??0);
+      // The inner axle and compressed/drooping spring visibly join the hub
+      // to the chassis. Missing-wheel bits alone activate exposed damage art.
+      const axle={...wheel,angle:car.angle};
+      // Both pivots use the already resolved hub's world height; avoid
+      // redundant terrain queries for the tire and strut's individual boxes.
+      elevations.set(wheel,staged?0:hub.y);
+      elevations.set(axle,staged?0:hub.y);
+      const tireY=staged?hub.y:0;
+      localBox(axle,-x*.18,tireY-hub.travel*.5,0,.24,
+        Math.abs(hub.travel)+.13,.14,tint(0x454947),1,false,0,0,true,false,"metal");
+      drawVoxelTire(wheel,tireY,x,rubber(0x262b29),rubber(0x3a403c),rubber(0x858b85),detailed,car.wheel??0);
 
     }
   }

@@ -1,6 +1,6 @@
 /** Original procedural score and acoustic profiles, independent of the audio device. */
 export type AcousticPlace="city"|"forest"|"marsh"|"shore"|"rock"|"snow"|"open";
-export type FootSurface="pavement"|"floor"|"grass"|"gravel"|"mud"|"snow"|"water";
+export type FootSurface="pavement"|"floor"|"grass"|"earth"|"gravel"|"mud"|"snow"|"water";
 export type MusicMood="peace"|"wander"|"danger"|"shelter";
 const clamp=(x:number)=>Math.min(1,Math.max(0,x));
 export function acousticMix(place:AcousticPlace,rain:number,storm:number,night:boolean,indoors:boolean,car:boolean){
@@ -27,21 +27,22 @@ export const score={
 } as const;
 export const midi=(n:number)=>440*Math.pow(2,(n-69)/12);
 export function strideDistance(running:boolean,crouched:boolean,water:boolean){
-  return water?1.18:crouched?.73:running?1.45:1.04;
+  return water?1.18:crouched?.87:running?1.83:1.53;
 }
 export function distanceGain(distance:number,range:number){return clamp(1-distance/range)**2;}
-export function selectFootSurface(g:{edge:number;road:number;surface?:string},kind:AcousticPlace,indoors:boolean,mud:number):FootSurface{
+export function selectFootSurface(g:{edge:number;road:number;surface?:string;campPath?:boolean;cover?:number},kind:AcousticPlace,indoors:boolean,mud:number):FootSurface{
   if(indoors)return "floor";
   if(g.edge<-.1)return "water";
   if(kind==="snow")return "snow";
   if(mud>.35||kind==="marsh")return "mud";
   if(g.surface&&g.surface!=="park"&&g.surface!=="parkPath")return "pavement";
   if(g.road<3.1)return "pavement";
+  if(g.campPath||g.cover!==undefined&&g.cover<.22&&kind!=="rock"&&kind!=="shore")return "earth";
   return g.road<6||kind==="rock"||kind==="shore"?"gravel":"grass";
 }
 export const footProfiles:Record<FootSurface,readonly [number,number,number,number]>={
   pavement:[850,120,.12,.43],floor:[400,115,.10,.46],grass:[1850,90,.16,.29],
-  gravel:[2200,115,.17,.48],mud:[360,65,.21,.53],snow:[3100,90,.18,.30],water:[1000,70,.26,.45],
+  earth:[950,82,.15,.37],gravel:[2200,115,.17,.48],mud:[360,65,.21,.53],snow:[3100,90,.18,.30],water:[1000,70,.26,.45],
 };
 
 export type AudioBus="effects"|"ambience"|"music";
@@ -55,7 +56,7 @@ type FootLayer={frequency:number;duration:number;gain:number;filter:"lowpass"|"b
  * All values are normalized WebAudio envelopes for fictional gameplay. */
 const surfaceDetail:Record<FootSurface,readonly [number,number,number,FootLayer["filter"]]>={
  pavement:[2400,.085,.23,"bandpass"],floor:[930,.075,.22,"bandpass"],
- grass:[3650,.14,.34,"highpass"],gravel:[3900,.14,.44,"bandpass"],
+ grass:[3650,.14,.34,"highpass"],earth:[1800,.13,.32,"bandpass"],gravel:[3900,.14,.44,"bandpass"],
  mud:[840,.23,.43,"lowpass"],snow:[4190,.16,.30,"bandpass"],water:[2600,.24,.44,"bandpass"],
 };
 export function footLayers(place:FootSurface,running:boolean,crouched:boolean,seed:number){

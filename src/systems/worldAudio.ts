@@ -2,6 +2,7 @@ import {acousticMix,audioThreat,distanceGain,musicMood,selectFootSurface,strideD
 import {birdActivity,birdInterval,birdMotif} from "../config/birdSong";
 import {peaceful} from "../config/episode";
 import {terrain} from "../engine/region";
+import {vegetationCover} from "../engine/surfacePalette";
 import {habitat} from "../engine/biomes";
 import {sky} from "../engine/skyState";
 import {world as w} from "../engine/state";
@@ -30,7 +31,12 @@ export function updateWorldAudio(){
     const length=strideDistance(w.running,w.crouching,g.edge<-.1);
     if(stride>=length){
       stride%=length;left=!left;
-      footfall(selectFootSurface(g,place,indoor,w.mud),w.running,w.crouching,left);
+      // Sample beneath the alternating foot at contact rather than a cached
+      // material sample from several frames earlier (doorways and paths).
+      const side=left?-.19:.19, foot=terrain(p.x+Math.cos(p.angle)*side,p.z-Math.sin(p.angle)*side);
+      const footKind=habitat(foot),footPlace=foot.surface&&foot.surface!=="park"?"city":footKind;
+      const covered=vegetationCover(foot,footKind);
+      footfall(selectFootSurface({...foot,cover:covered},footPlace,sheltered(),w.mud),w.running,w.crouching,left);
     }
   }else if(move>4.2||p.car||!p.moving)stride=0;
   lastX=p.x;lastZ=p.z;lastTime=w.elapsed;
