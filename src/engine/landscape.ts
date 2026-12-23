@@ -24,7 +24,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { winterSurface } from "../config/surfaceWinter";
 import { scene, lowPower } from "./render";
 import { authoredGroundHeight } from "./groundSurface";
-import { groundNormal, groundTriangle } from "./groundProfile";
+import { groundNormal, groundTriangle, groundWinterMask } from "./groundProfile";
 import { elevation, groundCorner, heights, terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
 import { arable, containsField, fieldCell, fieldInCell, furrow, fieldRowProfile, sample, seedKey } from "./scenery";
 import { world } from "./state";
@@ -329,18 +329,24 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
     const radius=.07+Math.pow(sample(seed,x,z,11944),1.25)*.21;
     const pebble=sample(seed,x,z,11945)>.48, y=groundY(cx,cz),h=radius*(pebble?.62:.35);
     const col=pebble?mixSurface(0x64645b,0x9d9986,roll):mixSurface(ash?0x433d33:0x68513a,0x8e785b,roll*.72);
+    // Tiny protrusions use exactly the winter channels of their terrain
+    // cell instead of naked brown soil/stone in a snowy patch. The existing
+    // slope-dependent PBR snow lobe handles the sides and top; no new
+    // geometry, texture, or terrain sampling is needed.
+    const frost=groundWinterMask(winter,k,cx-x,cz-z);
+    const masks=pebble?surfaceWeights(0,1,0):surfaceWeights();
     const at=positions.length/3,turn=roll*Math.PI*2;
     for(let n=0;n<6;n++){
       const angle=turn+n*Math.PI/3,spread=radius*(.76+sample(seed,x,z,11950+n)*.44);
       const px=cx+Math.cos(angle)*spread,pz=cz+Math.sin(angle)*spread*.72;
-      vertex(px,groundY(px,pz)-.01,pz,col,1,pebble?surfaceWeights(0,1,0):surfaceWeights());
+      vertex(px,groundY(px,pz)-.01,pz,col,1,masks,frost);
     }
     for(let n=0;n<6;n++){
       const angle=turn+n*Math.PI/3,spread=radius*.47;
       vertex(cx+Math.cos(angle)*spread,y+h*(.64+.24*sample(seed,x,z,11960+n)),cz+Math.sin(angle)*spread*.72,
-        col,1,pebble?surfaceWeights(0,1,0):surfaceWeights());
+        col,1,masks,frost);
     }
-    vertex(cx,y+h,cz,col,1,pebble?surfaceWeights(0,1,0):surfaceWeights());
+    vertex(cx,y+h,cz,col,1,masks,frost);
     for(let n=0;n<6;n++){const q=(n+1)%6;indices.push(at+n,at+q,at+6+n,at+q,at+6+q,at+6+n,at+6+n,at+6+q,at+12);}
     clods++;
   }

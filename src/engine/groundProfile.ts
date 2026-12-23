@@ -14,6 +14,16 @@ export function groundTriangle(
     : se + (1 - u) * (sw - se) + (1 - v) * (ne - se);
 }
 
+/** Sample the two winter channels of the actual 33x33 ground lattice,
+ * using exactly the same triangles as the land mesh. The third (scorch)
+ * channel remains local to the original ground, not micro-relief props. */
+export function groundWinterMask(samples:readonly number[],vertex:number,u:number,v:number):[number,number]{
+  const k=vertex*3;
+  const channel=(offset:number)=>groundTriangle(samples[k+offset],samples[k+99+offset],
+    samples[k+3+offset],samples[k+102+offset],u,v);
+  return [channel(0),channel(1)];
+}
+
 /** Higher cuts need a wider feather; width scales with the bedrock relief. */
 export const gradeWidth = (height: number) => Math.max(12, height * 2.5);
 export const featherGrade = (
