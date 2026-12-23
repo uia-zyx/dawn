@@ -32,6 +32,7 @@ with sync_playwright() as api:
           const facts={pbr:src.includes("normalDistributionFunction_TrowbridgeReitzGGX"),ibl:/#define\s+REFLECTIONMAP_3D\b/.test(src),scatter:/#define\s+SS_SCATTERING\b/.test(src),prepass:/#define\s+PREPASS\b/.test(src),diffuse:/computeDiffuseTransmittedLighting/.test(src),shadow:/#define\s+SHADOW[0-5]\b/.test(src),
             contact:src.includes("DAWN_CONTACT_LIGHT"),alpha:/#define\s+ALPHATEST\b/.test(src),
             mask:/#define\s+SS_TRANSLUCENCY_USE_INTENSITY_FROM_THICKNESS\b/.test(src),
+            nativeMask:!/#define\s+SS_USE_GLTF_TEXTURES\b/.test(src),
             wind:src.includes("gust*bend"),thin:/#define\s+THIN_INSTANCES\b/.test(src)};
           if(this.getProgramParameter(p,this.LINK_STATUS)){
             tags.set(p,id);sssCheck.linked[id]=facts;
@@ -80,7 +81,7 @@ with sync_playwright() as api:
         assert all(result[id]>0 and result["linked"][id]["pbr"] and result["linked"][id]["ibl"] for id in ("blocks","earth")),result
         assert result["linked"]["skin"]["scatter"] and result["linked"]["skin"]["prepass"],result
         assert result["linked"]["skin"]["diffuse"] and result["linked"]["skin"]["thin"],result
-        assert all(result["linked"]["plant"][name] for name in ("diffuse","alpha","mask","wind")),result
+        assert all(result["linked"]["plant"][name] for name in ("diffuse","alpha","mask","nativeMask","wind")),result
         page.screenshot(path=out/(name+".png"))
         print("PASS",name,result,flush=True)
     assert not errors,errors

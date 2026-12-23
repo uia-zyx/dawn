@@ -3,7 +3,7 @@ const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 /** Renderer-calibrated relative irradiance. GLTF point/spot lights use
  * inverse-square attenuation with a smooth cutoff, unlike old range-linear lights. */
 export function localLightPower(kind:"fire"|"street"|"flash"|"headlight"|"flashlight", strength=1){
-  return ({fire:29,street:110,flash:42,headlight:155,flashlight:106})[kind]*Math.max(0,strength);
+  return ({fire:29,street:110,flash:42,headlight:155,flashlight:190})[kind]*Math.max(0,strength);
 }
 export function outdoorEnergy(hour:number,cloud:number,transmission:number){
   const c=clamp(cloud),{sun,warmth,dark}=valleyLight(hour,c);

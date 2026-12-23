@@ -83,6 +83,17 @@ const vertical = Vector3.Up();
 const pending = new Vector3(), pendingDirection = new Vector3();
 const shadowMap=shadows.getShadowMap()!;
 shadowMap.refreshRate=2;
+let sunVegetation=new Set<Mesh>();
+/** High preset: real alpha-tested leaf and grass silhouettes in the same
+ * directional shadow map as buildings. No extra light or render target. */
+export function setVegetationSunCasters(meshes:Mesh[]){
+  if(graphics.active!=="high")return;
+  const next=new Set(meshes);
+  for(const old of sunVegetation)if(!next.has(old))shadows.removeShadowCaster(old);
+  for(const mesh of next)if(!sunVegetation.has(mesh))shadows.addShadowCaster(mesh);
+  sunVegetation=next;
+}
+
 shadowMap.onBeforeBindObservable.add(()=>{
   // The world-space shadow transform must remain aligned with the previous
   // depth map between refreshes; never move it on frames without new depth.

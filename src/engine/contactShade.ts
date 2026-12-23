@@ -13,6 +13,7 @@ import {groundTriangle} from "./groundProfile";
 import { chunks,destroyed } from "./world";
 import {sample,seedKey} from "./scenery";
 import { sky } from "./skyState";
+import { graphics } from "./render";
 const size=128,span=72;
 const contact=new Float32Array(size*size), staticContact=new Float32Array(size*size), shaded=new Float32Array(size*size),
   pixels=new Uint8Array(size*size*4);
@@ -37,7 +38,7 @@ class ContactShade extends MaterialPluginBase{
     const active=world.state==="playing"&&!suspended;
     const sun=lastSun;
     const gain=active?qualityProfiles.contact.ambient:0;
-    const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*qualityProfiles.contact.canopy:0;
+    const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*qualityProfiles.contact.canopy*(graphics.active==="high"?.36:1):0;
     b.updateFloat4("dawnContactParams",ox,oz,1/span,groundBase);
     b.updateFloat4("dawnContactGains",gain,shade,0,0);
     b.setTexture("dawnContactMap",this.field);

@@ -319,7 +319,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
       `;
       return code;
     }
-    if(this.kind==="plant")return this.diffuse(common,`
+    if(this.kind==="plant"){const code=this.diffuse(common+"float dawnPlantRoughness;",`
         float grass=dawnSurfaceV.x;
         vec2 q=vPositionW.xz;
         vec2 rotated=mat2(.819,.574,-.574,.819)*q;
@@ -330,7 +330,55 @@ export class EnvironmentSurface extends MaterialPluginBase{
         baseColor.rgb*=1.+(dawnMottle-.5)*.11;
         // DAWN_PAINTERLY_MATERIAL: grass roots and terrain share broad pigment variation.
         baseColor.rgb*=1.-dawnSurfaceParams.y*(.08+.05*grass);
+        // DAWN_VEGETATION_BRDF: volume normals are stable on both sides.
+        // Fine blade ribs bend that normal using the shared atlas pigment;
+        // the actual sun, torch and headlight BRDF sees this perturbed normal.
+        float cardSurface=dawnSurfaceV.w;
+        float wet=clamp(dawnSurfaceParams.y,0.,1.);
+        float matCover=dawnSurfaceV.z;
+        dawnPlantRoughness=clamp(mix(.79,.90,matCover)-wet*mix(.24,.12,matCover),.49,.95);
+        if(cardSurface>.5) {
+          vec3 n=normalize(normalW);
+          // The mat's volume normal belongs to the top of the turf even
+          // when its UV winding presents the other side of a triangle.
+          n.y=abs(n.y);
+          n=normalize(n);
+          #ifdef ALBEDO
+          float bladeLuma=dot(albedoTexture.rgb,vec3(.2126,.7152,.0722));
+          vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW);
+          vec3 r1=cross(dy,n),r2=cross(n,dx);
+          float denom=dot(dx,r1);
+          // Use pigment relief only at a resolved blade scale. Clamp the
+          // gradient to avoid noisy sparkles on distant alpha-cutout edges.
+          if(abs(denom)>1.e-6){
+            vec3 gradient=sign(denom)*(r1*dFdx(bladeLuma)+r2*dFdy(bladeLuma))/max(abs(denom),1.e-6);
+            float strength=mix(.007,.014,grass)*(1.-wet*.34);
+            n=normalize(n-gradient*strength/max(1.,length(gradient)*strength/.20));
+          }
+          #endif
+          normalW=n;
+        }
       `);
+      if(this.physical){
+        code.CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS=
+          "metallicRoughness=vec2(0.,dawnPlantRoughness);";
+        // Model the unresolved blade cross-sections as a wrapped diffuse lobe.
+        // Adjust the native local-light term, NOT emission/final screen colour:
+        // distance, cone and shadow-map occlusion are still Babylon's.
+        for(let i=0;i<6;i++)code["CUSTOM_LIGHT"+i+"_COLOR"]=`
+          #if defined(SPOTLIGHT${i}) || defined(POINTLIGHT${i})
+          {
+            float living=max(dawnSurfaceV.x,step(.10,dawnSurfaceV.y))*dawnSurfaceV.w;
+            vec3 leafToLight=normalize(light${i}.vLightData.xyz-vPositionW+vec3(.00001));
+            float incidence=abs(dot(normalW,leafToLight));
+            float wrapGain=clamp((.36+.64*incidence)/max(.15,incidence),1.,2.4);
+            diffuse${i}.rgb*=mix(1.,wrapGain,living);
+          }
+          #endif
+        `;
+      }
+      return code;
+    }
     return this.diffuse(common+mineralSamplingGLSL,`
         vec3 norm=abs(normalW);
         // world-space masonry, wood, car and clothing grain; restrained on

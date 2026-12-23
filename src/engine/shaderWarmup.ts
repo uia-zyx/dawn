@@ -4,6 +4,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { flashlightShadow } from "./lighting";
 import { engine,scene,sun } from "./render";
 import { prepareCloudShadows } from "./cloudShadows";
 import { prepareRainMaterial } from "./rainVisual";
@@ -17,6 +18,7 @@ const runs=new Map<Mode,ShaderWarmupBudget>();
 const results=new Map<Mode,WarmupStats>();
 const game=document.getElementById("game")!;
 let published:Mode|undefined;
+const retainedDepthProbes:Mesh[]=[];
 export const shaderWarmupStats=()=>results.get("game")??results.get("film");
 const dummy=(name:string,mat:Material,kind:"earth"|"plant"|"rain"|"plain"|"instance",shadow=false)=>{
   let m:Mesh;
@@ -43,7 +45,7 @@ const dummy=(name:string,mat:Material,kind:"earth"|"plant"|"rain"|"plain"|"insta
   m.setEnabled(false);
   return m;
 };
-function materialJob(name:string,mat:Material,kind:Parameters<typeof dummy>[2],shadow:boolean,mode:Mode):WarmupJob{
+function materialJob(name:string,mat:Material,kind:Parameters<typeof dummy>[2],shadow:boolean,mode:Mode,spotOnly=false):WarmupJob{
   let mesh:Mesh|undefined;
   return {name,ready(){
     mesh??=dummy(name,mat,kind,shadow);
@@ -52,7 +54,7 @@ function materialJob(name:string,mat:Material,kind:Parameters<typeof dummy>[2],s
       // Day/no-shadow variants must already exist before sun reaches the
       // horizon. Film lighting has its own enabled shadow-casting lamp.
       scene.shadowsEnabled=shadow;
-      if(mode==="game")sun.shadowEnabled=shadow;
+      if(mode==="game")sun.shadowEnabled=shadow&&!spotOnly;
       const sub=mesh.subMeshes[0],inst=kind==="instance";
       if(mat.getClassName()==="ShaderMaterial")return mat.isReady(mesh,inst);
       return !!sub&&mat.isReadyForSubMesh(mesh,sub,inst)&&!!sub.effect&&sub.effect.isReady();
@@ -80,10 +82,35 @@ function jobs(mode:Mode,view:Camera){
     if(!mat||mode==="film"&&(kind==="earth"||kind==="plant"))continue;
     // Skin and body do not receive terrain shadows in the actual game.
     out.push(materialJob(name+"-unshadowed",mat,kind,false,mode));
-    if(name!=="character-skin")out.push(materialJob(name+"-shadowed",mat,kind,true,mode));
+    if(name!=="character-skin"){
+      out.push(materialJob(name+"-shadowed",mat,kind,true,mode));
+      if(mode==="game"&&flashlightShadow())out.push(materialJob(name+"-spot-shadowed",mat,kind,true,mode,true));
+    }
   }
   const blocks=scene.getMaterialByName("blocks");if(blocks)out.push(shadowJob(mode,blocks));
   if(mode==="game"){
+    const shadow=flashlightShadow();
+    const plants=scene.getMaterialByName("plants-cutout");
+    if(shadow)for(const [generator,label,mat,kind] of [[shadow,"local",plants,"plant"],[shadow,"local",blocks,"instance"],[sun.getShadowGenerator(),"sun",plants,"plant"]] as const){
+      if(!mat||!generator)continue;
+      let mesh:Mesh|undefined,owned=false,complete=false;
+      out.push({name:label+"-light-"+kind+"-depth",ready(){
+        if(!mesh){
+          // A real caster keeps the shader's draw wrapper alive across
+          // startup. If none is streamed yet, hold the tiny disabled probe
+          // until context reset rather than releasing its sole depth effect.
+          const real=scene.meshes.find(m=>m instanceof Mesh&&m.isEnabled()&&
+            m.material===mat&&m.subMeshes.length>0&&
+            (kind==="plant"?m.name.startsWith("textured-vegetation:"):m.hasThinInstances));
+          mesh=real instanceof Mesh?real:dummy(label+"-light-"+kind+"-depth",mat,kind,false);
+          owned=!real;
+        }
+        complete=generator.isReady(mesh.subMeshes[0],kind==="instance",false);
+        return complete;
+      },dispose(){
+        if(owned&&mesh){if(complete)retainedDepthProbes.push(mesh);else mesh.dispose();}
+      }});
+    }
     // Always use the actual shared material, even in a dry inland scene.
     // The first drop or burning grass cannot trigger a new material build.
     out.push(materialJob("river",prepareWaterMaterial(),"plain",false,mode));
@@ -115,5 +142,6 @@ export function precompileFrameShaders(mode:Mode,view:Camera,now:number){
 }
 export function resetShaderWarmup(){
   for(const run of runs.values())run.cancel();
+  for(const probe of retainedDepthProbes.splice(0))probe.dispose();
   runs.clear();results.clear();published=undefined;delete game.dataset.shaderWarmup;
 }

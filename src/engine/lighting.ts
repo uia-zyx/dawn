@@ -1,5 +1,7 @@
 import {vehicleRenderPose} from "./vehiclePresentation";
 import {cinematicGrade} from "../config/cinematicGrade";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import { plantShadowMesh } from "./plantLayer";
 import { Light } from "@babylonjs/core/Lights/light";
 import { localLightPower, outdoorEnergy } from "../config/physicalLighting";
 import { updateSkyEnvironment } from "./skyIBL";
@@ -19,7 +21,7 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { scene, sun, ambient, setSunAnchor,lowPower } from "./render";
+import { scene, sun, ambient, setSunAnchor,setVegetationSunCasters,lowPower,graphics,structures } from "./render";
 import { world as w } from "./state";
 import { elevation } from "./region";
 import { chunks } from "./world";
@@ -42,6 +44,53 @@ headlight.falloffType=Light.FALLOFF_GLTF;
 headlight.radius=.18;
 headlight.renderPriority=2;
 headlight.intensity=0;
+headlight.shadowMinZ=.16;
+headlight.shadowMaxZ=28;
+let localShadow:ShadowGenerator|undefined;
+// High quality only: one bounded shadow pass for both kinds of spot light,
+// never another point light or an extra fullscreen effect.
+export function flashlightShadow(){
+  if(graphics.active!=="high")return undefined;
+  if(!localShadow){
+    localShadow=new ShadowGenerator(768,headlight);
+    localShadow.usePercentageCloserFiltering=true;
+    localShadow.filteringQuality=ShadowGenerator.QUALITY_MEDIUM;
+    localShadow.bias=.0012;
+    localShadow.normalBias=.028;
+    localShadow.setDarkness(.56);
+    const map=localShadow.getShadowMap()!;
+    // Babylon omits SHADOW defines for an empty caster list. Keep the
+    // existing shared structural batch as a stable sentinel while off.
+    // The target refreshes only once during inactivity.
+    map.renderList=[structures.mesh];
+    map.refreshRate=0;
+  }
+  return localShadow;
+}
+function updateSpotShadow(){
+  const generator=flashlightShadow();
+  if(!generator)return;
+  const map=generator.getShadowMap()!;
+  const active=headlight.intensity>.01&&scene.shadowsEnabled&&w.shadows;
+  if(!active){
+    if(map.refreshRate!==0){map.refreshRate=0;map.renderList=[structures.mesh];}
+    return;
+  }
+  if(map.refreshRate!==1)map.refreshRate=1;
+  const {x,z}=headlight.position;
+  // Only chunks with an AABB touching the beam can cast a local shadow.
+  // Limit cost regardless of the size of the procedural world.
+  const near=Array.from(chunks.values()).filter(c=>c.visualReady&&
+    Math.hypot(Math.max(c.x0-x,0,x-c.x0-32),Math.max(c.z0-z,0,z-c.z0-32))<headlight.range)
+    .sort((a,b)=>Math.hypot(a.x0+16-x,a.z0+16-z)-Math.hypot(b.x0+16-x,b.z0+16-z)).slice(0,6);
+  const list=map.renderList??(map.renderList=[]);list.length=0;
+  list.push(structures.mesh);
+  for(const c of near){
+    if(c.batch?.mesh.isEnabled())list.push(c.batch.mesh);
+    const plants=plantShadowMesh(c);
+    if(plants?.isEnabled())list.push(plants);
+  }
+}
 let walkingSpot=false;
 for(const lamp of torches){
   lamp.falloffType=Light.FALLOFF_GLTF;
@@ -99,6 +148,12 @@ export function lighting() {
   const castSun=scene.shadowsEnabled&&w.shadows&&(sun.shadowEnabled?light.key>.34:light.key>.48);
   if(sun.shadowEnabled!==castSun)sun.shadowEnabled=castSun;
   setSunAnchor(p.x, elevation(p.x,p.z)+Math.min(9,playerHeight()*.6), p.z, direction.x, direction.y, direction.z);
+  if(graphics.active==="high"){
+    const casters=castSun?Array.from(chunks.values()).filter(c=>c.visualReady)
+      .sort((a,b)=>Math.hypot(a.x0+16-p.x,a.z0+16-p.z)-Math.hypot(b.x0+16-p.x,b.z0+16-p.z))
+      .slice(0,4).flatMap(c=>{const mesh=plantShadowMesh(c);return mesh?.isEnabled()?[mesh]:[];}):[];
+    setVegetationSunCasters(casters);
+  }
   // Physically based energy balance: use diffuse sky irradiance and
   // reflected environment, rather than washing the direct sun out with
   // another bright flat fill source. Strong key + soft cool bounce.
@@ -168,7 +223,7 @@ export function lighting() {
     headlight.innerAngle=walking?flashlightOptics.innerAngle:.68;
     headlight.range=walking?flashlightOptics.range:26;
     headlight.radius=walking?flashlightOptics.radius:.18;
-    headlight.diffuse.set(1,walking?.96:.90,walking?.85:.68);
+    headlight.diffuse.set(1,walking?.98:.90,walking?.91:.68);
   }
   if(walking){
     const pose=flashlightPose(p.x,p.z,p.angle,playerHeight(),elevation);
@@ -190,6 +245,7 @@ export function lighting() {
     const pitch = Math.max(-0.45, Math.min(0.24, rise / lookAhead - 0.12));
     headlight.direction.set(s, pitch, c).normalize();
   }else headlight.intensity=0;
+  updateSpotShadow();
 }
 
 // Skip inactive gameplay sources during a cut so they cannot occupy the

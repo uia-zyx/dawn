@@ -1,3 +1,6 @@
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { foliageTransmissionAtlas } from "../config/subsurfaceProfiles";
+import { cardNormal } from "../config/vegetationLighting";
 import { foliagePigment } from "../config/artDirection";
 import {rutAt} from "./ruts";
 import {tireTrackAt} from "./tireTracks";
@@ -101,12 +104,21 @@ function makeAtlas() {
     ctx.fillStyle=gray(177);ctx.beginPath();ctx.arc(tip,y-h,2.9,0,Math.PI*2);ctx.fill();
   }
   ctx.restore();
-  atlas.update(false);return atlas;
+  atlas.update(false);
+  // One shared optical mask, not a texture per plant or chunk. The mobile
+  // profile keeps the small semantic 16-texel mask.
+  const thickness=lowPower?undefined:RawTexture.CreateRGBATexture(
+    foliageTransmissionAtlas(ctx.getImageData(0,0,tileSize*atlasSlots,tileSize).data,
+      tileSize*atlasSlots,tileSize,tileSize),tileSize*atlasSlots,tileSize,scene,
+      true,false,Texture.TRILINEAR_SAMPLINGMODE);
+  return {atlas,thickness};
+
 }
-export const plantMaterial=subsurfaceMaterial(scene,"foliage",lowPower);
+const {atlas,thickness}=makeAtlas();
+export const plantMaterial=subsurfaceMaterial(scene,"foliage",lowPower,false,thickness);
 const material=plantMaterial;
 new EnvironmentSurface(material,"plant",lowPower);
-material.albedoTexture=makeAtlas();
+material.albedoTexture=atlas;
 material.useAlphaFromAlbedoTexture=true;
 material.alphaCutOff=.32;
 
@@ -140,26 +152,36 @@ export function rebuildPlants(c:Chunk) {
     const texture=p.variant??grassAtlasSlot(p.tile,seed,p.x,p.z);
     const crown=p.tile<2, groundCover=p.tile>=2;
     const standing=p.tile===2||p.tile===3||p.tile===8||p.tile===11;
-    const curved=crown,
-      corners: Array<[number,number]>=curved?[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]:[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const curved=crown, segmented=standing&&!lowPower,
+      corners: Array<[number,number]>=curved?[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]:
+        segmented?[[-1,-1],[1,-1],[1,1],[-1,1],[-1,0],[1,0]]:[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const lean=segmented?(sample(seed,p.x,p.z,921)-.5)*.30*p.height:0;
+    const rootNormal=curved?undefined:cardNormal(p.rotation,p.tilt,standing,-1);
+    const middleNormal=standing&&segmented?cardNormal(p.rotation,p.tilt,true,0):rootNormal;
+    const tipNormal=standing?cardNormal(p.rotation,p.tilt,true,1):rootNormal;
     for(const [sx,sy] of corners) {
       const dome=curved&&sx===0?(p.lift??0):0;
-      pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up+dome,p.z+sx*u*a+sy*along*b);
+      // Curved standing tufts have a real middle row, tapered tops and
+      // anchored roots. The same alpha texture covers the folded surface.
+      const rise=(sy+1)*.5,bend=segmented?rise*rise*lean:0;
+      const width=segmented?1-.12*rise:1;
+      pos.push(p.x+sx*u*b*width-(sy*along+bend)*a,p.y+sy*up+dome,p.z+sx*u*a*width+(sy*along+bend)*b);
       uv.push((texture+.5+sx*(.5-edge))*sheet,.5-sy*(.5-edge));
       const tint=tintSurface(p.tint,standing?(sy<0?.90:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
-      attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
-        Number(groundCover&&!standing),0);
+      attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?rise*Math.min(1,p.height*.65):crown?.25:0,
+        Number(groundCover&&!standing),1);
       if(curved){
         const slope=.31*Math.sin(p.tilt),nx=-a*slope+sx*b*.29-sy*a*.22,nz=b*slope+sx*a*.29+sy*b*.22;
         const len=Math.hypot(nx,.87,nz);
         normals.push(nx/len,.87/len,nz/len);
       }else{
-        const ny=Math.max(.35,Math.cos(p.tilt)),side=Math.sin(p.tilt)*.30;
-        normals.push(-a*side,ny,b*side);
+        const n=(sy<0?rootNormal:sy>0?tipNormal:middleNormal)!;
+        normals.push(n.x,n.y,n.z);
       }
     }
     if(curved)indices.push(i,i+1,i+4,i+1,i+2,i+4,i+2,i+3,i+4,i+3,i,i+4);
+    else if(segmented)indices.push(i,i+1,i+5,i,i+5,i+4,i+4,i+5,i+2,i+4,i+2,i+3);
     else indices.push(i,i+1,i+2,i,i+2,i+3);
   };
   for(const p of l.grass) {
@@ -228,5 +250,6 @@ export function rebuildPlants(c:Chunk) {
   mesh.isPickable=false;
   mesh.receiveShadows=true;
 }
+export function plantShadowMesh(c:Chunk){return layers.get(c)?.mesh;}
 export function plantVisibility(c:Chunk,visible:boolean) { layers.get(c)?.mesh?.setEnabled(visible); }
 export function disposePlants(c:Chunk) { layers.get(c)?.mesh?.dispose();layers.delete(c); }

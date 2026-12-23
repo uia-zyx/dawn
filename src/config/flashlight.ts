@@ -2,8 +2,8 @@
  * the chest, pointed down the terrain rather than a painted cone. At night the
  * ray strikes the ground a few metres ahead and fades into the surroundings. */
 export const flashlightOptics={
-  angle:1.13,innerAngle:.54,range:20,radius:.12,
-  height:1.33,reach:5,pitch:-.27,
+  angle:1.38,innerAngle:.72,range:23,radius:.16,
+  height:1.33,reach:5,pitch:-.31,
 } as const;
 export function flashlightPose(x:number,z:number,angle:number,floorHeight:number,
   ground:(x:number,z:number)=>number){

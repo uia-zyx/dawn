@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import { foliageThicknessPixels,transmissionProfiles } from "../src/config/subsurfaceProfiles";
+import { foliageThicknessPixels,transmissionProfiles,foliageTransmissionAtlas } from "../src/config/subsurfaceProfiles";
 describe("PBR transmission data",()=>{
   it("uses a single 16-pixel linear atlas mask and keeps wood opaque",()=>{
     const mask=foliageThicknessPixels();
@@ -19,4 +19,17 @@ describe("PBR transmission data",()=>{
       expect(p.max).toBeGreaterThan(p.min);
     }
   });
+});
+
+it("varies the optical thickness of each blade and never transmits through bark",()=>{
+ const width=16*4,height=4,tile=4,rgba=new Uint8ClampedArray(width*height*4).fill(200);
+ const atlas=foliageTransmissionAtlas(rgba,width,height,tile);
+ const read=(x:number,y:number)=>[...atlas.slice((y*width+x)*4,(y*width+x)*4+4)];
+ const tip=read(9,0),base=read(9,3);
+ expect(tip[0]).toBeLessThan(base[0]);
+ expect(tip[2]).toBeGreaterThan(base[2]);
+ expect(tip[1]).toBe(0);
+ for(let y=0;y<height;y++)for(let x=13*tile;x<15*tile;x++){
+   expect(read(x,y)).toEqual([255,0,0,255]);
+ }
 });

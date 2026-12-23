@@ -17,18 +17,18 @@ with sync_playwright() as a:
   if not f.is_file():return r.fulfill(status=404,body='not found: '+path)
   r.fulfill(path=f,content_type=mimetypes.guess_type(str(f))[0] or 'application/octet-stream')
  p.route("http://localhost/**",serve)
- p.add_init_script(r"""localStorage.setItem("ds.shadows","true");localStorage.setItem("ds.quality","low");localStorage.setItem("ds.grain","true");
+ p.add_init_script(r"""localStorage.setItem("ds.shadows","true");localStorage.setItem("ds.quality",QUALITY);localStorage.setItem("ds.grain","true");
  if(sessionStorage.fixture){const s=JSON.parse(sessionStorage.fixture);s.savedRevision=Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1;localStorage.setItem("ds.save.2",JSON.stringify(s));sessionStorage.removeItem("fixture");}
  window.shaderProof={links:[],draws:{},frameTimes:[],phase:"load"};
  const q=WebGL2RenderingContext.prototype,ss=q.shaderSource,lp=q.linkProgram,up=q.useProgram;
  const source=new WeakMap(),programs=new WeakMap(),active=new WeakMap();
  function kind(s){if(s.includes('float covered=shelter.w'))return 'rain';if(s.includes('float flame=sill'))return 'fire';if(s.includes('DAWN_WATER_DERIVATIVES'))return 'water';if(s.includes('DAWN_SURFACE_earth'))return 'earth';if(s.includes('DAWN_SURFACE_plant'))return 'plant';if(s.includes('DAWN_SURFACE_blocks'))return 'blocks';if(s.includes('DAWN_PBR_SKIN'))return 'skin';if(s.includes('float grainAmount'))return 'grain';return 'other'}
  q.shaderSource=function(sh,s){source.set(sh,s);return ss.call(this,sh,s)};
- q.linkProgram=function(pr){const s=(this.getAttachedShaders(pr)||[]).map(sh=>source.get(sh)||"").join("\n");const k=kind(s),t=performance.now();const r=lp.call(this,pr);shaderProof.links.push({kind:k,phase:shaderProof.phase,t,ms:performance.now()-t});programs.set(pr,k);return r;};
+ q.linkProgram=function(pr){const s=(this.getAttachedShaders(pr)||[]).map(sh=>source.get(sh)||"").join("\n");const k=kind(s),t=performance.now();const r=lp.call(this,pr);shaderProof.links.push({kind:k,phase:shaderProof.phase,t,ms:performance.now()-t,defines:k==="other"?s.split("\n").filter(x=>/^#define (SM_|ALPHA|INSTANCES|THIN_INSTANCES|NORMAL|UV|NUM_BONE|CLIP)/.test(x)):[]});programs.set(pr,k);return r;};
  q.useProgram=function(pr){active.set(this,programs.get(pr));return up.call(this,pr)};
  for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const f=q[name];if(!f)continue;q[name]=function(...args){const k=active.get(this);if(k)shaderProof.draws[k]=(shaderProof.draws[k]||0)+1;return f.apply(this,args);};}
  let prev=performance.now();function watch(t){if(shaderProof.phase!=="load")shaderProof.frameTimes.push(t-prev);prev=t;requestAnimationFrame(watch)}requestAnimationFrame(watch);
- """)
+ """.replace("QUALITY",json.dumps(os.getenv("DAWN_WARM_QUALITY","low"))))
  p.goto("http://localhost/?renderer=webgl");p.fill(".seed input","dawn");p.click("#start");s=raw_save(p)
  s.pop("episode",None)
  s["player"].update(x=-35,z=-28,hp=100,car=-1,invincible=100)
@@ -56,6 +56,7 @@ with sync_playwright() as a:
   p.wait_for_function("document.querySelector('#message')?.textContent.includes('ФОНАРЬ ВКЛЮЧЁН')")
   p.wait_for_timeout(600)
   torch_links=p.evaluate("shaderProof.links.filter(x=>x.phase==='torch')")
+  if torch_links:print("DEBUG",[(x["phase"],x["defines"]) for x in proof["links"] if x["kind"]=="other"],torch_links,flush=True)
   assert not torch_links,torch_links
   print("PASS flashlight toggle reused existing shader programs",flush=True)
  assert not errors,errors
