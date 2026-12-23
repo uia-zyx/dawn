@@ -1,0 +1,35 @@
+{
+  "stage": 8,
+  "description": "120000 deterministic model/particle/audio scenarios; not GPU rendering benchmarks or full playthroughs",
+  "domains": {
+    "models": {
+      "seed": "0x9f753f5b",
+      "scenarios": 60000,
+      "heldPoseCases": 30000,
+      "infrastructureCases": 30000,
+      "renderedPartChecks": 877500,
+      "failures": 0,
+      "maxHeldParts": 10,
+      "maxInfrastructureParts": 68,
+      "criteria": [
+        "finite positive geometry",
+        "valid PBR category and palette",
+        "pose preserves distances",
+        "coordinate-stable model",
+        "part count and bounds"
+      ]
+    },
+    "effects": {
+      "seed": "0x65b32c91",
+      "scenarios": 60000,
+      "particleScenarios": 36000,
+      "audioScenarios": 24000,
+      "assertions": 3159189,
+      "failures": 0,
+      "maxAlpha": 0.9155606443291311,
+      "maxLifetime": 2.3996368651045485,
+      "maxFootGain": 0.5657647145022293,
+      "note": "numerical pure-function scenarios, not a count of manual gameplay runs or shipped features"
+    }
+  }
+}

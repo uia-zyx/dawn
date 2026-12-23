@@ -1,3 +1,4 @@
+import { heldItemArt, heldPartPosition } from "../config/heldItemArt";
 import {drawPendingTireTracks} from "./pendingTireTracks";
 import {entityPixelStyle} from "../config/entityPixelArt";
 import {voxelHead} from "../config/voxelPerson";
@@ -222,8 +223,8 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
     }
     return Math.max(-.27,Math.min(.29,elevation(p.x,p.z)-baseGround));
   };
-  const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0,skinSurface=false)=>
-    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true,skinSurface,"fabric");
+  const put=(p:Joint,w:number,h:number,d:number,col:number,pitch=0,roll=0,skinSurface=false,surface:SurfaceFamily="fabric")=>
+    localBox(e,p.x,p.y,p.z,w,h,d,col,1,near&&Math.min(w,h,d)>.068,pitch,roll,true,skinSurface,surface);
   const rotate=(p:Joint,pitch:number,center:Joint)=>{
     const y=p.y-center.y,z=p.z-center.z,c=Math.cos(pitch),s=Math.sin(pitch);
     return joint(p.x,center.y+y*c-z*s,center.z+y*s+z*c);
@@ -361,9 +362,7 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
     .40+.18*raised-.20*pose.loading-.19*kick-.16*melee);
   const long=world.currentWeapon===0?.55:1.04;
   const gunPitch=.35-.42*raised+.58*pose.loading-.34*kick+.48*melee;
-  const mount=(x:number,y:number,z:number)=>
-    chest(grip.x+x,grip.y+y*Math.cos(gunPitch)-z*Math.sin(gunPitch),
-      grip.z+y*Math.sin(gunPitch)+z*Math.cos(gunPitch));
+  const mount=(x:number,y:number,z:number)=>{const p=heldPartPosition({x,y,z},grip,gunPitch);return chest(p.x,p.y,p.z);};
   const held=!seat&&!civilian&&pose.guard<.47;
   for(const s of [-1,1]){
     const shoulder=chest(s*.282*look.build,1.192,.02);
@@ -403,17 +402,17 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
     for(let i=0;i<4;i++)b(-.185,1.135-i*.046,.402,.145+(i%2)*.02,.010,.009,0x8c8270);
   }
   if(held){
-    const gun=(x:number,y:number,z:number,w:number,h:number,d:number,col:number)=>
-      put(mount(x,y,z),w,h,d,col,pose.lean+gunPitch);
-    gun(0,0,long*.33,.17,.15,long,weapon.color);
-    gun(0,-.146,-.075,.115,.22,.13,0x352e26);
-    gun(0,.10,.12,.064,.07,.07,0x14191c);
-    if(world.currentWeapon===3)gun(0,.13,.14,.12,.11,.39,0x1f2827);
-    if(world.currentWeapon===2)gun(0,-.09,.29,.21,.10,.32,0x5d3925);
-    if(world.currentWeapon===1||pose.loading>.13)
-      gun(-.03-.11*pose.magazine,-.124-.27*pose.magazine,.13-.13*pose.magazine,.12,.23,.147,0x262d29);
-    if(kick>.17)gun(0,0,long*.90,.18+kick*.15,.15+kick*.16,.23+kick*.10,0xffdb77);
-    if(world.currentWeapon>=4)gun(0,.025,.30,.70,.075,.09,weapon.color);
+    for(const part of heldItemArt(world.currentWeapon,near&&!lowPower))
+      put(mount(part.x,part.y,part.z),part.w,part.h,part.d,part.color,
+        pose.lean+gunPitch+(part.pitch??0),part.roll??0,false,part.surface);
+    if(pose.loading>.13&&world.currentWeapon<4)
+      put(mount(-.03-.11*pose.magazine,-.124-.27*pose.magazine,.13-.13*pose.magazine),
+        .12,.23,.147,0x444843,pose.lean+gunPitch,0,false,"paintedMetal");
+    // Retain the existing cosmetic action flash. The audiovisual system
+    // owns the larger transient effects; no gameplay stats change here.
+    if(kick>.17&&world.currentWeapon<4)
+      put(mount(0,0,long*.90),.18+kick*.15,.15+kick*.16,.23+kick*.10,0xffdb77,
+        pose.lean+gunPitch,0,false,"paintedMetal");
   }
 }
 

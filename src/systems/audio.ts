@@ -1,10 +1,10 @@
 import { world } from "../engine/state";
-import {footProfiles,type FootSurface,midi,score,type MusicMood} from "../config/audioDesign";
+import {admitVoice,footLayers,type AudioBus,type FootSurface,midi,score,type MusicMood} from "../config/audioDesign";
 
-type Bus="effects"|"ambience"|"music";
+type Bus=AudioBus;
 type Loop={gain:GainNode;filter:BiquadFilterNode;pan:StereoPannerNode;osc?:OscillatorNode};
 type Mixer={audio:AudioContext;master:GainNode;effects:GainNode;ambience:GainNode;music:GainNode;
-  output:AudioNode;noise:AudioBuffer;loops:Record<string,Loop>;mood?:MusicMood;step:number;nextBeat:number;muted?:boolean;active?:boolean;mode?:string};
+  output:AudioNode;noise:AudioBuffer;loops:Record<string,Loop>;mood?:MusicMood;step:number;nextBeat:number;muted?:boolean;active?:boolean;mode?:string;voices:Record<Bus,number>};
 let mix:Mixer|undefined;
 const clamp=(x:number,min=0,max=1)=>Math.max(min,Math.min(max,x));
 function ramp(param:AudioParam,value:number,t:number,seconds=.11){param.cancelScheduledValues(t);param.setTargetAtTime(value,t,seconds);}
@@ -25,7 +25,7 @@ function getMixer(){
   for(let i=0;i<length;i++){seed=(Math.imul(seed,1664525)+1013904223)|0;data[i]=((seed>>>0)/2147483648-1)*.84;}
   // Smooth the loop seam.
   for(let i=0;i<128;i++){const f=i/128;data[i]*=f;data[length-i-1]*=f;}
-  return mix={audio,master,effects,ambience,music,output:compressor,noise:buffer,loops:{},step:0,nextBeat:0};
+  return mix={audio,master,effects,ambience,music,output:compressor,noise:buffer,loops:{},step:0,nextBeat:0,voices:{effects:0,ambience:0,music:0}};
 }
 export function syncAudio(state:string){
   const m=getMixer();if(!m)return;
@@ -38,6 +38,10 @@ export function syncAudio(state:string){
     ramp(m.music.gain,active?.30:state==="film"?.48:0,t,.25);
   }
 }
+function reserveVoice(m:Mixer,bus:Bus){
+ if(!admitVoice(bus,m.voices))return false;m.voices[bus]++;return true;
+}
+function releaseVoice(m:Mixer,bus:Bus){m.voices[bus]=Math.max(0,m.voices[bus]-1);}
 function connect(node:AudioNode,m:Mixer,bus:Bus,pan=0){
   if(Math.abs(pan)<.015){node.connect(m[bus]);return;}
   const stereo=m.audio.createStereoPanner();stereo.pan.value=clamp(pan,-1,1);
@@ -45,7 +49,7 @@ function connect(node:AudioNode,m:Mixer,bus:Bus,pan=0){
 }
 export function tone(freq:number,duration:number,volume=.08,type:OscillatorType="sine",
   end=freq,bus:Bus="effects",pan=0,start?:number,attack=.012){
-  const m=getMixer();if(!m||world.muted||volume<=0)return;
+  const m=getMixer();if(!m||m.audio.state!=="running"||world.muted||volume<=0||!reserveVoice(m,bus))return;
   const a=m.audio,t=Math.max(a.currentTime,start??a.currentTime),osc=a.createOscillator(),gain=a.createGain();
   const stop=t+Math.max(.035,duration);
   osc.type=type;osc.frequency.setValueAtTime(Math.max(20,freq),t);
@@ -53,7 +57,7 @@ export function tone(freq:number,duration:number,volume=.08,type:OscillatorType=
   gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(volume,Math.min(stop-.005,t+attack));
   gain.gain.exponentialRampToValueAtTime(.0001,stop);
   osc.connect(gain);const stereo=connect(gain,m,bus,pan);
-  osc.start(t);osc.stop(stop+.015);osc.onended=()=>{osc.disconnect();gain.disconnect();stereo?.disconnect();};
+  osc.start(t);osc.stop(stop+.015);osc.onended=()=>{osc.disconnect();gain.disconnect();stereo?.disconnect();releaseVoice(m,bus);};
 }
 export function sound(freq:number,duration:number,volume=.08,type:OscillatorType="square"){
   // Mechanical signals retain their pitch but avoid the harsh original square beep.
@@ -61,26 +65,26 @@ export function sound(freq:number,duration:number,volume=.08,type:OscillatorType
   if(type==="square")filteredNoise(Math.min(duration,.07),volume*.10,1300,"bandpass",0);
 }
 export function filteredNoise(duration:number,volume:number,hz:number,kind:BiquadFilterType="lowpass",pan=0,bus:Bus="effects",attack=.008){
-  const m=getMixer();if(!m||world.muted||volume<=0)return;
+  const m=getMixer();if(!m||m.audio.state!=="running"||world.muted||volume<=0||!reserveVoice(m,bus))return;
   const a=m.audio,t=a.currentTime,src=a.createBufferSource(),filter=a.createBiquadFilter(),gain=a.createGain();
   src.buffer=m.noise;filter.type=kind;filter.frequency.value=clamp(hz,40,12000);filter.Q.value=kind==="bandpass"?.66:.5;
   gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(volume,t+Math.min(duration*.35,attack));
   gain.gain.exponentialRampToValueAtTime(.0001,t+Math.max(.03,duration));
   src.connect(filter);filter.connect(gain);const stereo=connect(gain,m,bus,pan);
   src.start(t,Math.random()*Math.max(0,4-duration-.03));src.stop(t+duration+.01);
-  src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();stereo?.disconnect();};
+  src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();stereo?.disconnect();releaseVoice(m,bus);};
 }
 export function noise(duration:number,volume:number){filteredNoise(duration,volume,2400,"lowpass");}
 export function footfall(place:FootSurface,running:boolean,crouched:boolean,left:boolean){
-  const [hz,thump,duration,loudness]=footProfiles[place],pan=left?-.13:.13;
-  const gain=loudness*(running?1.22:crouched?.35:1)*(.88+Math.random()*.24);
-  filteredNoise(duration,gain,hz*(.86+Math.random()*.28),place==="grass"||place==="snow"?"highpass":"lowpass",pan);
-  tone(thump,.095,gain*.16,"sine",thump*.54,"effects",pan);
-  if(place==="gravel"||place==="water"||place==="mud")filteredNoise(duration*.69,gain*.40,hz*2,"bandpass",-pan);
+ const layer=footLayers(place,running,crouched,Math.random()),pan=left?-.13:.13;
+ filteredNoise(layer.body.duration,layer.body.gain,layer.body.frequency,layer.body.filter,pan);
+ tone(layer.thump,.12,layer.heel,"sine",layer.thump*.48,"effects",pan,undefined,.006);
+ filteredNoise(layer.detail.duration,layer.detail.gain,layer.detail.frequency,layer.detail.filter,-pan,"effects",.024);
 }
 export function impact(level:number=1,pan=0){
   filteredNoise(.32,.43*level,1600,"lowpass",pan);
   tone(77,.29,.26*level,"sine",30,"effects",pan);
+  filteredNoise(.105,.18*level,3000,"bandpass",pan,"effects",.004);
 }
 export function firing(kind:number,pan=0,gain=1){
   if(kind>=4){filteredNoise(.15,.16*gain,900,"bandpass",pan);return;}
@@ -108,6 +112,7 @@ export function audioLayer(key:string,volume:number,frequency:number,cutoff:numb
   const m=getMixer();if(!m)return;
   let loop=m.loops[key];
   if(!loop){
+    if(Object.keys(m.loops).length>=19)return;
     const a=m.audio,gain=a.createGain(),filter=a.createBiquadFilter(),stereo=a.createStereoPanner();
     gain.gain.value=0;filter.type="lowpass";filter.Q.value=.58;
     let osc:OscillatorNode|undefined;
@@ -147,6 +152,7 @@ export function thunder(){
 }
 export function carDoor(){
   filteredNoise(.18,.26,710);
+  filteredNoise(.055,.105,2400,"bandpass",0,"effects",.002);
   tone(108,.15,.13,"triangle",46);
 }
 export function engineStart(){

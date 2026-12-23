@@ -10,6 +10,7 @@ import { prepareCloudShadows } from "./cloudShadows";
 import { prepareRainMaterial } from "./rainVisual";
 import { prepareWaterMaterial } from "./water";
 import { prepareFireMaterials } from "./fireVisual";
+import {prepareEffectSprites} from "./effectSprites";
 import { prepareFilmGrain } from "./filmGrain";
 import { ShaderWarmupBudget,type WarmupJob,type WarmupStats } from "../config/shaderWarmupBudget";
 
@@ -115,6 +116,11 @@ function jobs(mode:Mode,view:Camera){
     // The first drop or burning grass cannot trigger a new material build.
     out.push(materialJob("river",prepareWaterMaterial(),"plain",false,mode));
     out.push(materialJob("rain-ribbons",prepareRainMaterial(),"rain",false,mode));
+    const sprites=prepareEffectSprites();
+    out.push({name:"soft-action-particles",ready(){
+      const mat=sprites.material,sub=sprites.subMeshes[0];
+      return !!mat&&!!sub&&mat.isReadyForSubMesh(sprites,sub,false)&&!!sub.effect&&sub.effect.isReady();
+    }});
     const flames=prepareFireMaterials();
     flames.forEach((m,i)=>out.push(materialJob("fire-"+i,m,"plain",false,mode)));
   }

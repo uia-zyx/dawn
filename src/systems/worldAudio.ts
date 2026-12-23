@@ -1,4 +1,4 @@
-import {acousticMix,audioThreat,distanceGain,musicMood,selectFootSurface,strideDistance,type MusicMood} from "../config/audioDesign";
+import {acousticMix,audioThreat,distanceGain,musicMood,selectFootSurface,strideDistance,vehicleAcoustic,type MusicMood} from "../config/audioDesign";
 import {peaceful} from "../config/episode";
 import {terrain} from "../engine/region";
 import {habitat} from "../engine/biomes";
@@ -51,11 +51,17 @@ export function updateWorldAudio(){
   audioLayer("traffic",traffic*(.052+Math.min(.12,trafficSpeed*.006)),42+trafficSpeed*3.1,220+trafficSpeed*14,trafficPan,"triangle");
   const count=cityPedestrians.length+cityActivityActors.length;
   audioLayer("crowd",peaceful(w.episode)&&city?Math.min(.12,count*.004)*(indoor?.3:1):0,0,510,.22);
-  const c=p.car,engine=c&&c.hp>0&&c.fuel>0&&(c.waterlog??0)<.86?1:0,speed=Math.abs(c?.speed??0);
-  const rpm=38+speed*3.9+(c?.bog?.sink??0)*35;
-  audioLayer("engine",engine*(.16+Math.min(.13,speed*.004)),rpm,210+speed*14,0,"sawtooth");
-  audioLayer("engineBass",engine*.10,rpm*.51,110,0,"sine");
-  audioLayer("tyres",c?Math.min(.24,speed*.013):0,0,w.groundWetness>.4?900:430,0);
+  const c=p.car,engine=!!(c&&c.hp>0&&c.fuel>0&&(c.waterlog??0)<.86),speed=Math.abs(c?.speed??0);
+  const road=vehicleAcoustic(speed,w.groundWetness,w.mud,g.road>4,!!c?.braking,c?c.hp/Math.max(1,c.maxHp):1,c?.bog?.sink??0,engine);
+  audioLayer("engine",road.engine,road.rpm,210+speed*14,0,"sawtooth");
+  audioLayer("engineBass",road.bass,road.rpm*.51,110,0,"sine");
+  audioLayer("tyres",c?road.tyre:0,0,road.tyreFrequency,0);
+  audioLayer("gravelRoll",c?road.gravel:0,0,1850,.12);
+  audioLayer("wheelSlip",c?road.slip:0,0,2900,-.08);
+  audioLayer("rattle",c?road.rattle:0,0,1280,.18);
+  const rustling=place==="forest"||place==="marsh"?mix.nature*(.045+sky.storm*.065):0;
+  audioLayer("foliage",rustling*gust,0,1650,-.37);
+  audioLayer("roofRain",indoor?sky.rain*.045:c?sky.rain*.025:0,0,1550,.27);
   let nearestThreat=40,threatPan=0;
   if(!peaceful(w.episode)){
     for(const z of w.zombies){if(z.hp<=0||z.dead)continue;const d=Math.hypot(z.x-p.x,z.z-p.z);if(d<nearestThreat){nearestThreat=d;threatPan=(z.x-p.x)/12;}}
