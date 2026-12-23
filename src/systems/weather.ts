@@ -1,3 +1,4 @@
+import {settledWeather,coldFrontTarget,weatherAir} from "../config/weatherState";
 import {qualityProfiles} from "../config/qualityProfiles";
 import { blendRainFilm } from "../config/rainSurface";
 import { terrain, elevation } from "../engine/region";
@@ -35,13 +36,20 @@ function activeWeather() {
 }
 
 export function initializeWeatherView() {
-  world.weatherIndex = activeWeather();
-  const front=weatherTypes[world.weatherIndex] ?? weatherTypes[0];
+  const {x,z}=world.player,ground=terrain(x,z),height=elevation(x,z);
+  const localFog=ground.wet&&(world.dayTime<10||world.dayTime>16||ground.edge<6);
+  const initial=settledWeather(world.front,isMountain(height,ground.cold,ground.snowline),world.dayTime,height,ground.cold,localFog);
+  world.weatherIndex=initial.index;
+  world.air=initial.air;
+  world.lightning=0;
   scene.fogDensity=gameplayFogDensity(world.front,world.weatherIndex);
-  sky.rain=Number(world.weatherIndex===1||world.weatherIndex===4);
-  sky.snow=Number(world.weatherIndex===2);
-  sky.wetness=sky.rain*.73;
-  sky.rgb=[(front.color>>16&255)/255,(front.color>>8&255)/255,(front.color&255)/255];
+  sky.light=initial.light;
+  sky.storm=initial.storm;
+  sky.cold=initial.cold;
+  sky.rain=initial.rain;
+  sky.snow=initial.snow;
+  sky.wetness=world.groundWetness;
+  sky.rgb=initial.rgb;
   scene.fogColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2]);
   scene.clearColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2],1);
 }
@@ -76,13 +84,8 @@ export function updateWeather(dt: number) {
   const localFog =
     t.wet && (world.dayTime < 10 || world.dayTime > 16 || t.edge < 6);
   const mountain = isMountain(height, t.cold,t.snowline);
-  sky.cold += (Number(mountain && world.front === 2) - sky.cold) * (1 - Math.exp(-dt / 12));
-  world.air = Math.round(
-    9 +
-      6 * Math.cos(((world.dayTime - 14) * Math.PI) / 12) -
-      Math.max(0,height) * .075 -
-      sky.cold * 14 - t.cold*12,
-  );
+  sky.cold += (coldFrontTarget(mountain,world.front) - sky.cold) * (1 - Math.exp(-dt / 12));
+  world.air=weatherAir(world.dayTime,height,sky.cold,t.cold);
   world.weatherIndex = localPrecipitation(world.front, mountain, world.air, localFog);
   const weather = weatherTypes[world.weatherIndex];
   const blend = 1 - Math.exp(-dt / 8);
