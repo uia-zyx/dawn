@@ -24,3 +24,23 @@ export function smoothSpeedLimit(speed:number,limit:number,absolute:number,dt:nu
  if(magnitude<=max)return sign*magnitude;
  return sign*(max+(magnitude-max)*Math.exp(-8*Math.max(0,dt)));
 }
+
+/** Integrate longitudinal engine force, slope and rolling drag analytically
+ * for each fixed simulation step. A firm brake resists downhill creep.
+ * No frame-dependent Euler overshoot or a stationary car creeping through a
+ * wall because the accelerator is still pressed. */
+export function longitudinalSpeed(speed:number,throttle:number,enginePower:number,grade:number,drag:number,braking:boolean,dt:number){
+ const elapsed=Math.max(0,dt),input=clamp(throttle,-1,1);
+ const force=input*enginePower*(braking?.22:1)-grade*6;
+ const k=Math.max(.001,drag)+(input===0?1.25:0)+(braking?4.5:0);
+ const decay=Math.exp(-k*elapsed);
+ const next=speed*decay+force*(-Math.expm1(-k*elapsed))/k;
+ // Static brake holds when the available brake force exceeds the grade.
+ if(braking&&Math.abs(next)<.28&&Math.abs(force)<=6)return 0;
+ return next;
+}
+export function collisionVelocity(vx:number,vz:number,nx:number,nz:number,restitution:number){
+ const impact=Math.max(0,vx*nx+vz*nz);
+ const bounce=impact*(1+clamp(restitution,0,1));
+ return {vx:vx-nx*bounce,vz:vz-nz*bounce,impact};
+}

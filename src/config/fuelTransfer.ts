@@ -7,8 +7,13 @@ export const fuelCanisterLiters = 30;
 const unit=(n:number)=>Math.min(1,Math.max(0,n));
 export const tankLiters=(capacity:number,percent:number)=>capacity*unit(percent/100);
 export const tankPercent=(capacity:number,liters:number)=>100*unit(liters/capacity);
-export const spendFuel=(capacity:number,percent:number,liters:number)=>
-  tankPercent(capacity,tankLiters(capacity,percent)-Math.max(0,liters));
+export function spendFuel(capacity:number,percent:number,liters:number){
+  const before=Math.max(0,Math.min(100,percent));
+  // Preserve exactly the stored level for a stopped/flooded engine, and
+  // never allow conversion round-off to add fuel on a running tick.
+  if(liters<=0)return before;
+  return Math.min(before,tankPercent(capacity,tankLiters(capacity,before)-liters));
+}
 export const dryRoadPercentPerMeter=(style?:VehicleStyle)=>{
   const spec=vehicleSpec(style);
   return spec.litersPerKm*.1/spec.liters;

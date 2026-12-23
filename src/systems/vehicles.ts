@@ -1,5 +1,6 @@
 import {touchInput} from "./touchInput";
-import {smoothSpeedLimit} from "../config/vehicleMotion";
+import {vehicleHull,boxBounds,sweepHull,contactTravel,type HullContact} from "../config/vehicleSweep";
+import {collisionVelocity,longitudinalSpeed,smoothSpeedLimit} from "../config/vehicleMotion";
 import {roadAxleDefects} from "../engine/vehicleSupport";
 import {tireSupports} from "../config/suspension";
 import { collideDachaVan, registerDachaImpact } from "./dachaDrive";
@@ -17,7 +18,7 @@ import { rutAt } from "../engine/ruts";
 import { workMud } from "./mudRuts";
 import type { Car } from "../engine/types";
 import { clamp, dist } from "../engine/math";
-import { obstacleAt, moveEntity, damageObject, vehicleObstacleAt } from "../engine/collision";
+import { obstacleAt, damageObject, vehicleObstacleAt, vehicleWorldContact } from "../engine/collision";
 import { burst } from "../systems/particles";
 import { hurtPlayer } from "../systems/player";
 import { killZombie } from "../systems/infected";
@@ -120,13 +121,13 @@ export function updateDriving(dt: number) {
   const panels=car.panels??emptyPanels();
   const wheelState=wheelHandling(car.wheelsLost??0);
   const defects=roadAxleDefects(car);
-  const contact=([side,axle]:readonly [number,number],i:number)=>{
+  const tireContact=([side,axle]:readonly [number,number],i:number)=>{
     const x=car.x+side*c+axle*s,z=car.z-side*s+axle*c;
     const at=terrain(x,z),rut=rutAt(x,z), ground=mudDepth(at,world.groundWetness);
     const broken=at.street<=3.65&&at.edge>3.2?defects[i]:0;
     return {rut,depth:tireSoil(ground,rut),broken};
   };
-  const tires=tireSupports.map(contact);
+  const tires=tireSupports.map(tireContact);
   const brokenRoad=tires.reduce((n,t)=>n+t.broken,0)*.25;
   const leftRut=(tires[0].rut+tires[1].rut)*.5,rightRut=(tires[2].rut+tires[3].rut)*.5;
   const wheelTrack=(leftRut+rightRut)*.5;
@@ -158,19 +159,13 @@ export function updateDriving(dt: number) {
         depth>.66?0x493729:0x735c44,3,.6+Math.min(2.2,Math.abs(car.speed)*.18+car.bog.sink));
     }
   }
-  car.speed +=
-    (throttle * (throttle * car.speed < 0 ? 22 : spec.power) * power -
-      grade * 6 -
-      car.speed * ((rough ? 0.83 : 0.16)+brokenRoad*1.28+depth*1.1+car.bog.sink*depth*.85+wet.drag+wheelState.drag)) *
-    dt;
+  const enginePower=(throttle*car.speed<0?22:spec.power)*power;
+  const rollingDrag=(rough?.83:.16)+brokenRoad*1.28+depth*1.1+car.bog.sink*depth*.85+wet.drag+wheelState.drag;
+  car.speed=longitudinalSpeed(car.speed,throttle,enginePower,grade,rollingDrag,braking,dt);
   car.braking = braking || throttle * car.speed < 0;
   car.wheel = ((car.wheel ?? 0) + ((car.speed+(throttle&&!wet.stalled?throttle*car.bog.sink*4:0))*dt)/.38) % (Math.PI * 2);
   car.steer =
     (car.steer ?? 0) + (clamp(steer,-1,1) * 0.52 - (car.steer ?? 0)) * Math.min(1, dt * 7);
-
-  if (!throttle) car.speed *= Math.exp(-1.25 * dt);
-
-  if (braking) car.speed *= Math.exp(-4.5 * dt);
 
   const limit=spec.top*(1-depth*.48)*(stuck?.12:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23)*wheelState.speed;
   car.speed = smoothSpeedLimit(car.speed,limit,spec.top,dt);
@@ -197,13 +192,35 @@ export function updateDriving(dt: number) {
 
   car.hitCD -= dt;
 
-  let impactSpeed = Math.abs(car.speed);
+  const travelSpeed=Math.hypot(car.vx,car.vz);
 
   const moveX=car.vx*dt,moveZ=car.vz*dt;
-  const other=world.cars.find(o=>o!==car&&Math.abs(o.x-car.x)<5&&Math.abs(o.z-car.z)<5&&
-     bodyHit(car,o,moveX,moveZ)) ?? cityDrivers.find(({car:o})=>o!==car&&Math.abs(o.x-car.x)<5
-       &&Math.abs(o.z-car.z)<5&&bodyHit(car,o,moveX,moveZ))?.car;
-  const hit=other ? null : moveEntity(car,moveX,moveZ,1.05);
+  const hull=vehicleHull(car),sweep=boxBounds(hull,moveX,moveZ);
+  let nearest:{car:Car;contact:HullContact}|null=null;
+  const consider=(o:Car)=>{
+    if(o===car||o.x<sweep.minX-2.5||o.x>sweep.maxX+2.5||o.z<sweep.minZ-2.5||o.z>sweep.maxZ+2.5)return;
+    const contact=sweepHull(hull,vehicleHull(o),moveX,moveZ);
+    if(contact&&(!nearest||contact.time<nearest.contact.time))nearest={car:o,contact};
+  };
+  for(const o of world.cars)consider(o);
+  for(const {car:o} of cityDrivers)consider(o);
+  // Pick earliest physical contact rather than collection insertion order.
+  const vehicleHit=nearest as {car:Car;contact:HullContact}|null;
+  const worldHit=vehicleWorldContact(car,moveX,moveZ);
+  const hitsVehicle=vehicleHit&&(!worldHit||vehicleHit.contact.time<=worldHit.contact.time);
+  const other=hitsVehicle?vehicleHit.car:null;
+  const hit=hitsVehicle?null:worldHit?.prop??null;
+  const contact=hitsVehicle?vehicleHit.contact:worldHit?.contact??null;
+  const progress=contactTravel(moveX,moveZ,contact);
+  // Only velocity into the contact normal damages the body; along-wall
+  // glancing movement retains tangential momentum.
+  const impactSpeed=contact?Math.max(0,car.vx*contact.nx+car.vz*contact.nz):travelSpeed;
+  // Preserve terrain step limits. A solid surface is not an invisible
+  // centre-radius blocker, and the vehicle advances up to its bumper.
+  const targetX=car.x+progress.dx,targetZ=car.z+progress.dz;
+  if(Math.abs(elevation(targetX,targetZ)-elevation(car.x,car.z))<.81){
+    car.x=targetX;car.z=targetZ;
+  }else{car.vx*=.35;car.vz*=.35;car.speed*=.65;}
   // Account for actual traveled meters rather than wheel-speed across a wall;
   // stalled engines consume nothing, a spinning wheel still costs fuel.
   car.fuel=spendFuel(spec.liters,car.fuel,drivingFuelLiters(car.style,{
@@ -222,35 +239,34 @@ export function updateDriving(dt: number) {
     damageCar(car,impactSpeed,dx,dz);
     if(other.hp>0&&world.cars.includes(other))damageCar(other,impactSpeed*.66,-dx,-dz);
     if(world.player.car!==car||car.hp<=0)return;
-    car.speed*=-.23;
-    car.vx*=-.30;car.vz*=-.30;
     car.hitCD=.28;
     world.shake=.23;
-  } else if(other) {
-    car.speed*=.68; car.vx*=.68; car.vz*=.68;
   }
-
-  if (hit && car.hitCD <= 0 && impactSpeed > 1) {
-    damageObject(hit, impactSpeed * 9);
-
+  if(hit&&car.hitCD<=0&&impactSpeed>1){
+    damageObject(hit,impactSpeed*9);
     damageCar(car,impactSpeed,hit.x-car.x,hit.z-car.z);
     if(world.player.car!==car||car.hp<=0)return;
-    car.speed *= hit.hp <= 0 ? 0.72 : -0.15;
-
-    car.vx *= 0.25;
-    car.vz *= 0.25;
-
-    car.hitCD = 0.22;
-    world.shake = 0.28;
-
-    noise(0.18, 0.15);
+    car.hitCD=.22;
+    world.shake=.28;
+    noise(.18,.15);
+  }
+  if(contact&&(!hit||hit.hp>0)){
+    // Slow contact is still solid but not destructive. Resolve the incoming
+    // normal component even during cooldown, so repeated acceleration
+    // against a barrier cannot build up invisible speed or jerk backwards.
+    const response=collisionVelocity(car.vx,car.vz,contact.nx,contact.nz,impactSpeed>2?.15:0);
+    car.vx=response.vx;car.vz=response.vz;
+    const projected=car.vx*Math.sin(car.angle)+car.vz*Math.cos(car.angle);
+    car.speed=Math.max(-spec.top,Math.min(spec.top,projected));
+  }else if(hit){
+    car.speed*=.72;car.vx*=.72;car.vz*=.72;
   }
 
   for (const z of world.zombies) {
     if (z.hp <= 0) continue;
 
-    if (Math.hypot(z.x - car.x, z.z - car.z) < 1.65 && impactSpeed > 3.5) {
-      z.hp -= impactSpeed * 17;
+    if (Math.hypot(z.x - car.x, z.z - car.z) < 1.65 && travelSpeed > 3.5) {
+      z.hp -= travelSpeed * 17;
 
       z.kx = car.vx;
       z.kz = car.vz;
@@ -279,17 +295,6 @@ export function updateDriving(dt: number) {
   if (car.hp <= 0) explodeCar(car);
 }
 
-// Project a nearby car into this car's local axes. Separate on retreat so
-// a pair that loads touching can still back away.
-function bodyHit(a:Car,b:Car,dx:number,dz:number){
-  const px=b.x-a.x,pz=b.z-a.z;
-  if(px*dx+pz*dz<=0)return false;
-  const s=Math.sin(a.angle),c=Math.cos(a.angle), da=b.angle-a.angle;
-  const x=(px-dx)*c-(pz-dz)*s,z=(px-dx)*s+(pz-dz)*c;
-  const cross=Math.abs(Math.sin(da)),parallel=Math.abs(Math.cos(da));
-  return Math.abs(x)<.92+.91*parallel+1.82*cross&&
-    Math.abs(z)<1.82+1.82*parallel+.91*cross;
-}
 function detachWheel(car:Car,slot:number,impact:number) {
   if((car.wheelsLost??0)&(1<<slot))return;
   car.wheelsLost=(car.wheelsLost??0)|(1<<slot);

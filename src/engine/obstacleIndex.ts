@@ -22,13 +22,24 @@ export function createObstacleBins<T extends BoundsProp>(objects:readonly T[]){
   return bins;
 }
 const empty:readonly never[]=[];
-export function collisionCandidates<T extends BoundsProp>(owner:object,objects:readonly T[],x:number,z:number,radius:number):readonly T[]{
-  if(radius>pad||radius<0||!Number.isFinite(radius))return objects;
+function indexFor<T extends BoundsProp>(owner:object,objects:readonly T[]):Index<T>{
   let index=cache.get(owner) as Index<T>|undefined;
   if(!index||index.source!==objects||index.count!==objects.length){
     index={source:objects,count:objects.length,bins:createObstacleBins(objects)};
     cache.set(owner,index);
   }
-  return index.bins.get(key(x,z))??empty;
+  return index;
+}
+export function collisionCandidates<T extends BoundsProp>(owner:object,objects:readonly T[],x:number,z:number,radius:number):readonly T[]{
+  if(radius>pad||radius<0||!Number.isFinite(radius))return objects;
+  return indexFor(owner,objects).bins.get(key(x,z))??empty;
+}
+export function collisionBoundsCandidates<T extends BoundsProp>(owner:object,objects:readonly T[],
+  minX:number,minZ:number,maxX:number,maxZ:number):readonly T[]{
+  const index=indexFor(owner,objects),out=new Set<T>();
+  for(let i=Math.floor(minX/size);i<=Math.floor(maxX/size);i++)
+    for(let j=Math.floor(minZ/size);j<=Math.floor(maxZ/size);j++)
+      for(const o of index.bins.get(i+","+j)??empty)out.add(o);
+  return [...out];
 }
 export function invalidateObstacleIndex(owner:object){cache.delete(owner);}

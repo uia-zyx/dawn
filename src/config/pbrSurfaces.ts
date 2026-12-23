@@ -38,3 +38,45 @@ export function inferSurface(color:number,w:number,h:number,d:number):SurfaceFam
   if(spread<32&&thin<.29&&max<146)return "metal";
   return "concrete";
 }
+
+const clamp01=(v:number)=>Math.max(0,Math.min(1,v));
+const smoothstep=(a:number,b:number,v:number)=>{
+  const t=clamp01((v-a)/(b-a));return t*t*(3-2*t);
+};
+/** World-surface weather and roughness filtering. A roof gathers more rain
+ * than an underside; glazed surfaces absorb little while porous stone
+ * darkens. At distance unresolved micro-facets widen the specular lobe
+ * instead of turning a wet roof or car into a sparkling mirror.
+ * Parameters remain per-instance: no new textures, batches or passes. */
+export const materialResponseCoefficients={
+  mist:.16,roughWet:.54,minimumRoughness:.12,
+  variance:1.75,glossVariance:.012,
+  poreDark:.20,cleanDark:.028,
+  footprintBegin:.018,footprintEnd:.11,
+} as const;
+const q=materialResponseCoefficients;
+export function materialResponse(spec:Spec,wetness:number,normalY:number,footprint:number){
+  const [dry,metal,relief,response]=spec;
+  const wet=clamp01(wetness)*(q.mist+(1-q.mist)*smoothstep(-.05,.86,normalY));
+  const visibility=1-smoothstep(q.footprintBegin,q.footprintEnd,Math.max(0,footprint));
+  const smooth=Math.max(q.minimumRoughness,dry-response*wet*q.roughWet);
+  const variance=(1-visibility)*(relief*q.variance+q.glossVariance*(1-dry));
+  const roughness=Math.min(.99,Math.sqrt(smooth*smooth+variance));
+  const pores=smoothstep(.011,.042,relief)*(1-.9*metal);
+  const absorption=1-wet*(q.cleanDark+q.poreDark*pores);
+  return {roughness,metallic:metal,absorption,normalStrength:visibility*(1-.31*wet),wet};
+}
+// Same equations and coefficients as the audited pure materialResponse.
+// Shader returns roughness, linear albedo transmission and micro-normal strength.
+export const materialResponseGLSL=/* glsl */`
+  vec3 dawnMaterialResponse(vec4 spec,float wetness,float normalY,float footprint){
+    float wet=clamp(wetness,0.,1.)*(${q.mist}+${1-q.mist}*smoothstep(-.05,.86,normalY));
+    float visibility=1.-smoothstep(${q.footprintBegin},${q.footprintEnd},max(0.,footprint));
+    float smoothR=max(${q.minimumRoughness},spec.x-spec.w*wet*${q.roughWet});
+    float variance=(1.-visibility)*(spec.z*${q.variance}+${q.glossVariance}*(1.-spec.x));
+    float roughness=min(.99,sqrt(smoothR*smoothR+variance));
+    float pores=smoothstep(.011,.042,spec.z)*(1.-.9*spec.y);
+    float absorption=1.-wet*(${q.cleanDark}+${q.poreDark}*pores);
+    return vec3(roughness,absorption,visibility*(1.-.31*wet));
+  }
+`;

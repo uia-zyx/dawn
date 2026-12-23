@@ -1,8 +1,9 @@
-import {collisionCandidates,invalidateObstacleIndex} from "./obstacleIndex";
-import {doorBlocks} from "./doorGeometry";
+import {collisionCandidates,collisionBoundsCandidates,invalidateObstacleIndex} from "./obstacleIndex";
+import {doorBlocks,doorLeaf,doorPosts} from "./doorGeometry";
 import {doorProgress,doorSide} from "./doorState";
 import { cityDrivers } from "../systems/cityLife";
 import { peaceful } from "../config/episode";
+import {vehicleHull,boxBounds,sweepHull,type HullContact,type Box2} from "../config/vehicleSweep";
 import { carBlocksStep, carOverlaps } from "./carFootprint";
 import { collect } from "../systems/search";
 import { atBuilding, ruinKey } from "./region";
@@ -54,6 +55,30 @@ export function obstacleAt(x: number, z: number, radius = 0.4, floor = world.flo
   }
 
   return null;
+}
+
+/** Swept full bumper/side envelope vs actual solid Props. Nearby chunks
+ * share the broad-phase index used by walking collision. Door leaves follow
+ * their animated hinge rather than blocking a closed rectangle forever. */
+export function vehicleWorldContact(car:Car,dx:number,dz:number):{prop:Prop;contact:HullContact}|null{
+  if(Math.abs(dx)+Math.abs(dz)<1e-8)return null;
+  const hull=vehicleHull(car),bounds=boxBounds(hull,dx,dz),floor=1;
+  let best:{prop:Prop;contact:HullContact}|null=null;
+  for(let cx=Math.floor((bounds.minX-4.5)/CHUNK);cx<=Math.floor((bounds.maxX+4.5)/CHUNK);cx++)
+    for(let cz=Math.floor((bounds.minZ-4.5)/CHUNK);cz<=Math.floor((bounds.maxZ+4.5)/CHUNK);cz++){
+      const chunk=chunks.get(cx+","+cz);if(!chunk)continue;
+      for(const o of collisionBoundsCandidates(chunk,chunk.objects,bounds.minX,bounds.minZ,bounds.maxX,bounds.maxZ)){
+        if((o.floor&&o.floor!==floor)||o.hp<=0||(o.type!=="door"&&world.openDoors.has(o.id)))continue;
+        const boxes:Box2[]=o.type==="door"?
+          [doorLeaf(o,doorSide(o),doorProgress(o)),...doorPosts(o)].map(q=>({x:q.x,z:q.z,angle:q.angle,halfW:q.w*.5,halfD:q.d*.5})):
+          [{x:o.x,z:o.z,angle:0,halfW:o.w*.5,halfD:o.d*.5}];
+        for(const box of boxes){
+          const contact=sweepHull(hull,box,dx,dz);
+          if(contact&&(!best||contact.time<best.contact.time))best={prop:o,contact};
+        }
+      }
+    }
+  return best;
 }
 
 // A wreck has a physical hull even if it can't be entered or repaired.

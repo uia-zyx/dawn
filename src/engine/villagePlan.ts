@@ -1,8 +1,10 @@
 import { settlementName } from "./settlementNames";
-import { dist } from "./math";
 import type { Point } from "./types";
 import { sample } from "./scenery";
 export const sectorSpan=1024;
+/** Village homes are 11m square; an axis-aligned 2m lane is needed
+ * between their walls, not merely a centre-to-centre circular gap. */
+export const villageHouseClearance=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z))>=13;
 export type Village={ id:string; name:string; camp:Point; houses:Point[]; };
 export function planVillage(seed:number,a:number,b:number,hub:Point,ok:(p:Point,r:number)=>boolean):Village|undefined{
   const id=a+","+b;
@@ -16,7 +18,7 @@ export function planVillage(seed:number,a:number,b:number,hub:Point,ok:(p:Point,
       const t=angle+i*Math.PI/3+sample(seed,a,b,i+321)*.30;
       const r=14+sample(seed,a,b,i+328)*7;
       const p={x:Math.floor(camp.x+Math.cos(t)*r)+.5,z:Math.floor(camp.z+Math.sin(t)*r)+.5};
-      if(ok(p,7)&&houses.every(h=>dist(h,p)>12))houses.push(p);
+      if(ok(p,7)&&houses.every(h=>villageHouseClearance(h,p)))houses.push(p);
     }
     if(houses.length>=3)return {id,name:settlementName(seed,a,b,"village"),camp,houses};
   }

@@ -1,0 +1,253 @@
+{
+  "stage": 7,
+  "base": "988ce2c88b343b47231cfe6ed1baa66492476ac1",
+  "description": "Deterministic CPU function and data checks; not full played games or FPS measurements.",
+  "integratedChecks": 1251470,
+  "integratedViolations": 0,
+  "additionalConsideredChecksNotIntegrated": 270464,
+  "domains": {
+    "materials": {
+      "method": "deterministic CPU material response/texture audit; no FPS measurement or full gameplay runs",
+      "counts": {
+        "brdf": 270336,
+        "textureTexels": 147456,
+        "tileSamples": 18432,
+        "total": 436224
+      },
+      "atlas": {
+        "size": 128,
+        "layers": 9,
+        "maxNormalLengthError": 0.0038675327301611606,
+        "maxTileDifference": 4.007905118896815e-14
+      },
+      "oldGlossBelowFloor": 19968,
+      "newGlossBelowFloor": 0,
+      "fullyUnresolvedNormals": 146432,
+      "violations": 0,
+      "families": {
+        "concrete": {
+          "cases": 24576,
+          "roughMin": 0.6779999999999999,
+          "roughMax": 0.881770945314031,
+          "absorptionMin": 0.7743899835520796,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.6779999999999999,
+          "previousRoofWetRoughness": 0.624
+        },
+        "stone": {
+          "cases": 24576,
+          "roughMin": 0.618,
+          "roughMax": 0.8523731577190826,
+          "absorptionMin": 0.772,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.618,
+          "previousRoofWetRoughness": 0.5640000000000001
+        },
+        "brick": {
+          "cases": 24576,
+          "roughMin": 0.7504,
+          "roughMax": 0.9158820884808262,
+          "absorptionMin": 0.7915763821288309,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.7504,
+          "previousRoofWetRoughness": 0.7072
+        },
+        "wood": {
+          "cases": 24576,
+          "roughMin": 0.6004,
+          "roughMax": 0.7695063352565721,
+          "absorptionMin": 0.8210080896915176,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.6004,
+          "previousRoofWetRoughness": 0.5572
+        },
+        "metal": {
+          "cases": 24576,
+          "roughMin": 0.17479999999999998,
+          "roughMax": 0.40937757632777105,
+          "absorptionMin": 0.972,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.17479999999999998,
+          "previousRoofWetRoughness": 0.1064
+        },
+        "paintedMetal": {
+          "cases": 24576,
+          "roughMin": 0.2032,
+          "roughMax": 0.4535857140607495,
+          "absorptionMin": 0.972,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.2032,
+          "previousRoofWetRoughness": 0.1276
+        },
+        "glass": {
+          "cases": 24576,
+          "roughMin": 0.12,
+          "roughMax": 0.1779606698121807,
+          "absorptionMin": 0.972,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.12,
+          "previousRoofWetRoughness": 0.085
+        },
+        "fabric": {
+          "cases": 24576,
+          "roughMin": 0.8722,
+          "roughMax": 0.9220520592678051,
+          "absorptionMin": 0.9713890772380921,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.8722,
+          "previousRoofWetRoughness": 0.8596
+        },
+        "rubber": {
+          "cases": 24576,
+          "roughMin": 0.9114,
+          "roughMax": 0.9756177530160057,
+          "absorptionMin": 0.9524236178711691,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.9114,
+          "previousRoofWetRoughness": 0.8952
+        },
+        "soil": {
+          "cases": 24576,
+          "roughMin": 0.842,
+          "roughMax": 0.99,
+          "absorptionMin": 0.772,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.842,
+          "previousRoofWetRoughness": 0.8059999999999999
+        },
+        "plastic": {
+          "cases": 24576,
+          "roughMin": 0.5044,
+          "roughMax": 0.5932453118230265,
+          "absorptionMin": 0.972,
+          "roofWet": 1,
+          "undersideWet": 0.16,
+          "roofWetRoughness": 0.5044,
+          "previousRoofWetRoughness": 0.47919999999999996
+        }
+      }
+    },
+    "physics": {
+      "suite": "physics",
+      "seed": "integer hash: 0x9e3779b1 / 0x85ebca6b",
+      "cases": 265005,
+      "failures": 0,
+      "elapsedMs": 20514.133708,
+      "report": {
+        "sweptContacts": {
+          "cases": 53001,
+          "failures": 0,
+          "firstFailures": [],
+          "metrics": {
+            "contacts": 8882,
+            "initiallyOverlapping": 7300,
+            "legacyFalseBlocks": 97
+          }
+        },
+        "rotationalConsistency": {
+          "cases": 53001,
+          "failures": 0,
+          "firstFailures": [],
+          "metrics": {
+            "contacts": 10394
+          }
+        },
+        "motion": {
+          "cases": 53001,
+          "failures": 0,
+          "firstFailures": [],
+          "metrics": {
+            "brakeHold": 53001,
+            "normalImpact": 26365
+          }
+        },
+        "wetTerrain": {
+          "cases": 53001,
+          "failures": 0,
+          "firstFailures": [],
+          "metrics": {
+            "stuck": 8638,
+            "deepMud": 16428,
+            "flooded": 7738
+          }
+        },
+        "fuelAndSuspension": {
+          "cases": 53001,
+          "failures": 0,
+          "firstFailures": [],
+          "metrics": {
+            "refuels": 52943
+          }
+        }
+      }
+    },
+    "perf": {
+      "selected": "chunk eviction ownership only",
+      "integratedScenarios": 278784,
+      "eviction": {
+        "occupancyMasks": 256,
+        "vertexComparisons": 278784,
+        "baselineOwnershipQueries": 303840,
+        "optimizedOwnershipQueries": 1280,
+        "baselineMs": 3213.826315000011,
+        "optimizedMs": 987.2720059999938,
+        "exactMismatches": 0
+      },
+      "consideredNotIntegrated": {
+        "plotIndex": {
+          "chunks": 128,
+          "vertices": 139392,
+          "centers": 131072,
+          "generatedSeeds": 2,
+          "contexts": 8,
+          "fullHeightCandidates": 340857,
+          "indexedHeightCandidates": 301121,
+          "fullCenterCandidates": 259072,
+          "indexedCenterCandidates": 152128,
+          "fullLandscapeCandidates": 226512,
+          "indexedLandscapeCandidates": 167264,
+          "baselineHeightMs": 1461.2863800000268,
+          "indexHeightMs": 1861.7436890000172,
+          "baselineCenterMs": 1096.5002600000516,
+          "indexCenterMs": 571.7352200000241,
+          "baselineLandscapeMs": 2348.1949790000217,
+          "indexLandscapeMs": 966.5820739999108,
+          "indexBuildMs": 28.906625000032363,
+          "exactMismatches": 0
+        },
+        "reason": "Fair isolated query audit improved center and landscape but height pass was slower; no completed browser A/B under concurrent load. Retained conservative eviction-only change to avoid uncertain full-frame regression."
+      },
+      "browser": "Dev-browser profiling attempted; no completed paired A/B. Do not interpret JavaScript ownership benchmark as game FPS. Integrated browser entry smoke delegated to root."
+    },
+    "layout": {
+      "variantPairs": 262144,
+      "infraEvery": 29,
+      "infrastructurePlans": 9040,
+      "actualGeneratorCalls": 271457,
+      "villages": 262144,
+      "houses": 1375820,
+      "infrastructure": 44691,
+      "poles": 439401,
+      "spans": 430212,
+      "housePairs": 3008626,
+      "violations": 0,
+      "repeatedPlans": 273,
+      "profiles": [
+        65536,
+        65536,
+        65536,
+        65536
+      ]
+    }
+  }
+}

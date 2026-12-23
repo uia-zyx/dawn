@@ -380,6 +380,9 @@ export class EnvironmentSurface extends MaterialPluginBase{
       return code;
     }
     return this.diffuse(common+mineralSamplingGLSL,`
+        // Animated pixel models supply their own local-space colour ramp.
+        // Skip the otherwise discarded three world-space grain reads.
+        if(dawnPixelLocal.w<.5){
         vec3 norm=abs(normalW);
         // world-space masonry, wood, car and clothing grain; restrained on
         // animated models so skin and costumes keep their intended colours.
@@ -392,7 +395,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
         float cement=(1.-smoothstep(.06,.22,chroma))*smoothstep(.14,.37,max(baseColor.r,max(baseColor.g,baseColor.b)));
         float rough=(grain.b-.5)*.06+(broad-.5)*.05+(materials.g-.5)*.22*cement;
         baseColor.rgb*=1.+rough*${artDirection.hardSurfaceDetail}*dawnDetailVisibility(point*.87);
-        baseColor.rgb*=1.-dawnSurfaceParams.y*.065*smoothstep(.42,.88,norm.y);
+        }
       `);
   }
 }

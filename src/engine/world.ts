@@ -1,3 +1,4 @@
+import {dropUnownedCorners} from "./chunkEviction";
 import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife";
 import {requestTerrain,takeTerrain,clearTerrainPrefetch,terrainAvailability} from "./terrainPrefetch";
 import {gradeWidth} from "./groundProfile";
@@ -1414,13 +1415,7 @@ export function updateWorld(prefetch=false,paintDeferred=false,collisionOnly=fal
         chunk.batch?.dispose();
         chunks.delete(key);finishPendingChunk(key);
         dropRoadCuts(key);
-        for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
-          const px=chunk.x0+i,pz=chunk.z0+j;
-          const vx=Math.floor(px/32),vz=Math.floor(pz/32);
-          const xOwners=i===0||i===32?[vx-1,vx]:[vx];
-          const zOwners=j===0||j===32?[vz-1,vz]:[vz];
-          if(!xOwners.some(a=>zOwners.some(b=>chunks.has(a+","+b)))) heights.delete(cell(px,pz));
-        }
+        dropUnownedCorners(x,z,CHUNK,(a,b)=>chunks.has(a+","+b),(px,pz)=>heights.delete(cell(px,pz)));
 
       }
     }

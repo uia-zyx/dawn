@@ -597,8 +597,27 @@ export function expandAround(p: Point) {
           sites.push(site);owner.sites.push(site);indexedSites.add(site);
         }
       }
-      const infra=planInfrastructure(seedKey(regionSeed),a,b,hub,ends,owner.sites,shore,
-        (x,z,width)=>onHighway(x,z,hub,ends,width));
+      // Infrastructure must avoid local access routes and sidewalks as well
+      // as highways. Index only this sector's roads: placement must remain
+      // identical regardless of which neighbours have been streamed.
+      const infrastructureRoads=new Map<string,Point[]>();
+      for(const p of owner.roads){
+        const tag=key(p.x,p.z),list=infrastructureRoads.get(tag);
+        if(list)list.push(p);else infrastructureRoads.set(tag,[p]);
+      }
+      const roadNear=(x:number,z:number,r:number)=>{
+        for(let i=Math.floor((x-r)/16);i<=Math.floor((x+r)/16);i++)
+          for(let j=Math.floor((z-r)/16);j<=Math.floor((z+r)/16);j++){
+            const list=infrastructureRoads.get(i+","+j);if(!list)continue;
+            for(const p of list)if(Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r)return true;
+          }
+        return false;
+      };
+      const localRoad=(x:number,z:number,r:number)=>roadNear(x,z,r+1.7);
+      const protectedPlaces=[...owner.sites,...(village?[{...village.camp,radius:7}]:[]),
+        ...(urbanDistricts.get(id)?.parks??[])];
+      const infra=planInfrastructure(seedKey(regionSeed),a,b,hub,ends,protectedPlaces,shore,
+        (x,z,width)=>onHighway(x,z,hub,ends,width),localRoad);
       powerDistricts.set(id,{poles:infra.poles,spans:infra.spans,cables:bucketCables(infra.spans)});
       for(const p of infra.places){
         const def=infrastructureTypes[p.infrastructure];
@@ -610,10 +629,10 @@ export function expandAround(p: Point) {
           onHighway(p.x,p.z,hub,ends,r*1.45+13)||mountainAt(p.x,p.z))return false;
         for(const u of [-1,-.5,0,.5,1])for(const v of [-1,-.5,0,.5,1]){
           const x=p.x+u*r,z=p.z+v*r;
-          if(shore(x,z)<5||owner.roads.some(q=>Math.abs(q.x-x)<5&&Math.abs(q.z-z)<5))return false;
+          if(shore(x,z)<5||roadNear(x,z,5))return false;
         }
         // Keep access paths intact even if a lane crosses between the samples.
-        return !owner.roads.some(q=>Math.max(Math.abs(q.x-p.x),Math.abs(q.z-p.z))<r+6);
+        return !roadNear(p.x,p.z,r+6);
       });
       if(complex){
         const site:Site={...complex,kind:complex.compound==="shelter"?3:17,

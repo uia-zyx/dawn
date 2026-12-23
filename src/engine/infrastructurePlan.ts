@@ -12,7 +12,7 @@ export const infrastructureTypes = {
 } as const;
 
 export type InfrastructureKind = keyof typeof infrastructureTypes;
-type Place = Point & { radius: number; infrastructure: InfrastructureKind };
+export type Place = Point & { radius: number; infrastructure: InfrastructureKind };
 export type Pole = Point;
 export type Span = { a: Pole; b: Pole };
 export type Cable = { a: Point & { y: number }; b: Point & { y: number } };
@@ -20,12 +20,26 @@ type Occupied = Point & { radius: number; floors?:number };
 
 const distance = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.z-b.z);
 const sameAxis = (a:Point,b:Point) => Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z));
+/** Actual auxiliary footprints beside a settlement. The runways and
+ * antennas are rendered beyond the nominal house radius. */
+export function infrastructureClearance(p:Place,q:Point,margin=0){
+  if(sameAxis(p,q)<p.radius+margin)return false;
+  const {x,z}=p;
+  switch(p.infrastructure){
+    case "airfield":return !(q.x>x+8-margin&&q.x<x+23+margin&&Math.abs(q.z-z)<38+margin);
+    case "radio":case "cell":return !((Math.abs(q.x-x-p.radius-2.25)<.73+margin)&&(Math.abs(q.z-z+2.5)<.73+margin));
+    case "water":return !(Math.abs(q.x-x-p.radius-2.4)<.93+margin&&Math.abs(q.z-z+1.6)<.85+margin);
+    case "depot":return !(Math.abs(q.x-x+p.radius+3.1)<2.3+margin&&Math.abs(q.z-z+1)<2.63+margin);
+    default:return true;
+  }
+}
 const grid = (p:Point) => ({x:Math.floor(p.x)+.5,z:Math.floor(p.z)+.5});
 
 export function planInfrastructure(
   seed:number, a:number, b:number, hub:Point, ends:readonly Point[],
   occupied:readonly Occupied[], shore:(x:number,z:number)=>number,
   nearRoad:(x:number,z:number,width:number)=>boolean,
+  localRoad:(x:number,z:number,width:number)=>boolean=nearRoad,
 ) {
   const dry = (p:Point, radius:number, min:number) => {
     for(const dx of [-radius,0,radius])for(const dz of [-radius,0,radius])
@@ -50,6 +64,7 @@ export function planInfrastructure(
       if(Math.abs(position.x-a*sectorSize)>sectorSize*.5-def.gap-14 ||
          Math.abs(position.z-b*sectorSize)>sectorSize*.5-def.gap-14 ||
          nearRoad(position.x,position.z,def.gap+8) ||
+         localRoad(position.x,position.z,def.gap+5) ||
          !dry(position,infrastructure==="airfield"?32:Math.ceil(def.radius+2),1.6) ||
          occupied.some(q=>sameAxis(q,position)<q.radius+def.gap+8) ||
          places.some(q=>sameAxis(q,position)<def.gap+infrastructureTypes[q.infrastructure].gap+9))continue;
@@ -65,6 +80,7 @@ export function planInfrastructure(
 
   // Each pair of adjacent hubs owns exactly one line. Footings go only on
   // dry ground. A line may cross a narrow river between two sound poles.
+  const poleKeys=new Set<string>();
   for(const end of ends.slice(0,2)){
     const d = distance(hub,end), count=Math.ceil(d/44);
     const dx = (end.z-hub.z)/d, dz = -(end.x-hub.x)/d;
@@ -74,7 +90,8 @@ export function planInfrastructure(
       const off = i===0||i===count ? {x:7,z:7} : {x:dx*7,z:dz*7};
       let next=grid({x:p.x+off.x,z:p.z+off.z});
       const footing=(q:Pole)=>dry(q,1,1.3)&&
-        !occupied.some(site=>sameAxis(site,q)<site.radius+1.4);
+        !occupied.some(site=>sameAxis(site,q)<site.radius+1.4)&&
+        places.every(site=>infrastructureClearance(site,q,1.4))&&!localRoad(q.x,q.z,4.35);
       if(!footing(next)&&i>0&&i<count)
         next=grid({x:p.x-off.x,z:p.z-off.z});
       if(!footing(next))continue;
@@ -88,7 +105,8 @@ export function planInfrastructure(
         });
         if(!blocked)spans.push({a:last,b:next});
       }
-      poles.push(next);
+      const key=next.x+","+next.z;
+      if(!poleKeys.has(key)){poleKeys.add(key);poles.push(next);}
       last=next;
     }
   }
