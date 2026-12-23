@@ -1,3 +1,4 @@
+import {canopyFocus,canopyRevealGLSL} from "../config/canopyReveal";
 import { materialDomainGLSL } from "../config/materialDomain";
 import { artDirection,artDetailGLSL } from "../config/artDirection";
 import { normalAtlas, materialNormalGLSL } from "./materialNormals";
@@ -66,9 +67,10 @@ export class EnvironmentSurface extends MaterialPluginBase{
   getSamplers(a:string[]){a.push("dawnSurfaceDetail");if(this.mineralMap)a.push("dawnMineralMap");if(this.groundNormalMap)a.push("dawnNormalHeightMap");}
   getUniforms(){
     return {ubo:[{name:"dawnSurfaceParams",size:4,type:"vec4"},
-      ...(this.kind==="earth"&&this.physical?[{name:"dawnWeatherFrost",size:1,type:"float"}]:[])],
+      ...(this.kind==="earth"&&this.physical?[{name:"dawnWeatherFrost",size:1,type:"float"}]:[]),
+      ...(this.kind==="plant"?[{name:"dawnCanopyFocus",size:4,type:"vec4"}]:[])],
       vertex:"uniform vec4 dawnSurfaceParams;",
-      fragment:"uniform vec4 dawnSurfaceParams;"+(this.kind==="earth"&&this.physical?"uniform float dawnWeatherFrost;":"")};
+      fragment:"uniform vec4 dawnSurfaceParams;"+(this.kind==="earth"&&this.physical?"uniform float dawnWeatherFrost;":"")+(this.kind==="plant"?"uniform vec4 dawnCanopyFocus;":"")};
   }
   bindForSubMesh(b:UniformBuffer){
     const active=world.state==="playing";
@@ -76,6 +78,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
       active?world.groundWetness:0,reduced.matches||!active?0:1,this.low?0:1);
     if(this.kind==="earth"&&this.physical)
       b.updateFloat("dawnWeatherFrost",active?sky.snow*Math.max(0,Math.min(1,(2-world.air)/6)):0);
+    if(this.kind==="plant")b.updateFloat4("dawnCanopyFocus",canopyFocus.x,canopyFocus.y,canopyFocus.z,active&&canopyFocus.active?1:0);
     b.setTexture("dawnSurfaceDetail",this.detailMap);
     if(this.mineralMap)b.setTexture("dawnMineralMap",this.mineralMap);
     if(this.groundNormalMap)b.setTexture("dawnNormalHeightMap",this.groundNormalMap);
@@ -372,6 +375,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           normalW=n;
         }
       `);
+      code.CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR=canopyRevealGLSL;
       if(this.physical){
         code.CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS=
           "metallicRoughness=vec2(0.,dawnPlantRoughness);";

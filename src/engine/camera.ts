@@ -1,4 +1,5 @@
 import { cameraHeight, cameraDepth, cameraRatio } from "../config/cameraView";
+import {setCanopyFocus} from "../config/canopyReveal";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { playerHeight } from "./stairs";
 import { elevation } from "../engine/region";
@@ -29,8 +30,10 @@ export function updateCamera(dt: number, instant = false) {
 
   camera.position.x += (targetX + sx - camera.position.x) * smooth;
 
+  const ground=elevation(targetX,targetZ);
+  setCanopyFocus(world.player.x,ground+height+.93,world.player.z,!world.player.car);
   camera.position.y +=
-    (cameraHeight + height + heightPullback + elevation(targetX, targetZ) - camera.position.y) *
+    (cameraHeight + height + heightPullback + ground - camera.position.y) *
     smooth;
 
   camera.position.z += (targetZ + cameraDepth + heightPullback * cameraRatio + sz - camera.position.z) * smooth;
