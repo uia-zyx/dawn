@@ -31,21 +31,21 @@ export function citySurfaceSubtype(surface:UrbanSurface|undefined) {
 export const urbanGroundGLSL=/* glsl */`
   // Distinct mineral atlas channels. The second sample is rotated and
   // differently scaled, breaking periodic motifs at gameplay zoom.
-  float dawnUrbanToning(vec2 p,vec2 unwarped,float type,float wet){
-    vec3 fine=texture2D(dawnMineralMap,dawnRotate(p)*.89).rgb;
-    vec3 coarse=texture2D(dawnMineralMap,dawnRotate(p)*.19+vec2(.19,.67)).rgb;
-    float asphalt=smoothstep(.025,.12,type)*(1.-smoothstep(.24,.38,type));
-    float stone=smoothstep(.40,.54,type)*(1.-smoothstep(.84,.91,type));
-    float deck=smoothstep(.23,.335,type)*(1.-smoothstep(.39,.50,type));
-    float paint=smoothstep(.89,.96,type);
-    float plaza=smoothstep(.65,.74,type);
+  float dawnUrbanToning(vec2 p,vec2 unwarped,float surfaceType,float wet,vec2 dx,vec2 dy,vec2 worldDX,vec2 worldDY){
+    vec3 fine=textureGrad(dawnMineralMap,dawnRotate(p)*.89,dawnRotate(dx)*.89,dawnRotate(dy)*.89).rgb;
+    vec3 coarse=textureGrad(dawnMineralMap,dawnRotate(p)*.19+vec2(.19,.67),dawnRotate(dx)*.19,dawnRotate(dy)*.19).rgb;
+    float asphalt=smoothstep(.025,.12,surfaceType)*(1.-smoothstep(.24,.38,surfaceType));
+    float stone=smoothstep(.40,.54,surfaceType)*(1.-smoothstep(.84,.91,surfaceType));
+    float deck=smoothstep(.23,.335,surfaceType)*(1.-smoothstep(.39,.50,surfaceType));
+    float paint=smoothstep(.89,.96,surfaceType);
+    float plaza=smoothstep(.65,.74,surfaceType);
     // Only actual small paving stones have joints. Large cast concrete
     // slabs and asphalt never inherit a grid. Existing curb/slab joints
     // are modeled by streetPatches and do not need a second shader grid.
     vec2 grid=unwarped/vec2(.76,.49);
     grid.x+=mod(floor(grid.y),2.)*.5;
     vec2 edges=min(fract(grid),1.-fract(grid));
-    vec2 aa=clamp(fwidth(grid),vec2(.009),vec2(.14));
+    vec2 aa=clamp((abs(worldDX)+abs(worldDY))/vec2(.76,.49),vec2(.009),vec2(.14));
     float joints=max(1.-smoothstep(.012,.012+aa.x,edges.x),
                      1.-smoothstep(.012,.012+aa.y,edges.y));
     float concrete=((fine.g-.5)*.23+(coarse.g-.5)*.20)*${artDirection.hardSurfaceDetail}-joints*plaza*.045;
@@ -55,5 +55,5 @@ export const urbanGroundGLSL=/* glsl */`
   }
 `;
 export const urbanGroundDiffuseGLSL=/* glsl */`
-  if(sealed>.015)baseColor.rgb*=1.+sealed*dawnUrbanToning(point,vPositionW.xz,cover.y,dawnSurfaceParams.y);
+  if(sealed>.015)baseColor.rgb*=1.+sealed*dawnUrbanToning(point,vPositionW.xz,cover.y,dawnSurfaceParams.y,groundDX,groundDY,groundPx.xz,groundPy.xz);
 `;

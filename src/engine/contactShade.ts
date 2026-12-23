@@ -57,7 +57,7 @@ class ContactShade extends MaterialPluginBase{
       if(max(dawnContactGains.x,dawnContactGains.y)>.001){
         vec2 contactUv=(vPositionW.xz-dawnContactParams.xy)*dawnContactParams.z;
         if(all(greaterThan(contactUv,vec2(0.)))&&all(lessThan(contactUv,vec2(1.)))){
-          vec3 aocc=texture2D(dawnContactMap,contactUv).rgb;
+          vec3 aocc=textureLod(dawnContactMap,contactUv,0.).rgb;
           float heightOver=max(0.,vPositionW.y-(dawnContactParams.w+aocc.b*64.));
           float grounded=1.-smoothstep(.35,2.4,heightOver);
           float canopy=1.-smoothstep(.65,3.8,heightOver);

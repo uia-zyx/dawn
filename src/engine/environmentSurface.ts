@@ -148,6 +148,9 @@ export class EnvironmentSurface extends MaterialPluginBase{
         vec4 cover=clamp(dawnSurfaceV,0.,1.);
         DawnDomain mappedGround=dawnDomain(vPositionW.xz);
         vec2 point=mappedGround.uv;
+        // Uniform derivatives feed the conditional mip-filtered samples.
+        vec3 groundPx=dFdx(vPositionW),groundPy=dFdy(vPositionW);
+        vec2 groundDX=dFdx(point),groundDY=dFdy(point);
         vec3 grain=texture2D(dawnSurfaceDetail,point*.74).rgb;
         // Stable aperiodic pigment shared with actual grass geometry.
         float dawnMottle=mappedGround.tone;
@@ -162,13 +165,13 @@ export class EnvironmentSurface extends MaterialPluginBase{
         // centimetre detail even where there are no grass cards.
         float soilGrain=0.,soilFines=0.;
         if(dirt>.015){
-          soilGrain=texture2D(dawnMineralMap,dawnRotate(point)*1.37+vec2(.17,.61)).r-.5;
-          soilFines=texture2D(dawnMineralMap,point.yx*2.38+vec2(.63,.19)).g-.5;
+          soilGrain=textureGrad(dawnMineralMap,dawnRotate(point)*1.37+vec2(.17,.61),dawnRotate(groundDX)*1.37,dawnRotate(groundDY)*1.37).r-.5;
+          soilFines=textureGrad(dawnMineralMap,point.yx*2.38+vec2(.63,.19),groundDX.yx*2.38,groundDY.yx*2.38).g-.5;
         }
         float earthTone=1.+(dawnMottle-.5)*(.17*turf+.075*dirt+.05*rough)
           +(blades*.20*turf+(soilGrain*.17+soilFines*.11)*dirt*detailVisibility)*${artDirection.groundDetail};
         if(rough>.015) {
-          float rock=dawnRockDetail(vPositionW,normalize(normalW),point,dawnMottle);
+          float rock=dawnRockDetail(vPositionW,normalize(normalW),point,dawnMottle,groundPx,groundPy,groundDX,groundDY);
           // Preserve snow highlights without turning the snow into granite.
           float pale=smoothstep(.57,.84,min(baseColor.r,min(baseColor.g,baseColor.b)));
           earthTone+=rough*rock*mix(1.,.32,pale)*${artDirection.hardSurfaceDetail};
@@ -221,13 +224,13 @@ export class EnvironmentSurface extends MaterialPluginBase{
           `:""}
           float ashDust=.5;
           if(scorch>.003){
-            float ashGrit=texture2D(dawnMineralMap,dawnRotate(point)*1.92+vec2(.19,.57)).r;
-            ashDust=texture2D(dawnSurfaceDetail,point.yx*1.41+vec2(.73,.11)).b;
-            float ashPatch=texture2D(dawnMineralMap,point*.54+vec2(.38,.23)).g;
+            float ashGrit=textureGrad(dawnMineralMap,dawnRotate(point)*1.92+vec2(.19,.57),dawnRotate(groundDX)*1.92,dawnRotate(groundDY)*1.92).r;
+            ashDust=textureGrad(dawnSurfaceDetail,point.yx*1.41+vec2(.73,.11),groundDX.yx*1.41,groundDY.yx*1.41).b;
+            float ashPatch=textureGrad(dawnMineralMap,point*.54+vec2(.38,.23),groundDX*.54,groundDY*.54).g;
             // Different scale and rotation for the low-frequency burn
             // deposits: dark charcoal islands among dusty brown soil.
             // Fine ash clumps modulate a small range, never salt-white.
-            float broad=texture2D(dawnSurfaceDetail,dawnRotate(point)*.13+vec2(.31,.67)).r;
+            float broad=textureGrad(dawnSurfaceDetail,dawnRotate(point)*.13+vec2(.31,.67),dawnRotate(groundDX)*.13,dawnRotate(groundDY)*.13).r;
             float deposits=smoothstep(.23,.77,broad*.78+ashPatch*.22);
             vec3 burnt=mix(vec3(.285,.258,.234),vec3(.485,.414,.332),deposits);
             float clumps=smoothstep(.20,.80,ashGrit*.55+ashDust*.45);
@@ -255,7 +258,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
           ${this.groundNormalMap?`
           // DAWN_NORMAL_HEIGHT_TERRAIN: linear mip-filtered normals sampled
           // from semantic height layers. Flat water/snow are not rough rocks.
-          vec3 n=normalize(normalW), px=dFdx(vPositionW),py=dFdy(vPositionW);
+          vec3 n=normalize(normalW),px=groundPx,py=groundPy;
           // DAWN_ORGANIC_TURF: the actual blade-height map drives diffuse,
           // normal and roughness together; the same lookup supplies all three.
           float detailRate=mix(.79,.53,rough);
@@ -314,10 +317,9 @@ export class EnvironmentSurface extends MaterialPluginBase{
           // shimmer, especially on wet roads at grazing view angles.
           dawnTerrainRoughness=clamp(dawnTerrainRoughness+min(.035,length(gradient)*.045),.23,.99);
           `:`
-          if(dawnSurfaceParams.w>.5){
-            float detail=stone*(.009*dirt+.012*turf+.022*rough+.012*sealed)*(1.-snow*.65);
-            normalW=dawnGroundNormal(normalW,vPositionW,detail);
-          }
+          float detail=stone*(.009*dirt+.012*turf+.022*rough+.012*sealed)*(1.-snow*.65);
+          vec3 reliefNormal=dawnGroundNormal(normalW,vPositionW,detail);
+          if(dawnSurfaceParams.w>.5)normalW=reliefNormal;
           `}
         `:""}
       `);
@@ -340,6 +342,11 @@ export class EnvironmentSurface extends MaterialPluginBase{
         float wet=clamp(dawnSurfaceParams.y,0.,1.);
         float matCover=dawnSurfaceV.z;
         dawnPlantRoughness=clamp(mix(.79,.90,matCover)-wet*mix(.24,.12,matCover),.49,.95);
+        #ifdef ALBEDO
+        float bladeLuma=dot(albedoTexture.rgb,vec3(.2126,.7152,.0722));
+        vec3 bladeDX=dFdx(vPositionW),bladeDY=dFdy(vPositionW);
+        float bladeLumaDX=dFdx(bladeLuma),bladeLumaDY=dFdy(bladeLuma);
+        #endif
         if(cardSurface>.5) {
           vec3 n=normalize(normalW);
           // The mat's volume normal belongs to the top of the turf even
@@ -347,14 +354,12 @@ export class EnvironmentSurface extends MaterialPluginBase{
           n.y=abs(n.y);
           n=normalize(n);
           #ifdef ALBEDO
-          float bladeLuma=dot(albedoTexture.rgb,vec3(.2126,.7152,.0722));
-          vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW);
-          vec3 r1=cross(dy,n),r2=cross(n,dx);
-          float denom=dot(dx,r1);
+          vec3 r1=cross(bladeDY,n),r2=cross(n,bladeDX);
+          float denom=dot(bladeDX,r1);
           // Use pigment relief only at a resolved blade scale. Clamp the
           // gradient to avoid noisy sparkles on distant alpha-cutout edges.
           if(abs(denom)>1.e-6){
-            vec3 gradient=sign(denom)*(r1*dFdx(bladeLuma)+r2*dFdy(bladeLuma))/max(abs(denom),1.e-6);
+            vec3 gradient=sign(denom)*(r1*bladeLumaDX+r2*bladeLumaDY)/max(abs(denom),1.e-6);
             float strength=mix(.007,.014,grass)*(1.-wet*.34);
             n=normalize(n-gradient*strength/max(1.,length(gradient)*strength/.20));
           }
@@ -385,20 +390,22 @@ export class EnvironmentSurface extends MaterialPluginBase{
     return this.diffuse(common+mineralSamplingGLSL,`
         // Animated pixel models supply their own local-space colour ramp.
         // Skip the otherwise discarded three world-space grain reads.
-        if(dawnPixelLocal.w<.5){
         vec3 norm=abs(normalW);
         // world-space masonry, wood, car and clothing grain; restrained on
         // animated models so skin and costumes keep their intended colours.
         vec2 point=mix(vPositionW.xy,vPositionW.zy,step(norm.z,norm.x));
         point=mix(point,vPositionW.xz,smoothstep(.42,.88,norm.y));
+        vec2 blockDX=dFdx(point),blockDY=dFdy(point);
+        if(dawnPixelLocal.w<.5){
         DawnDomain mappedBlock=dawnDomain(point);point=mappedBlock.uv;
-        vec3 grain=texture2D(dawnSurfaceDetail,point*.87).rgb;
+        blockDX=mappedBlock.jac*blockDX;blockDY=mappedBlock.jac*blockDY;
+        vec3 grain=textureGrad(dawnSurfaceDetail,point*.87,blockDX*.87,blockDY*.87).rgb;
         float broad=mappedBlock.tone;
-        vec3 materials=texture2D(dawnMineralMap,dawnRotate(point)*.61).rgb;
+        vec3 materials=textureGrad(dawnMineralMap,dawnRotate(point)*.61,dawnRotate(blockDX)*.61,dawnRotate(blockDY)*.61).rgb;
         float chroma=max(baseColor.r,max(baseColor.g,baseColor.b))-min(baseColor.r,min(baseColor.g,baseColor.b));
         float cement=(1.-smoothstep(.06,.22,chroma))*smoothstep(.14,.37,max(baseColor.r,max(baseColor.g,baseColor.b)));
         float rough=(grain.b-.5)*.06+(broad-.5)*.05+(materials.g-.5)*.22*cement;
-        baseColor.rgb*=1.+rough*${artDirection.hardSurfaceDetail}*dawnDetailVisibility(point*.87);
+        baseColor.rgb*=1.+rough*${artDirection.hardSurfaceDetail}*(1.-smoothstep(.018,.11,max(length(blockDX),length(blockDY))*.87));
         }
       `);
   }

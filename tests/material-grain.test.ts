@@ -15,10 +15,20 @@ test("seamless independent channels for granite, concrete and asphalt",()=>{
   for(const s of vals)expect(s.size).toBeGreaterThan(70);
 });
 test("cliffs use three projections; only small plaza pavers get procedural joints",()=>{
-  expect(mineralSamplingGLSL).toContain("dawnRotate(dawnDomain(p.zy).uv)");
+  expect(mineralSamplingGLSL).toContain("dawnDomain(p.zy)");
+  expect(mineralSamplingGLSL).toContain("dawnRotate(d.jac*px.zy)");
   expect(mineralSamplingGLSL).toContain("dawnRotate(warpedXZ)");
-  expect(mineralSamplingGLSL).toContain("dawnRotate(dawnDomain(p.xy).uv)");
+  expect(mineralSamplingGLSL).toContain("dawnDomain(p.xy)");
+  expect(mineralSamplingGLSL).toContain("dawnRotate(d.jac*py.xy)");
   expect(urbanGroundGLSL).toContain("joints*plaza");
   expect(urbanGroundGLSL).toContain("fine.b");
   expect(urbanGroundGLSL).toContain("fine.g");
+});
+
+test("translated GLSL uses explicit mip gradients and no WGSL-reserved macro identifier",()=>{
+  expect(mineralSamplingGLSL).not.toMatch(/\bmacro\b/);
+  expect(mineralSamplingGLSL.match(/textureGrad\(/g)).toHaveLength(3);
+  expect(mineralSamplingGLSL).not.toContain("texture2D(");
+  expect(urbanGroundGLSL.match(/textureGrad\(/g)).toHaveLength(2);
+  expect(urbanGroundGLSL).not.toContain("fwidth(");
 });

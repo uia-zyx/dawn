@@ -46,7 +46,7 @@ export class PixelEntities extends MaterialPluginBase {
         // DAWN_ENTITY_PIXEL_ART: stable, deliberately clustered texels.
         float dawnPixelDither=.5;
         float dawnPixelStrength=0.;
-        if(dawnPixelLocal.w>.5){
+        {
           float vehicle=step(1.5,dawnPixelLocal.w);
           float cellSize=mix(${entityPixelProfiles.human.metres},${entityPixelProfiles.vehicle.metres},vehicle);
           vec3 face=abs(dawnPixelLocalNormal);
@@ -55,8 +55,9 @@ export class PixelEntities extends MaterialPluginBase {
           // Rectilinear texels from model-space volume; reduce contrast when
           // individual texels project below one screen pixel to avoid shimmer.
           vec2 grid=pos/cellSize;
-          vec2 cell=floor(grid+vec2(.5));
           float resolved=1.-smoothstep(.72,1.52,max(fwidth(grid.x),fwidth(grid.y)));
+        if(dawnPixelLocal.w>.5){
+          vec2 cell=floor(grid+vec2(.5));
           // Broad solid colour is the visual language of a real voxel model.
           // Details (seams, windows, face and clothing) are hand-authored
           // geometry, not procedural camouflage on every exposed surface.
@@ -80,6 +81,7 @@ export class PixelEntities extends MaterialPluginBase {
           pigment=clamp(pigment*(mix(1.,shade,resolved)),0.,1.);
           vec3 ramp=floor(pigment*32.+.5)/32.;
           surfaceAlbedo=toLinearSpace(mix(pigment,ramp,${artDirection.entityPigmentBands}));
+        }
         }
       `,
       CUSTOM_FRAGMENT_BEFORE_FOG:`

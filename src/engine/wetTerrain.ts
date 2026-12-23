@@ -59,6 +59,7 @@ export class WetTerrain extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
         // DAWN_NATIVE_WET_BRDF: absorption, puddle roughness and normal
         // change the inputs of Babylon's real PBR BRDF, not the output colour.
+        vec2 wetDX=dFdx(vPositionW.xz),wetDY=dFdy(vPositionW.xz);
         if(dawnWet.x>.012){
           float sealed=clamp(dawnSurfaceV.z,0.,1.);
           float flatGround=smoothstep(.70,.96,normalW.y);
@@ -75,8 +76,8 @@ export class WetTerrain extends MaterialPluginBase {
           // DAWN_WET_ISOTROPIC: wet absorption follows irregular pore
           // texture instead of two global sinusoids stretching from shore
           // to shore in obvious diagonal bands. Preserve shadow detail.
-          float moisture=.62*texture2D(dawnMineralMap,dawnRotate(pos)*.32+vec2(.12,.69)).g
-            +.38*texture2D(dawnSurfaceDetail,pos.yx*.88+vec2(.73,.27)).r;
+          float moisture=.62*textureGrad(dawnMineralMap,dawnRotate(pos)*.32+vec2(.12,.69),dawnRotate(wetDX)*.32,dawnRotate(wetDY)*.32).g
+            +.38*textureGrad(dawnSurfaceDetail,pos.yx*.88+vec2(.73,.27),wetDX.yx*.88,wetDY.yx*.88).r;
           float film=smoothstep(.22,.78,moisture)*wet;
           surfaceAlbedo*=1.-wet*.055-film*mix(.10,.17,sealed)-puddle*.12;
           dawnTerrainRoughness=clamp(mix(dawnTerrainRoughness,.10,puddle*.95)-film*sealed*.13,.09,.99);

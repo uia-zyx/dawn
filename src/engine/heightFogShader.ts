@@ -22,7 +22,7 @@ export const heightFogGLSL=/* glsl */`
     vec2 sampleXZ=p.xz+vec2(0.,${horizontal})*min(3.2,d*.15);
     vec2 uv=(sampleXZ-grid.xy)*grid.z;
     float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-    float shore=texture2D(dawnMistShore,clamp(uv,vec2(0.),vec2(1.))).r*smoothstep(0.,.07,edge);
+    float shore=textureLod(dawnMistShore,clamp(uv,vec2(0.),vec2(1.)),0.).r*smoothstep(0.,.07,edge);
     float general=mist.y*dawnFogIntegral(p.y,end,mist.x,mist.w);
     float coast=mist.z*shore*dawnFogIntegral(p.y,end,-.08,mist.w*.9);
     // Wide incoherent lobes move slowly over the water. Not screen noise.

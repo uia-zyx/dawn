@@ -57,9 +57,9 @@ export class BlockPbr extends MaterialPluginBase {
         // cotangent mapping. Smooth paint/glass and pixel silhouettes are
         // not covered in noisy world-space relief.
         float relief=dawnPbrV.z;
+        vec3 px=dFdx(vPositionW),py=dFdy(vPositionW);
         if(relief>.002&&dawnResponse.z>.005){
           vec3 n=dawnMaterialN;
-          vec3 px=dFdx(vPositionW),py=dFdy(vPositionW);
           // Relief values are the stable existing semantic material
           // descriptors; layer selection needs no extra instance attribute.
           float layer=2.;
@@ -79,15 +79,16 @@ export class BlockPbr extends MaterialPluginBase {
       `:`
         // Small-scale height derivatives perturb the real surface normal
         // used by the PBR BRDF. Glass and paint have almost no relief.
+        vec3 g=texture2D(dawnSurfaceDetail,dawnMaterialUV).rgb;
+        float micro=g.b*.7+g.r*.3;
+        vec3 dp1=dFdx(vPositionW),dp2=dFdy(vPositionW);
+        float microDX=dFdx(micro),microDY=dFdy(micro);
         if(dawnPbrV.z>.001&&dawnResponse.z>.005){
           vec3 n=dawnMaterialN;
-          vec3 g=texture2D(dawnSurfaceDetail,dawnMaterialUV).rgb;
-          float micro=g.b*.7+g.r*.3;
-          vec3 dp1=dFdx(vPositionW),dp2=dFdy(vPositionW);
           vec3 r1=cross(dp2,n),r2=cross(n,dp1);
           float denom=dot(dp1,r1);
           if(abs(denom)>1e-6){
-            vec3 diff=sign(denom)*(r1*dFdx(micro)+r2*dFdy(micro));
+            vec3 diff=sign(denom)*(r1*microDX+r2*microDY);
             vec3 perturb=diff/max(abs(denom),1e-6);
             float strength=dawnPbrV.z*${artDirection.mineralNormal}*mix(1.,.12,step(500.,vPositionW.y))*mix(1.,.33,step(.5,dawnPixelLocal.w))*dawnResponse.z;
             normalW=normalize(n-perturb*strength/max(1.,length(perturb)*strength/.28));

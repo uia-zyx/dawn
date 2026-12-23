@@ -3,7 +3,7 @@ import { engine, scene, camera, graphics } from "./render";
 import {updateFilmGrain} from "./filmGrain";
 import { paintCompatibility, showCompatibility } from "./compatibilityCanvas";
 import { isClearPatch } from "./visibleFrame";
-import { nextFrameRecovery, recoveryLimits } from "./frameRecovery";
+import { boundedReadback, nextFrameRecovery, recoveryLimits } from "./frameRecovery";
 import { world } from "./state";
 import "./rendererStatus.css";
 
@@ -20,6 +20,8 @@ let compatible = false,
   ready = false;
 let armedAt=0, blackFrames=0, retried=false, nextCheck=0, checkpoint="";
 let reason="warming";
+let probeAgain=false, reportedReadbackFailure=false;
+let pendingGpuRead:Promise<PromiseSettledResult<ArrayBufferView>[]>|undefined;
 const game = document.getElementById("game")!;
 const pixels = new Uint8Array(12 * 12 * 4);
 const status = document.createElement("div");
@@ -54,6 +56,7 @@ export function armFrameCheck() {
   blackFrames=0;
   nextCheck=0;
   checking=false;
+  probeAgain=false;
   ready=compatible;
   if(!compatible)setStatus("Подготовка материалов и освещения…","warming",true);
 }
@@ -75,6 +78,7 @@ export const rendererLabel = () =>
 
 engine.onContextLostObservable.add(() => {
   lost=true;
+  pendingGpuRead=undefined;
   resetShaderWarmup();
   armFrameCheck();
   fallback("context-lost");
@@ -87,9 +91,19 @@ engine.onContextRestoredObservable.add(() => {
 });
 game.dataset.renderer=backend;
 if(mode==="canvas")fallback("manual");
-window.addEventListener("resize", armFrameCheck);
+// Window/UI resizes and returning to a tab are only reasons to re-probe,
+// not evidence that the scene disappeared. In particular gameplay rendering
+// stops behind menus/journals; do not show a modal-looking spinner that no
+// rendered frame can clear until the player resumes. Nor may repeated resize
+// events extend a genuine shader recovery deadline.
+function requestFrameProbe(){
+  if(!ready||compatible||lost)return;
+  if(checking)probeAgain=true;
+  else nextCheck=0;
+}
+window.addEventListener("resize",requestFrameProbe);
 document.addEventListener("visibilitychange", () => {
-  if(!document.hidden)armFrameCheck();
+  if(!document.hidden)requestFrameProbe();
 });
 
 function warmup(now:number, why:string) {
@@ -128,7 +142,7 @@ function warmup(now:number, why:string) {
 
 // Check the actual displayed buffer, not simply that a mesh exists or its
 // material isReady(). GL readPixels issues synchronously in this WebGL engine.
-async function check(now:number, stamp:number) {
+async function check(stamp:number) {
   const size=12,w=engine.getRenderWidth(true),h=engine.getRenderHeight(true);
   if(document.hidden||checking||w<8||h<8)return;
   if(w<40||h<40){
@@ -144,32 +158,65 @@ async function check(now:number, stamp:number) {
     // Ensure the probe targets the screen, including after a camera postpass
     // or a film shadow map. Never read a leftover intermediate framebuffer.
     engine.restoreDefaultFramebuffer();
-    const probe=engine.isWebGPU?new Uint8Array(pixels.length):pixels;
-    for(const [x,y] of offsets){
-      probe.fill(0);
-      const result=engine.readPixels(Math.floor(w*x)-6,Math.floor(h*y)-6,
-        size,size,true,engine.isWebGPU,probe);
-      if(engine.isWebGPU){await result;if(stamp!==sequence)return;}else void result.catch(()=>{});
-      const noScene=isClearPatch(probe,clear);
-      if(!noScene)break;
-      count++;
+    if(engine.isWebGPU){
+      // Submit every sample against this frame before awaiting any result:
+      // subsequent frames may already have acquired another swapchain image.
+      // Keep at most one unresolved batch even if its deadline expires.
+      if(pendingGpuRead)throw new Error("GPU frame readback still pending");
+      const batch=Promise.allSettled(offsets.map(([x,y])=>{
+        try{return engine.readPixels(Math.floor(w*x)-6,Math.floor(h*y)-6,
+          size,size,true,true,new Uint8Array(pixels.length));}
+        catch(error){return Promise.reject(error);}
+      }));
+      pendingGpuRead=batch;
+      void batch.then(()=>{if(pendingGpuRead===batch)pendingGpuRead=undefined;});
+      const samples=await boundedReadback(batch);
+      if(stamp!==sequence)return;
+      for(const sample of samples){
+        if(sample.status==="rejected")throw sample.reason;
+        if(sample.value.byteLength!==pixels.length)throw new Error("Incomplete GPU frame readback");
+        const bytes=new Uint8Array(sample.value.buffer,sample.value.byteOffset,sample.value.byteLength);
+        if(!isClearPatch(bytes,clear))break;
+        count++;
+      }
+    }else{
+      for(const [x,y] of offsets){
+        pixels.fill(0);
+        // ThinEngine.readPixels fills its supplied buffer synchronously.
+        const result=engine.readPixels(Math.floor(w*x)-6,Math.floor(h*y)-6,
+          size,size,true,false,pixels);
+        void result.catch(()=>{});
+        if(!isClearPatch(pixels,clear))break;
+        count++;
+      }
     }
     if(stamp!==sequence)return;
+    reportedReadbackFailure=false;
+    delete game.dataset.frameReadback;
     if(count!==offsets.length){
       if(compatible&&mode==="auto"&&!lost)useFallback(false);
       ready=true;
       blackFrames=0;
       // A healthy native frame does not need repeated synchronous GPU readback.
       // Resize, context events, camera/renderer transitions and draw errors re-arm.
-      nextCheck=Infinity;
+      nextCheck=probeAgain?0:Infinity;
       setStatus("",backend);
       return;
     }
-    warmup(now,"empty-frame");
-  } catch {
-    if(stamp===sequence)warmup(now,"readback-error");
+    warmup(performance.now(),"empty-frame");
+  } catch(error) {
+    if(stamp===sequence){
+      game.dataset.frameReadback="failed";
+      if(!reportedReadbackFailure){console.warn("Dawn: frame readback failed",error);reportedReadbackFailure=true;}
+      if(ready&&!compatible){
+        // A diagnostic read failure after an already verified native image
+        // isn't proof of a blank screen. Keep playing and retry in the
+        // background; draw failures/empty scene still arm real recovery.
+        nextCheck=performance.now()+recoveryLimits.recoveryProbeMs;
+      }else warmup(performance.now(),"readback-error");
+    }
   } finally {
-    if(stamp===sequence)checking=false;
+    if(stamp===sequence){checking=false;probeAgain=false;}
   }
 }
 export function drawFrame(filmKey?:number) {
@@ -221,7 +268,7 @@ export function drawFrame(filmKey?:number) {
       // failure without a context event. Re-arm cheaply only then.
       if(!film&&ready&&!compatible&&scene.getActiveMeshes().length===0)armFrameCheck();
       const now=performance.now();
-      if(now>=nextCheck)check(now,sequence);
+      if(now>=nextCheck)void check(sequence);
     } finally {engine.endFrame();}
   } catch(error) {
     if(blackFrames===0||reason==="webgl")console.warn("Dawn: retrying WebGL frame",error);

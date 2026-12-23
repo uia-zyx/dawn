@@ -36,7 +36,7 @@ export function materialGrain(u:number,v:number) {
 export const mineralSamplingGLSL=/* glsl */`
   uniform sampler2D dawnMineralMap;
   vec2 dawnRotate(vec2 p){return mat2(.819,.574,-.574,.819)*p;}
-  float dawnRockDetail(vec3 p,vec3 n,vec2 warpedXZ,float tone) {
+  float dawnRockDetail(vec3 p,vec3 n,vec2 warpedXZ,float tone,vec3 px,vec3 py,vec2 xzDX,vec2 xzDY) {
     vec3 w=pow(abs(n),vec3(3.));
     w/=max(.001,w.x+w.y+w.z);
     // World-space triplanar projections prevent stretched streaks up cliffs;
@@ -44,10 +44,9 @@ export const mineralSamplingGLSL=/* glsl */`
     float a=.5,b=.5,c=.5;
     // Near-horizontal rock needs only one projection and reuses the terrain
     // domain. Tiny triplanar weights need not evaluate another hash/texture.
-    if(w.x>.005)a=texture2D(dawnMineralMap,dawnRotate(dawnDomain(p.zy).uv)*.49+vec2(.17,.61)).r;
-    if(w.y>.005)b=texture2D(dawnMineralMap,dawnRotate(warpedXZ)*.49+vec2(.29,.11)).r;
-    if(w.z>.005)c=texture2D(dawnMineralMap,dawnRotate(dawnDomain(p.xy).uv)*.49+vec2(.63,.39)).r;
-    float macro=tone;
-    return (dot(vec3(a,b,c),w)-.5)*.55+(macro-.5)*.24;
+    if(w.x>.005){DawnDomain d=dawnDomain(p.zy);a=textureGrad(dawnMineralMap,dawnRotate(d.uv)*.49+vec2(.17,.61),dawnRotate(d.jac*px.zy)*.49,dawnRotate(d.jac*py.zy)*.49).r;}
+    if(w.y>.005)b=textureGrad(dawnMineralMap,dawnRotate(warpedXZ)*.49+vec2(.29,.11),dawnRotate(xzDX)*.49,dawnRotate(xzDY)*.49).r;
+    if(w.z>.005){DawnDomain d=dawnDomain(p.xy);c=textureGrad(dawnMineralMap,dawnRotate(d.uv)*.49+vec2(.63,.39),dawnRotate(d.jac*px.xy)*.49,dawnRotate(d.jac*py.xy)*.49).r;}
+    return (dot(vec3(a,b,c),w)-.5)*.55+(tone-.5)*.24;
   }
 `;

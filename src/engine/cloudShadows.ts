@@ -45,10 +45,11 @@ class CloudReceiver extends MaterialPluginBase {
     if(shaderType!=="fragment")return null;
     const source=`
         vec3 dawnCloudTransmission=vec3(1.);
-        if (dawnCloudLight.z > 0.001) {
-          vec2 dawnCloudUV = (vPositionW.xz + vPositionW.y * vec2(.37, -.23))
+        vec2 dawnCloudUV = (vPositionW.xz + vPositionW.y * vec2(.37, -.23))
             * vec2(.005208333, .00609756) + dawnCloudLight.xy;
-          float cloudBody = smoothstep(dawnCloudLight.w, .88, texture2D(dawnCloudMask, dawnCloudUV).r);
+        vec2 dawnCloudDX=dFdx(dawnCloudUV),dawnCloudDY=dFdy(dawnCloudUV);
+        if (dawnCloudLight.z > 0.001) {
+          float cloudBody = smoothstep(dawnCloudLight.w, .88, textureGrad(dawnCloudMask,dawnCloudUV,dawnCloudDX,dawnCloudDY).r);
           dawnCloudTransmission=vec3(1.0)-cloudBody*dawnCloudLight.z*vec3(1.,.96,.89);
         }
     `;

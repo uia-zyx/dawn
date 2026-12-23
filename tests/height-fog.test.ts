@@ -1,3 +1,4 @@
+import {heightFogGLSL,heightFogWGSL} from "../src/engine/heightFogShader";
 import {expect,test} from "vitest";
 import {heightFogIntegral,heightFogProfile,localFogTransmission,shoreMistMask,MistGrid,mistGridSize,mistGridSpacing} from "../src/config/heightFog";
 import {writeFileSync} from "node:fs";
@@ -38,4 +39,10 @@ test("local river atlas shifts in world coordinates, not screen space; only new 
  }
  expect(g.update(20,0,"b",fn)).toBe(4096);
  expect(g.update(1e6,-1e6,"b",fn)).toBe(4096);
+});
+
+test("shore masks use explicit level zero in both backends, including divergent fragment depth",()=>{
+  expect(heightFogGLSL).toContain("textureLod(dawnMistShore");
+  expect(heightFogGLSL).not.toContain("texture2D(dawnMistShore");
+  expect(heightFogWGSL).toContain("textureSampleLevel(dawnMistShore");
 });
