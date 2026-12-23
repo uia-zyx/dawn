@@ -1,3 +1,4 @@
+import {fastWheelDust} from "../config/wheelSpray";
 import {touchInput} from "./touchInput";
 import {vehicleHull,boxBounds,sweepHull,contactTravel,type HullContact} from "../config/vehicleSweep";
 import {collisionVelocity,longitudinalSpeed,smoothSpeedLimit} from "../config/vehicleMotion";
@@ -277,7 +278,8 @@ export function updateDriving(dt: number) {
     }
   }
 
-  if (water<=.04&&depth<.25&&Math.abs(car.speed) > 8 && Math.random() < 0.3) {
+  if (fastWheelDust(water,depth,car.speed,0) && Math.random() < 0.3 &&
+      fastWheelDust(water,depth,car.speed,world.groundWetness,()=>terrain(car.x,car.z))) {
     burst(
       car.x - Math.sin(car.angle) * 1.7,
       0.15,

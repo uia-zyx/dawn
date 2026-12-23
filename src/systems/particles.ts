@@ -1,3 +1,4 @@
+import {wetRoadSprays} from "../config/wheelSpray";
 import {playerHeight,world} from "../engine/state";
 import {rand} from "../engine/math";
 import {terrain,elevation,atBuilding} from "../engine/region";
@@ -8,7 +9,7 @@ import {selectFootSurface,strideDistance} from "../config/audioDesign";
 import {admitEffect,burstKind,createEffect,footEffect,stepEffect,type EffectKind} from "../config/effectDesign";
 import {effectDiagnostics,prepareEffectSprites,softParticleCap,softParticles} from "../engine/effectSprites";
 const emitRolls=()=>[Math.random(),Math.random(),Math.random(),Math.random(),Math.random(),Math.random()];
-export function softBurst(kind:EffectKind,x:number,y:number,z:number,color:number,count:number,energy:number){
+export function softBurst(kind:EffectKind,x:number,y:number,z:number,color:number,count:number,energy:number,bias?:{x:number;z:number}){
  if(Math.hypot(x-world.player.x,z-world.player.z)>54||count<=0)return;
  prepareEffectSprites();
  const base=elevation(x,z);
@@ -17,6 +18,7 @@ export function softBurst(kind:EffectKind,x:number,y:number,z:number,color:numbe
   const at=softParticles.length<cap?softParticles.length:admitEffect(kind,softParticles.map(p=>p.kind),cap);
   if(at<0){effectDiagnostics.skipped++;continue;}
   const p=createEffect(kind,x,base+y,z,base,color,energy,emitRolls());
+  if(bias){p.vx+=bias.x;p.vz+=bias.z;}
   if(at===softParticles.length)softParticles.push(p);else softParticles[at]=p;
   effectDiagnostics.emitted++;
  }
@@ -46,6 +48,11 @@ function footsteps(){
   if(Math.abs(car.speed)<1.5)return;
   if(wet>.035)softBurst("splash",car.x-Math.sin(car.angle)*1.25,.10,car.z-Math.cos(car.angle)*1.25,0x90b9cc,3,Math.min(2,Math.abs(car.speed)*.18));
   else if(g.road>4&&world.groundWetness<.40)softBurst("dust",car.x-Math.sin(car.angle)*1.3,.12,car.z-Math.cos(car.angle)*1.3,0xb5a58e,2,Math.min(2,Math.abs(car.speed)*.12));
+  else if(world.groundWetness>.4){
+   for(const spray of wetRoadSprays(car,world.groundWetness,(x,z)=>{
+    const t=terrain(x,z);return {road:t.road,surface:t.surface,water:waterDepth({x,z}),inside:!!atBuilding({x,z},-.18)};
+   }))softBurst("splash",spray.x,.10,spray.z,0xa9c6d1,spray.count,spray.energy,{x:spray.biasX,z:spray.biasZ});
+  }
   return;
  }
  if(walked<.72)return;
