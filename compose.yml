@@ -1,0 +1,8 @@
+services:
+  dawn:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${DAWN_PORT:-8080}:8080"
+    restart: unless-stopped

@@ -1,0 +1,50 @@
+name: Docker image smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DAWN_PORT: '18080'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Compose and start production image
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 60
+      - name: Verify static hosting and assets
+        run: |
+          set -eu
+          base=http://127.0.0.1:$DAWN_PORT
+          test "$(curl -fsS "$base/healthz")" = ok
+          curl -fsS "$base/" -o /tmp/dawn-stable.html
+          curl -fsS "$base/next/" -o /tmp/dawn-next.html
+          grep -q '<canvas id="game"' /tmp/dawn-stable.html
+          grep -q '<canvas id="game"' /tmp/dawn-next.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/next")" = 308
+          curl -sSI "$base/next" | tr -d '\r' | grep -Fx 'Location: /next/'
+          curl -fsS "$base/game/preview" | cmp - /tmp/dawn-stable.html
+          curl -fsS "$base/next/game/preview" | cmp - /tmp/dawn-next.html
+          script=$(grep -oE '/next/assets/[^"]+\.js' /tmp/dawn-next.html | head -n 1)
+          test -n "$script"
+          curl -fsSI "$base$script" | grep -Ei '^content-type:.*(javascript|ecmascript)'
+          wasm=$(docker compose exec -T dawn sh -c 'find /usr/share/nginx/html/next/assets -name "*.wasm" | head -n 1')
+          test -n "$wasm"
+          curl -fsSI "$base${wasm#/usr/share/nginx/html}" | grep -Ei '^content-type:.*application/wasm'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/next/assets/absent.js")" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/absent.png")" = 404
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop container
+        if: always()
+        run: docker compose down --remove-orphans
