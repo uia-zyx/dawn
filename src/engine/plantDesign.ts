@@ -8,6 +8,8 @@ export type Card = Readonly<{
   x:number; y:number; z:number; width:number; height:number;
   rotation:number; tilt:number; tint:number; tile:PlantTile;
   variant?:9|10; lift?:number;
+  /** Height above the terrain mesh for flat natural ground-cover cards. */
+  drape?:number;
 }>;
 export const plantBudget = {
   crownCards:14, crownCardsLow:8,

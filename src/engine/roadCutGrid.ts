@@ -20,6 +20,7 @@ const chunkKey = (x: number, z: number) =>
 export const clearRoadCuts = () => chunks.clear();
 export const dropRoadCuts = (id: string) => chunks.delete(id);
 export function roadCutAt(x: number, z: number) {
+  if(!chunks.size)return 0;
   let bx = Math.floor(x),
     bz = Math.floor(z);
   const get = (x: number, z: number) =>

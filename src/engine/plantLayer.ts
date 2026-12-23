@@ -4,7 +4,10 @@ import { foliageTransmissionAtlas } from "../config/subsurfaceProfiles";
 import { cardNormal } from "../config/vegetationLighting";
 import { foliagePigment } from "../config/artDirection";
 import {rutAt} from "./ruts";
-import {tireTrackAt} from "./tireTracks";
+import {tireTrackAt,tireTrackDepth} from "./tireTracks";
+import {roadCutAt} from "./roadCutGrid";
+import {authoredGroundHeight} from "./groundSurface";
+import {drapeGroundCard,vegetationGroundSampler} from "./groundDrape";
 import { EnvironmentSurface } from "./environmentSurface";
 import { tintSurface } from "./surfacePalette";
 import { grassAtlasSlot, grassBlades } from "./grassTexture";
@@ -18,7 +21,7 @@ import { subsurfaceMaterial } from "./subsurfaceMaterials";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { lowPower, scene } from "./render";
-import { cell, elevation, terrain } from "./region";
+import { cell, elevation, terrain, groundCorner, heights } from "./region";
 import { crownDesign, type Card } from "./plantDesign";
 import { sample, seedKey } from "./scenery";
 import type { Chunk } from "./types";
@@ -147,6 +150,8 @@ export function rebuildPlants(c:Chunk) {
   const litter:Omit<Card,"y">[]=[];
   const pos:number[]=[], uv:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[], attributes:number[]=[];
   const seed=seedKey(world.seed);
+  const ground=vegetationGroundSampler((x,z)=>groundCorner(x,z,heights.has(cell(x,z))?0:authoredGroundHeight(x,z)),
+    (x,z)=>roadCutAt(x,z)+tireTrackDepth(x,z),c);
   const card=(p:Card,density=0)=>{
     const a=Math.sin(p.rotation), b=Math.cos(p.rotation);
     const u=p.width*.5,v=p.height*.5;
@@ -161,6 +166,7 @@ export function rebuildPlants(c:Chunk) {
     const curved=crown, segmented=standing&&!lowPower,
       corners: Array<[number,number]>=curved?[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]:
         segmented?[[-1,-1],[1,-1],[1,1],[-1,1],[-1,0],[1,0]]:[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const drape=p.drape!==undefined&&!standing&&!curved?drapeGroundCard(p,ground):undefined;
     const lean=segmented?(sample(seed,p.x,p.z,921)-.5)*.30*p.height:0;
     const rootNormal=curved?undefined:cardNormal(p.rotation,p.tilt,standing,-1);
     const middleNormal=standing&&segmented?cardNormal(p.rotation,p.tilt,true,0):rootNormal;
@@ -168,19 +174,23 @@ export function rebuildPlants(c:Chunk) {
     const rootAO=packCardAO(foliageVisibility(p.tile,p.tilt,0,density));
     const tipAO=standing||curved?packCardAO(foliageVisibility(p.tile,p.tilt,1,density)):rootAO;
     const midAO=segmented||curved?packCardAO(foliageVisibility(p.tile,p.tilt,.5,density,curved)):rootAO;
-    for(const [sx,sy] of corners) {
+    for(let ci=0;ci<corners.length;ci++) {
+      const [sx,sy]=corners[ci];
       const dome=curved&&sx===0?(p.lift??0):0;
       // Curved standing tufts have a real middle row, tapered tops and
       // anchored roots. The same alpha texture covers the folded surface.
       const rise=(sy+1)*.5,bend=segmented?rise*rise*lean:0;
       const width=segmented?1-.12*rise:1;
-      pos.push(p.x+sx*u*b*width-(sy*along+bend)*a,p.y+sy*up+dome,p.z+sx*u*a*width+(sy*along+bend)*b);
+      if(drape)pos.push(...drape.vertices[ci]);
+      else pos.push(p.x+sx*u*b*width-(sy*along+bend)*a,p.y+sy*up+dome,p.z+sx*u*a*width+(sy*along+bend)*b);
       uv.push((texture+.5+sx*flip*(.5-edge))*sheet,.5-sy*(.5-edge));
       const tint=tintSurface(p.tint,standing?(sy<0?.96:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
       attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?rise*Math.min(1,p.height*.65):crown?.25:0,
         Number(groundCover&&!standing),sy<0?rootAO:sy>0?tipAO:midAO);
-      if(curved){
+      if(drape){
+        const n=drape.normal;normals.push(n.x,n.y,n.z);
+      }else if(curved){
         const slope=.31*Math.sin(p.tilt),nx=-a*slope+sx*b*.29-sy*a*.22,nz=b*slope+sx*a*.29+sy*b*.22;
         const len=Math.hypot(nx,.87,nz);
         normals.push(nx/len,.87/len,nz/len);
@@ -249,7 +259,7 @@ export function rebuildPlants(c:Chunk) {
   for(const p of l.litter){
     const mark=grassMark(collected,cell(p.x,p.z));
     if(mark==="ash")continue;
-    card({...p,y:elevation(p.x,p.z)+(p.tile===15?.050:.068),
+    card({...p,y:elevation(p.x,p.z)+(p.tile===15?.050:.068),drape:p.tile===15?.075:.093,
       tint:scaleColor(p.tint,mark==="flat"?.69:.79)},grassAoDensity(aoScratch,p.x,p.z,c.x0,c.z0));
   }
   if(!indices.length){l.mesh?.dispose();l.mesh=undefined;return;}

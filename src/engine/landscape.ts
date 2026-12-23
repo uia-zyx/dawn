@@ -382,7 +382,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
           const a=.24+sample(seed,x,z,9748)*.52,b=.24+sample(seed,x,z,9749)*.52;
           const base=groundY(x+a,z+b),h=.14+detail.grass*.36;
           const hue=mixSurface(0x69784b,0x8c955b,q*.74);
-          mats.push({rank:q,card:{x:x+a,y:base+.05,z:z+b,tile:plantTile.meadow,width:.64,height:.58,tint:hue,rotation:q*6.28,tilt:.076}});
+          mats.push({rank:q,card:{x:x+a,y:base+.05,z:z+b,tile:plantTile.meadow,width:.64,height:.58,tint:hue,rotation:q*6.28,tilt:.076,drape:.05}});
           accents.push({rank:q+.12,card:{x:x+a,y:base+h*.44,z:z+b,tile:plantTile.grass,width:h*.8+.17,height:h,tint:hue,rotation:q*6.28,tilt:1.28}});
         }
         continue;
@@ -438,15 +438,14 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const patch=sample(seed,x/3,z/3,8242);
         if(sample(seed,x,z,8261)<.23){
           const a=.27+sample(seed,x,z,8262)*.46,b=.27+sample(seed,x,z,8263)*.46;
-          const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
-            +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
+          const y=groundTriangle(positions[k*3+1],positions[(k+33)*3+1],positions[(k+1)*3+1],positions[(k+34)*3+1],a,b);
           const fern=patch>.36 && sample(seed,x,z,8266)>.38;
           const h=fern?.46+r0*.27:1.04+r0*.46;
           const turn=sample(seed,x,z,8264)*Math.PI*2;
           const card:Card={x:x+a,y:y+(fern?.31:.071),z:z+b,width:fern?.78+r0*.55:h,
             height:h,rotation:turn,tilt:fern?.51+r0*.39:.06,
             tint:fern?(t.wet?0x78914d:0x668349):patch>.53?0x8e794b:0x806344,
-            tile:fern?plantTile.fern:plantTile.litter};
+            tile:fern?plantTile.fern:plantTile.litter,drape:fern?undefined:.071};
           const rank=sample(seed,x,z,8265);
           understory.push({card,rank});
           if(!lowPower&&fern&&rank<.27)
@@ -455,14 +454,13 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
       }
       if(!field&&cover>.09&&sample(seed,x,z,585)<Math.min(1,cover*1.35)){
         const a=.27+sample(seed,x,z,582)*.46, b=.27+sample(seed,x,z,583)*.46;
-        const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
-          +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
+        const y=groundTriangle(positions[k*3+1],positions[(k+33)*3+1],positions[(k+1)*3+1],positions[(k+34)*3+1],a,b);
         const span=(1.34+r0*.52+(kind==="marsh"?.13:0))*(.55+cover*.56);
         const tint=tintSurface(palette.mat,.98+r0*.04);
         mats.push({rank:sample(seed,x,z,584),card:{
           x:x+a,y:y+.065,z:z+b,width:span,height:span*.94,tint,
           rotation:r0*Math.PI*2,tilt:.045+(r0-.5)*.055,
-          tile:kind==="marsh"?plantTile.marsh:plantTile.meadow,
+          tile:kind==="marsh"?plantTile.marsh:plantTile.meadow,drape:.065,
         }});
       }
       const amount=t.surface==="park" ? .72*cover : field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
@@ -473,8 +471,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const a=rng(),b=rng(), r=rng();
         const h=field ? (.26+r*.37)*(field.crop==="stubble"?.52:1)
           : grassHeight(kind,r)*(.56+.48*cover);
-        const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
-          +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
+        const y=groundTriangle(positions[k*3+1],positions[(k+33)*3+1],positions[(k+1)*3+1],positions[(k+34)*3+1],a,b);
         const tint=field ? (field.crop==="wheat"?0xd4ae63:field.crop==="green"?0x9dab62:0xb38852)
           : tintSurface(palette.upright,.96+r*.08);
         const angle=field ? (field.vertical?Math.PI/2:0)+r*.45 : r*Math.PI;
