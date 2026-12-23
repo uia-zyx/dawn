@@ -6,6 +6,7 @@ import type { Material } from "@babylonjs/core/Materials/material";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { flashlightShadow } from "./lighting";
 import { engine,scene,sun } from "./render";
+import {prepareHeightFog} from "./heightFog";
 import { prepareCloudShadows } from "./cloudShadows";
 import { prepareRainMaterial } from "./rainVisual";
 import { prepareWaterMaterial } from "./water";
@@ -78,6 +79,7 @@ function shadowJob(mode:Mode,mat:Material):WarmupJob{
 function jobs(mode:Mode,view:Camera){
   const out:WarmupJob[]=[];
   prepareCloudShadows(scene);
+  prepareHeightFog(scene);
   for(const [name,kind] of [["blocks","instance"],["character-skin","instance"],["earth","earth"],["plants-cutout","plant"]] as const){
     const mat=scene.getMaterialByName(name);
     if(!mat||mode==="film"&&(kind==="earth"||kind==="plant"))continue;

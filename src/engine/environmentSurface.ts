@@ -129,6 +129,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
       const features=this.physical?`
         varying vec3 dawnWinterV;
         float dawnTerrainRoughness;
+        float dawnTerrainAO;
         vec3 dawnGroundNormal(vec3 n,vec3 p,float h){
           vec3 a=dFdx(p),b=dFdy(p);
           vec3 u=cross(b,n),v=cross(n,a);
@@ -246,6 +247,9 @@ export class EnvironmentSurface extends MaterialPluginBase{
           float roughDry=clamp(.94*dirt+.87*turf+.73*rough+roadRough*sealed,.53,.98);
           float wet=clamp(dawnSurfaceParams.y,0.,1.)*(1.-snow);
           dawnTerrainRoughness=clamp(mix(mix(roughDry,.88+ashDust*.065,scorch)-wet*(.16+.26*sealed)+stone*.09,.91,snow),.23,.99);
+          // DAWN_GL_AO: reuse the existing semantic turf and soil height
+          // sample. No new texture read, prepass or globally darkened albedo.
+          dawnTerrainAO=1.-(turf*.14+dirt*.12*(1.-soilHeightShade))*(1.-snow)*(1.-scorch*.45);
           ${this.groundNormalMap?`
           // DAWN_NORMAL_HEIGHT_TERRAIN: linear mip-filtered normals sampled
           // from semantic height layers. Flat water/snow are not rough rocks.
@@ -294,6 +298,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
               gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*sealed*.86*${artDirection.mineralNormal};
             }
           }
+          dawnTerrainAO=1.-(turf*(.06+.16*(1.-grassHeightSample))+dirt*.12*(1.-soilHeightShade))*(1.-snow)*(1.-scorch*.45);
           float leafDepth=smoothstep(.22,.63,grassHeightSample);
           float tips=smoothstep(.58,.91,grassHeightSample);
           vec3 vegetationTone=mix(vec3(.75,.78,.70),vec3(1.015,1.035,.99),leafDepth)+vec3(.065,.055,.026)*tips;
@@ -333,7 +338,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
         // DAWN_VEGETATION_BRDF: volume normals are stable on both sides.
         // Fine blade ribs bend that normal using the shared atlas pigment;
         // the actual sun, torch and headlight BRDF sees this perturbed normal.
-        float cardSurface=dawnSurfaceV.w;
+        float cardSurface=step(.5,dawnSurfaceV.w);
         float wet=clamp(dawnSurfaceParams.y,0.,1.);
         float matCover=dawnSurfaceV.z;
         dawnPlantRoughness=clamp(mix(.79,.90,matCover)-wet*mix(.24,.12,matCover),.49,.95);
@@ -368,7 +373,7 @@ export class EnvironmentSurface extends MaterialPluginBase{
         for(let i=0;i<6;i++)code["CUSTOM_LIGHT"+i+"_COLOR"]=`
           #if defined(SPOTLIGHT${i}) || defined(POINTLIGHT${i})
           {
-            float living=max(dawnSurfaceV.x,step(.10,dawnSurfaceV.y))*dawnSurfaceV.w;
+            float living=max(dawnSurfaceV.x,step(.10,dawnSurfaceV.y))*step(.5,dawnSurfaceV.w);
             vec3 leafToLight=normalize(light${i}.vLightData.xyz-vPositionW+vec3(.00001));
             float incidence=abs(dot(normalW,leafToLight));
             float wrapGain=clamp((.36+.64*incidence)/max(.15,incidence),1.,2.4);

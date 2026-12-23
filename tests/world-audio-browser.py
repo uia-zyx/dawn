@@ -11,13 +11,13 @@ with sync_playwright() as api:
  p.route("http://localhost/",lambda r:r.fulfill(path=html,content_type="text/html"))
  p.add_init_script("""localStorage.setItem('ds.shadows','false');
  localStorage.setItem('ds.quality','low');
- window.audioProof={contexts:0,loops:0,tones:0,noiseBuffers:0};
+ window.audioProof={contexts:0,loops:0,tones:0,noiseBuffers:0,birdBuffers:0,birdPlays:0};
  const Base=window.AudioContext; window.AudioContext=class extends Base{
  constructor(...args){super(...args);audioProof.contexts++;window.ctx=this;}
  createOscillator(){audioProof.tones++;return super.createOscillator();}
- createBuffer(...args){audioProof.noiseBuffers++;return super.createBuffer(...args);}
+ createBuffer(...args){if(args[2]===24000&&args[1]<26400){audioProof.birdBuffers++;}else{audioProof.noiseBuffers++;}return super.createBuffer(...args);}
  createBufferSource(){const source=super.createBufferSource(),start=source.start;source.start=function(...args){
- if(this.loop)audioProof.loops++;return start.apply(this,args);};return source;}
+ if(this.loop)audioProof.loops++;else if(this.buffer?.sampleRate===24000&&this.buffer.duration<1.1){audioProof.birdPlays++;}return start.apply(this,args);};return source;}
  createDynamicsCompressor(){const c=super.createDynamicsCompressor(),a=super.createAnalyser();
  a.fftSize=2048;c.connect(a);window.mixAnalyser=a;return c;}
  };

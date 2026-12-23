@@ -23,8 +23,12 @@ export const contactWork={staticBakes:0,carBakes:0,heightSamples:0};
 let texture:RawTexture|undefined, installed=false, last=-Infinity, lastProbe=-Infinity, ox=0,oz=0,groundBase=0,
   lastHour=-999,seed="",suspended=false;
 const saturate=(n:number)=>Math.max(0,Math.min(1,n));
+let aoEnabled=true;
+try{aoEnabled=localStorage.getItem("ds.ao")!=="false";}catch{}
+export const ambientOcclusionEnabled=()=>aoEnabled;
+export function toggleAmbientOcclusion(){aoEnabled=!aoEnabled;try{localStorage.setItem("ds.ao",String(aoEnabled));}catch{}}
 class ContactShade extends MaterialPluginBase{
-  constructor(material:Material,private readonly field:RawTexture){
+  constructor(material:Material,private readonly field:RawTexture,private readonly kind:string){
     super(material,"DawnLocalContact",111,{},true,true);
     this.doNotSerialize=true;
   }
@@ -37,10 +41,10 @@ class ContactShade extends MaterialPluginBase{
   bindForSubMesh(b:UniformBuffer){
     const active=world.state==="playing"&&!suspended;
     const sun=lastSun;
-    const gain=active?qualityProfiles.contact.ambient:0;
+    const gain=active&&aoEnabled?qualityProfiles.contact.ambient:0;
     const shade=active&&world.shadows?sun*(1-Math.max(sky.rain*.65,sky.storm*.82))*qualityProfiles.contact.canopy*(graphics.active==="high"?.36:1):0;
     b.updateFloat4("dawnContactParams",ox,oz,1/span,groundBase);
-    b.updateFloat4("dawnContactGains",gain,shade,0,0);
+    b.updateFloat4("dawnContactGains",gain,shade,active&&aoEnabled?1:0,0);
     b.setTexture("dawnContactMap",this.field);
   }
   getCustomCode(stage:string):Record<string,string>|null{
@@ -50,7 +54,7 @@ class ContactShade extends MaterialPluginBase{
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
       // DAWN_CONTACT_LIGHT: contact occlusion of bounced light; canopy cuts sun only.
       float dawnContactVisibility=1.,dawnCanopyVisibility=1.;
-      if(dawnContactGains.x>.001){
+      if(max(dawnContactGains.x,dawnContactGains.y)>.001){
         vec2 contactUv=(vPositionW.xz-dawnContactParams.xy)*dawnContactParams.z;
         if(all(greaterThan(contactUv,vec2(0.)))&&all(lessThan(contactUv,vec2(1.)))){
           vec3 aocc=texture2D(dawnContactMap,contactUv).rgb;
@@ -61,7 +65,13 @@ class ContactShade extends MaterialPluginBase{
           dawnContactVisibility=1.-edgeFade*aocc.r*dawnContactGains.x*grounded*.72;
           dawnCanopyVisibility=1.-edgeFade*aocc.g*dawnContactGains.y*canopy*.56;
         }
-      }`,
+      }
+      // DAWN_GL_AO: diffuse sky/IBL visibility packed into existing
+      // interpolants and terrain relief. Preserve direct sun/spot/fire.
+      float dawnMaterialVisibility=1.;
+      ${this.kind==="plants-cutout"?"dawnMaterialVisibility=1.-clamp(dawnSurfaceV.w-1.,0.,.46);":this.kind==="earth"?"dawnMaterialVisibility=clamp(dawnTerrainAO,.76,1.);":""}
+      dawnContactVisibility=max(.36,dawnContactVisibility*mix(1.,dawnMaterialVisibility,dawnContactGains.z));
+      `,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION:`
         #if defined(PBR)
         finalAmbient*=dawnContactVisibility;
@@ -88,7 +98,7 @@ function install(scene:Scene){
   texture.name="local-contact-and-canopy";
   for(const name of ["earth","plants-cutout","blocks","character-skin"]){
     const mat=scene.getMaterialByName(name) as Material|undefined;
-    if(mat)new ContactShade(mat,texture);
+    if(mat)new ContactShade(mat,texture,name);
   }
   installed=true;
 }
@@ -101,6 +111,7 @@ export function suspendContactShadows(){
 export function updateContactShadows(scene:Scene){
   if(!installed)install(scene);
   const p=world.player,t=world.elapsed;
+  if(!aoEnabled&&!world.shadows)return;
   lastSun=valleyLight(world.dayTime,sky.storm).sun;
   // 12m snapped centre keeps the visible camera plus a generous fade
   // margin, while reducing complete contact-map bakes during travel.

@@ -3,8 +3,16 @@ Babylon's pseudo declarations are expanded here as standard WGSL, not transpiled
 The test checks compilation, not a fully rendered Babylon WebGPU game."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import re,os,shutil
-s=(Path(__file__).resolve().parents[1]/'src/engine/weatherWGSL.ts').read_text()
+import re,os,shutil,math
+root=Path(__file__).resolve().parents[1]
+s=(root/'src/engine/weatherWGSL.ts').read_text()
+fog=(root/'src/engine/heightFogShader.ts').read_text()
+fog=re.search(r'export const heightFogWGSL=/\* wgsl \*/`(.*?)`;',fog,re.S).group(1)
+camera=(root/'src/config/cameraView.ts').read_text()
+h,d=map(float,re.search(r'cameraHeight=(\d+),cameraDepth=(\d+)',camera).groups())
+fog=fog.replace('${up}',str(h/math.hypot(h,d))).replace('${horizontal}',str(d/math.hypot(h,d)))
+fog=fog.replace('var dawnMistShoreSampler : sampler;','@group(0) @binding(1) var dawnMistShoreSampler : sampler;').replace('var dawnMistShore : texture_2d<f32>;','@group(0) @binding(2) var dawnMistShore : texture_2d<f32>;')
+s=s.replace('${heightFogWGSL}',fog)
 shaders={name:body for name,body in re.findall(r'export const (\w+WGSL)=`(.*?)`;',s,re.S)}
 
 def declarations(code,kind):return re.findall(r'^'+kind+r'\s+(\w+)\s*:\s*([^;]+);',code,re.M)

@@ -1,7 +1,7 @@
 import { updateFireVisuals } from "../engine/fireVisual";
 import { world as w } from "../engine/state";
 import { dist } from "../engine/math";
-import { dynamic } from "../engine/render";
+import { bodyVolumes } from "../engine/render";
 import { elevation } from "../engine/region";
 import { bank, swimming } from "../engine/river";
 import type { Action } from "../ui/store";
@@ -41,7 +41,15 @@ export function drawFires() {
   w.fires = w.fires.filter((f) => f.until > w.elapsed);
   for (const f of w.fires) {
     if(dist(f,w.player)>30||f.brush)continue;
-    for(const a of [-.7,.7])dynamic.box(f.x,elevation(f.x,f.z)+.18,f.z,.22,.21,1.15,0x553627,a);
+    const y=elevation(f.x,f.z);
+    // Rounded charred logs and a small broken stone ring use the existing
+    // pooled volume batch, rather than a new mesh/light per log.
+    for(const a of [-.70,.57])bodyVolumes.box(f.x,y+.12,f.z,.18,.18,1.06,0x493729,a,0,.03,"wood");
+    const angle=(Math.sin(f.x*13+f.z*7)*4)%6.28;
+    for(let i=0;i<7;i++){
+      const a=i*Math.PI*2/7+angle,r=.63+.035*Math.sin(i*3.2);
+      bodyVolumes.box(f.x+Math.cos(a)*r,y+.075,f.z+Math.sin(a)*r,.23,.15,.29,i%2?0x77746b:0x5d5a55,a,0,0,"stone");
+    }
   }
   updateFireVisuals();
 }

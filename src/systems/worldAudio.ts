@@ -1,4 +1,5 @@
 import {acousticMix,audioThreat,distanceGain,musicMood,selectFootSurface,strideDistance,vehicleAcoustic,type MusicMood} from "../config/audioDesign";
+import {birdActivity,birdInterval,birdMotif} from "../config/birdSong";
 import {peaceful} from "../config/episode";
 import {terrain} from "../engine/region";
 import {habitat} from "../engine/biomes";
@@ -7,16 +8,16 @@ import {world as w} from "../engine/state";
 import {cityDrivers,cityPedestrians,cityActivityActors} from "./cityLife";
 import {wildlife} from "./animals";
 import {sheltered} from "./survival";
-import {adaptiveScore,audioLayer,filteredNoise,footfall,syncAudio,wildlifeCall} from "./audio";
+import {adaptiveScore,audioLayer,birdsong,filteredNoise,footfall,syncAudio,wildlifeCall} from "./audio";
 
-let sampleAt=-1,callAt=0,lastX=Infinity,lastZ=Infinity,lastTime=-1,stride=0,left=false,mood:MusicMood="peace";
+let sampleAt=-1,callAt=0,birdAt=0,lastX=Infinity,lastZ=Infinity,lastTime=-1,stride=0,left=false,mood:MusicMood="peace";
 let sample: {g:ReturnType<typeof terrain>;indoor:boolean;kind:ReturnType<typeof habitat>}|undefined;
 function resetPosition(){lastX=w.player.x;lastZ=w.player.z;lastTime=w.elapsed;stride=0;}
 export function updateWorldAudio(){
   if(!w.audio)return;
   syncAudio(w.state);
   if(w.muted||w.state!=="playing"&&w.state!=="reading"){sampleAt=-1;sample=undefined;resetPosition();return;}
-  if(w.elapsed<lastTime){sampleAt=-1;callAt=0;sample=undefined;resetPosition();mood="peace";}
+  if(w.elapsed<lastTime){sampleAt=-1;callAt=0;birdAt=0;sample=undefined;resetPosition();mood="peace";}
   const p=w.player,update=w.audio.currentTime>=sampleAt+.16||!sample;
   if(update){const g=terrain(p.x,p.z);sample={g,kind:habitat(g),indoor:!p.car&&sheltered()};}
   const {g,kind,indoor}=sample!;
@@ -74,15 +75,31 @@ export function updateWorldAudio(){
   let fire=0,firePan=0;
   for(const f of w.fires){const d=Math.hypot(f.x-p.x,f.z-p.z),strength=distanceGain(d,15);if(f.until>w.elapsed&&strength>fire){fire=strength;firePan=(f.x-p.x)/10;}}
   audioLayer("fire",fire*.19,0,1600,firePan);
-  if(w.audio.currentTime<callAt||w.state!=="playing")return;
-  callAt=w.audio.currentTime+3.0+Math.random()*5;
-  if(nearestThreat<13){wildlifeCall("infected",threatPan,distanceGain(nearestThreat,20));return;}
-  let animal:{kind:"dog"|"bird",pan:number,gain:number}|undefined;
+  if(w.state!=="playing")return;
+  const now=w.audio.currentTime,birdRate=birdActivity(place,w.dayTime,sky.rain,sky.storm,indoor,!!c,danger);
+  if(now<callAt&&now<birdAt)return;
+  // One bounded wildlife scan at audio event cadence, never per frame.
+  let bird:{pan:number;gain:number;variant:number}|undefined,animal:{kind:"dog"|"infected";pan:number;gain:number}|undefined;
   for(const a of wildlife()){
-    const d=Math.hypot(a.x-p.x,a.z-p.z),gain=distanceGain(d,28)*(indoor?.26:1);
-    if(a.hp>0&&gain>(animal?.gain??.12))animal={kind:a.kind,pan:(a.x-p.x)/20,gain};
+    if(a.hp<=0)continue;
+    const d=Math.hypot(a.x-p.x,a.z-p.z),gain=distanceGain(d,38)*(indoor?.26:1),pan=(a.x-p.x)/24;
+    if(a.kind==="bird"&&!a.infected){
+      if(gain>(bird?.gain??.025))bird={pan,gain,variant:a.variant};
+    }else if(gain>(animal?.gain??.12))animal={kind:a.infected?"infected":"dog",pan,gain};
   }
-  if(animal&&!night){wildlifeCall(animal.kind,animal.pan,animal.gain);return;}
-  if(mix.nature>.12)wildlifeCall(night?"night":"bird",Math.random()*1.7-.85,mix.nature);
+  if(now>=birdAt){
+    birdAt=now+birdInterval(birdRate,Math.random());
+    if(birdRate>.055&&nearestThreat>=13&&w.gunshot<.18){
+      const variant=Math.floor(Math.random()*24);
+      if(bird)birdsong(birdMotif(place,bird.variant),variant,bird.pan,Math.min(1,bird.gain*(.48+birdRate*.78)));
+      // Distant invisible flock; weaker and more diffuse than the actual nearby birds.
+      else if(Math.random()<birdRate)birdsong(birdMotif(place,variant),variant,Math.random()*1.7-.85,birdRate*.39);
+    }
+  }
+  if(now<callAt)return;
+  callAt=now+3.0+Math.random()*5;
+  if(nearestThreat<13){wildlifeCall("infected",threatPan,distanceGain(nearestThreat,20));return;}
+  if(animal){wildlifeCall(animal.kind,animal.pan,animal.gain);return;}
+  if(night&&mix.nature>.12)wildlifeCall("night",Math.random()*1.7-.85,mix.nature);
   if(fire>.2)filteredNoise(.18,fire*.14,3800,"bandpass",firePan,"ambience");
 }

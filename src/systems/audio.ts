@@ -1,14 +1,16 @@
 import { world } from "../engine/state";
 import {admitVoice,footLayers,type AudioBus,type FootSurface,midi,score,type MusicMood} from "../config/audioDesign";
 
+import {birdBufferRate,renderBirdPhrase,type BirdMotif} from "../config/birdSong";
+
 type Bus=AudioBus;
 type Loop={gain:GainNode;filter:BiquadFilterNode;pan:StereoPannerNode;osc?:OscillatorNode};
 type Mixer={audio:AudioContext;master:GainNode;effects:GainNode;ambience:GainNode;music:GainNode;
-  output:AudioNode;noise:AudioBuffer;loops:Record<string,Loop>;mood?:MusicMood;step:number;nextBeat:number;muted?:boolean;active?:boolean;mode?:string;voices:Record<Bus,number>};
+  output:AudioNode;noise:AudioBuffer;birdBuffers:Map<string,AudioBuffer>;loops:Record<string,Loop>;mood?:MusicMood;step:number;nextBeat:number;muted?:boolean;active?:boolean;mode?:string;voices:Record<Bus,number>};
 let mix:Mixer|undefined;
 const clamp=(x:number,min=0,max=1)=>Math.max(min,Math.min(max,x));
 function ramp(param:AudioParam,value:number,t:number,seconds=.11){param.cancelScheduledValues(t);param.setTargetAtTime(value,t,seconds);}
-function getMixer(){
+function getMixer():Mixer|undefined{
   const audio=world.audio;
   if(!audio||audio.state==="closed")return;
   if(mix?.audio===audio)return mix;
@@ -25,7 +27,7 @@ function getMixer(){
   for(let i=0;i<length;i++){seed=(Math.imul(seed,1664525)+1013904223)|0;data[i]=((seed>>>0)/2147483648-1)*.84;}
   // Smooth the loop seam.
   for(let i=0;i<128;i++){const f=i/128;data[i]*=f;data[length-i-1]*=f;}
-  return mix={audio,master,effects,ambience,music,output:compressor,noise:buffer,loops:{},step:0,nextBeat:0,voices:{effects:0,ambience:0,music:0}};
+  return mix={audio,master,effects,ambience,music,output:compressor,noise:buffer,birdBuffers:new Map<string,AudioBuffer>(),loops:{},step:0,nextBeat:0,voices:{effects:0,ambience:0,music:0}};
 }
 export function syncAudio(state:string){
   const m=getMixer();if(!m)return;
@@ -93,11 +95,29 @@ export function firing(kind:number,pan=0,gain=1){
   tone(heavy?96:138,heavy?.25:.12,.26*gain,"sine",42,"effects",pan);
   filteredNoise(heavy?.40:.22,.10*gain,700,"bandpass",pan,"effects",.02);
 }
+/** One bounded transient voice for an entire multi-syllable song. */
+export function birdsong(kind:BirdMotif,variant:number,pan:number,gain:number){
+  const m=getMixer();if(!m||m.audio.state!=="running"||world.muted||gain<=.02||!reserveVoice(m,"ambience"))return;
+  const a=m.audio,index=(variant>>>0)%8,key=kind+":"+index;
+  let buffer=m.birdBuffers.get(key);
+  if(!buffer){
+    const phrase=renderBirdPhrase(kind,index);
+    buffer=a.createBuffer(1,phrase.length,birdBufferRate);buffer.getChannelData(0).set(phrase);
+    // FIFO bounds the cache (~0.65 MiB even on low-end mobile).
+    if(m.birdBuffers.size>=8)m.birdBuffers.delete(m.birdBuffers.keys().next().value!);
+    m.birdBuffers.set(key,buffer);
+  }
+  const src=a.createBufferSource(),level=a.createGain(),filter=a.createBiquadFilter();
+  src.buffer=buffer;src.playbackRate.value=.96+Math.random()*.08;
+  level.gain.value=.18*clamp(gain);
+  filter.type="lowpass";filter.frequency.value=2200+clamp(gain)*6700;
+  src.connect(filter);filter.connect(level);const stereo=connect(level,m,"ambience",pan);
+  src.onended=()=>{src.disconnect();filter.disconnect();level.disconnect();stereo?.disconnect();releaseVoice(m,"ambience");};
+  src.start();
+}
 export function wildlifeCall(kind:"bird"|"dog"|"infected"|"night",pan:number,gain:number){
   if(kind==="bird"){
-    const f=1700+Math.random()*1100;
-    tone(f,.12,.055*gain,"sine",f*1.35,"ambience",pan);
-    tone(f*.94,.18,.035*gain,"sine",f*.72,"ambience",pan,(world.audio?.currentTime??0)+.16);
+    birdsong("finch",Math.floor(Math.random()*8),pan,gain);
   }else if(kind==="night"){
     tone(3700,.07,.017*gain,"sine",3900,"ambience",pan);
     tone(3700,.07,.014*gain,"sine",3900,"ambience",pan,(world.audio?.currentTime??0)+.17);

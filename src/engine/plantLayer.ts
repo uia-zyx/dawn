@@ -1,3 +1,4 @@
+import {aoGridSide,bakeGrassAo,grassAoDensity,foliageVisibility,packCardAO} from "../config/groundOcclusion";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { foliageTransmissionAtlas } from "../config/subsurfaceProfiles";
 import { cardNormal } from "../config/vegetationLighting";
@@ -124,6 +125,8 @@ material.alphaCutOff=.32;
 
 interface Layer { grass:Card[]; edit:number; built:number; crownCount:number; litter:Omit<Card,"y">[]; mesh?:Mesh; }
 const layers=new WeakMap<Chunk,Layer>();
+// Reused only during synchronous chunk mesh rebuilds, never per draw.
+const aoScratch=new Float32Array(aoGridSide*aoGridSide);
 function getLayer(c:Chunk) {
   let layer=layers.get(c);
   if(!layer){layer={grass:[],edit:0,built:-1,crownCount:-1,litter:[]};layers.set(c,layer);}
@@ -144,7 +147,7 @@ export function rebuildPlants(c:Chunk) {
   const litter:Omit<Card,"y">[]=[];
   const pos:number[]=[], uv:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[], attributes:number[]=[];
   const seed=seedKey(world.seed);
-  const card=(p:Card)=>{
+  const card=(p:Card,density=0)=>{
     const a=Math.sin(p.rotation), b=Math.cos(p.rotation);
     const u=p.width*.5,v=p.height*.5;
     const up=Math.sin(p.tilt)*v, along=Math.cos(p.tilt)*v;
@@ -159,6 +162,9 @@ export function rebuildPlants(c:Chunk) {
     const rootNormal=curved?undefined:cardNormal(p.rotation,p.tilt,standing,-1);
     const middleNormal=standing&&segmented?cardNormal(p.rotation,p.tilt,true,0):rootNormal;
     const tipNormal=standing?cardNormal(p.rotation,p.tilt,true,1):rootNormal;
+    const rootAO=packCardAO(foliageVisibility(p.tile,p.tilt,0,density));
+    const tipAO=standing||curved?packCardAO(foliageVisibility(p.tile,p.tilt,1,density)):rootAO;
+    const midAO=segmented||curved?packCardAO(foliageVisibility(p.tile,p.tilt,.5,density,curved)):rootAO;
     for(const [sx,sy] of corners) {
       const dome=curved&&sx===0?(p.lift??0):0;
       // Curved standing tufts have a real middle row, tapered tops and
@@ -170,7 +176,7 @@ export function rebuildPlants(c:Chunk) {
       const tint=tintSurface(p.tint,standing?(sy<0?.90:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
       attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?rise*Math.min(1,p.height*.65):crown?.25:0,
-        Number(groundCover&&!standing),1);
+        Number(groundCover&&!standing),sy<0?rootAO:sy>0?tipAO:midAO);
       if(curved){
         const slope=.31*Math.sin(p.tilt),nx=-a*slope+sx*b*.29-sy*a*.22,nz=b*slope+sx*a*.29+sy*b*.22;
         const len=Math.hypot(nx,.87,nz);
@@ -184,6 +190,7 @@ export function rebuildPlants(c:Chunk) {
     else if(segmented)indices.push(i,i+1,i+5,i,i+5,i+4,i+4,i+5,i+2,i+4,i+2,i+3);
     else indices.push(i,i+1,i+2,i,i+2,i+3);
   };
+  const accepted:Card[]=[];
   for(const p of l.grass) {
     const current=grassMark(collected,cell(p.x,p.z));
     const [depth,wear,road]=tireTrackAt(p.x,p.z);
@@ -195,14 +202,16 @@ export function rebuildPlants(c:Chunk) {
       const standing=p.tile===2||p.tile===3||p.tile===8||p.tile===11;
       // Compress standing vegetation and shrink the carpet in the tread;
       // the exposed soil is rendered by the actual terrain mesh below.
-      card({...p,y:p.y-depth-(standing?p.height*.29:0),tilt:standing?.15:p.tilt,
+      accepted.push({...p,y:p.y-depth-(standing?p.height*.29:0),tilt:standing?.15:p.tilt,
         width:p.width*(1-wear*.55),tint:scaleColor(p.tint,1-wear*.8)});
       continue;
     }
     if(current==="flat"&&(p.tile===2||p.tile===3||p.tile===8||p.tile===11)) {
-      card({...p,y:p.y-p.height*.31,tilt:.19,width:p.width*1.08,tint:scaleColor(p.tint,.80)});
-    } else card(current==="flat" ? {...p,tint:scaleColor(p.tint,.89)} : p);
+      accepted.push({...p,y:p.y-p.height*.31,tilt:.19,width:p.width*1.08,tint:scaleColor(p.tint,.80)});
+    } else accepted.push(current==="flat" ? {...p,tint:scaleColor(p.tint,.89)} : p);
   }
+  bakeGrassAo(accepted,c.x0,c.z0,aoScratch);
+  for(const p of accepted)card(p,grassAoDensity(aoScratch,p.x,p.z,c.x0,c.z0));
   for(const o of crowns) {
     const t=terrain(o.x,o.z);
     const tree=crownDesign(seed,o.x,o.z,elevation(o.x,o.z),o.type==="pine",t.wet,lowPower);
@@ -238,7 +247,7 @@ export function rebuildPlants(c:Chunk) {
     const mark=grassMark(collected,cell(p.x,p.z));
     if(mark==="ash")continue;
     card({...p,y:elevation(p.x,p.z)+(p.tile===15?.050:.068),
-      tint:scaleColor(p.tint,mark==="flat"?.69:.79)});
+      tint:scaleColor(p.tint,mark==="flat"?.69:.79)},grassAoDensity(aoScratch,p.x,p.z,c.x0,c.z0));
   }
   if(!indices.length){l.mesh?.dispose();l.mesh=undefined;return;}
   const mesh=l.mesh??(l.mesh=new Mesh("textured-vegetation:"+c.key,scene));

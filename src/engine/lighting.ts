@@ -1,3 +1,4 @@
+import {updateHeightFog} from "./heightFog";
 import {vehicleRenderPose} from "./vehiclePresentation";
 import {cinematicGrade} from "../config/cinematicGrade";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
@@ -139,6 +140,7 @@ export function lighting() {
   updateCloudShadows(scene, cloudLighting(t, sunAbove, sky.storm, sky.rain, sky.snow,
     w.lightning, w.shadows, reduceCloudMotion.matches));
   updateContactShadows(scene);
+  updateHeightFog(scene);
   ambient.diffuse.set(...palette.sky);
   ambient.groundColor.set(...palette.bounce);
   sun.diffuse.set(...palette.key);

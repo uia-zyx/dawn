@@ -1,8 +1,10 @@
+import {heightFogGLSL} from "./heightFogShader";
+import {heightFogBindings} from "./heightFog";
 import {ShaderLanguage} from "@babylonjs/core/Materials/shaderLanguage";
 import {waterVertexWGSL,waterFragmentWGSL} from "./weatherWGSL";
 import { valleyLight, sunlightDirection } from "../config/valleyLight";
 import { sky } from "./skyState";
-import { Vector2 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2,Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -23,6 +25,8 @@ varying vec2 p;
 varying float depth;varying float marsh;
 uniform float time,light,rain,sunset,swim,fogDensity;
 uniform vec3 fogColor;
+uniform vec4 dawnMistProfile,dawnMistGrid,dawnMistKey;
+${heightFogGLSL}
 varying vec3 eyeDistance;
 uniform vec2 actor,sunRay;
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
@@ -77,7 +81,9 @@ void main(){
  // The custom material must apply the scene's EXP2 fog explicitly.
  float fogDistance=length(eyeDistance)*(fogDensity > 0. ? fogDensity+.003+.004*smoothstep(0.,12.,depth) : 0.);
  float clear=exp(-fogDistance*fogDistance);
- gl_FragColor=vec4(mix(fogColor,c*light,clear),1.);}
+ float mist=dawnFogClear(vec3(p.x,-.08,p.y),abs(eyeDistance.z),dawnMistProfile,dawnMistGrid);
+ vec3 shaded=mix(fogColor,c*light,clear);
+ gl_FragColor=vec4(mix(dawnFogTint(fogColor,dawnMistKey),shaded,mist),1.);}
 `;
 let water: ShaderMaterial | undefined;
 /** Allocate the shared water shader before the first streamed river tile. */
@@ -90,10 +96,11 @@ export function prepareWaterMaterial(){
       { vertexSource:native?waterVertexWGSL:vertexSource, fragmentSource:native?waterFragmentWGSL:fragmentSource },
       {
         shaderLanguage:native?ShaderLanguage.WGSL:ShaderLanguage.GLSL,
+        samplers:["dawnMistShore"],
         attributes: ["position", "uv"],
         uniforms: [
           "worldViewProjection",
-          "view", "fogDensity", "fogColor",
+          "view", "fogDensity", "fogColor", "dawnMistProfile","dawnMistGrid","dawnMistKey",
           "time",
           "actor", "sunRay",
           "light",
@@ -105,12 +112,17 @@ export function prepareWaterMaterial(){
     );
     water.backFaceCulling = false;
     const direction=new Vector2(), viewPosition=new Vector2();
+    const fog=heightFogBindings(scene),inactiveFog=new Vector4(0,0,0,3.2);
+    water.setTexture("dawnMistShore",fog.mask);
     scene.onBeforeRenderObservable.add(() => {
       const hour=world.dayTime, glow=valleyLight(hour,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
       const ray=sunlightDirection(hour);
       direction.set(-ray.x,-ray.z).normalize();
       viewPosition.set(world.player.x,world.player.z);
       water!
+        .setVector4("dawnMistProfile",world.state==="playing"&&scene.fogEnabled?fog.profile:inactiveFog)
+        .setVector4("dawnMistGrid",fog.grid)
+        .setVector4("dawnMistKey",fog.key)
         .setFloat("time", world.elapsed)
         .setFloat("fogDensity", scene.fogEnabled ? scene.fogDensity : 0)
         .setColor3("fogColor", scene.fogColor)

@@ -4,6 +4,7 @@ import {walkModeLabel,toggleCursorWalking} from "../systems/walkControls";
 import packageInfo from "../../package.json";
 import { graphicsLabels, parseGraphicsPreset, type GraphicsPreset } from "../config/graphicsPresets";
 import { rendererLabel, toggleRenderer } from "../engine/frame";
+import {ambientOcclusionEnabled,toggleAmbientOcclusion} from "../engine/contactShade";
 import {filmGrainEnabled,toggleFilmGrain} from "../engine/filmGrain";
 import { useState } from "react";
 import {readMobileDevice} from "../config/mobile";
@@ -50,7 +51,7 @@ function diagnostics(){
     [["Назад",settings]]);
 }
 function settings() {
-  show("Настройки", "Звук, тени и режим рендера применяются сразу. Профиль качества — после перезапуска.", [
+  show("Настройки", "Звук, тени, AO и режим рендера применяются сразу. Профиль качества — после перезапуска.", [
     [
       "Звук  ·  " + (world.muted ? "выкл" : "вкл"),
       () => {
@@ -75,6 +76,7 @@ function settings() {
       toggleRenderer();
       settings();
     }],
+    ["AO (контактный объём) · "+(ambientOcclusionEnabled()?"вкл":"выкл"),()=>{toggleAmbientOcclusion();settings();}],
     ["Плёночное зерно · "+(filmGrainEnabled()?"вкл":"выкл"),()=>{toggleFilmGrain();settings();}],
     ["Ходьба · "+walkModeLabel(),()=>{toggleCursorWalking();settings();}],
     ["Качество · "+graphicsLabels[currentQuality()],qualityMenu],

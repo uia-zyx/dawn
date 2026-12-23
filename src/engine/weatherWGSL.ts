@@ -1,3 +1,4 @@
+import {heightFogWGSL} from "./heightFogShader";
 /** Native WebGPU ShaderMaterial sources. Babylon adds IO structures and the
  * uniform buffer; the WGSL bodies use no runtime GLSL transpilation. */
 export const waterVertexWGSL=`
@@ -29,6 +30,10 @@ uniform sunset : f32;
 uniform swim : f32;
 uniform fogDensity : f32;
 uniform fogColor : vec3f;
+uniform dawnMistProfile : vec4f;
+uniform dawnMistGrid : vec4f;
+uniform dawnMistKey : vec4f;
+${heightFogWGSL}
 uniform actor : vec2f;
 uniform sunRay : vec2f;
 fn dawnHash(p:vec2f)->f32 {var a=fract(vec3f(p.x,p.y,p.x)*.1031);a+=vec3f(dot(a,a.yzx+vec3f(33.33)));return fract((a.x+a.y)*a.z);}
@@ -70,7 +75,9 @@ fn waves(x:vec2f,t:f32)->f32 {
  c+=vec3f(.40,.48,.43)*breaker;
  let fogDistance=length(fragmentInputs.eyeDistance)*select(0.,uniforms.fogDensity+.003+.004*smoothstep(0.,12.,depth),uniforms.fogDensity>0.);
  let clear=exp(-fogDistance*fogDistance);
- fragmentOutputs.color=vec4f(mix(uniforms.fogColor,c*uniforms.light,clear),1.);
+ let mist=dawnFogClear(vec3f(p.x,-.08,p.y),abs(fragmentInputs.eyeDistance.z),uniforms.dawnMistProfile,uniforms.dawnMistGrid);
+ let shaded=mix(uniforms.fogColor,c*uniforms.light,clear);
+ fragmentOutputs.color=vec4f(mix(dawnFogTint(uniforms.fogColor,uniforms.dawnMistKey),shaded,mist),1.);
 }
 `;
 export const rainVertexWGSL=`
