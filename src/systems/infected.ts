@@ -1,6 +1,6 @@
 import {PointIndex} from "../engine/pointIndex";
 import { survivorFloor, wound } from "./survivors";
-import { discoverZone } from "./pressureZones";
+import { discoverZone,nearbyPressureLimit } from "./pressureZones";
 import { dist } from "../engine/math";
 import { streamHorde } from "./persistence";
 import { blocked } from "../engine/region";
@@ -82,8 +82,9 @@ export function killZombie(z: Zombie, byPlayer = true) {
 }
 
 export function updateZombies(dt: number) {
-  streamHorde();
-  discoverZone();
+  const limit=nearbyPressureLimit(world.player);
+  streamHorde(limit);
+  discoverZone(limit);
   const night = world.dayTime < 6 || world.dayTime > 20;
   const neighbors=new PointIndex(2,world.zombies);
   const humans=new PointIndex(8,world.people);

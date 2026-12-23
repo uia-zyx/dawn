@@ -77,7 +77,7 @@ export function renderDoors(){
   const active=world.floor>1?atBuilding(world.player):undefined;
   const p=world.player;
   for(const chunk of chunks.values()){
-    if(!chunk.batch.mesh.isEnabled())continue;
+    if(!chunk.batch?.mesh.isEnabled())continue;
     for(const o of chunk.objects){
       if(o.type!=="door"||o.hp<=0||
         Math.abs(o.x-p.x)>camera.orthoRight!+13||Math.abs(o.z-p.z)>camera.orthoTop!*1.42+17)continue;

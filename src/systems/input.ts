@@ -1,4 +1,5 @@
 import { petMenu } from "./petStory";
+import {toggleFlashlight} from "./flashlight";
 import { disarmed } from "./episode";
 import { nextShot, previousShot, toggleFilmPause } from "../engine/cinema";
 import { throwLure } from "./lure";
@@ -125,6 +126,7 @@ export function performAction(code:string) {
   if (code === "KeyQ") return contact();
   if (code === "KeyJ") return journal();
   if (code === "KeyH") return petMenu();
+  if (code === "KeyU") return toggleFlashlight();
   if (code === "KeyE") interact();
   if (code === "KeyI") return inventory();
   if (code === "KeyV") melee();

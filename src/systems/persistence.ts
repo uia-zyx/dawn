@@ -16,7 +16,7 @@ export function restoreHorde(list: Zombie[]) {
 export function resting() {
   return [...parkedHorde.values()];
 }
-export function streamHorde() {
+export function streamHorde(limit=pressureLocalLimit) {
   const p = world.player;
   world.zombies = world.zombies.filter((z) => {
     if (z.hp <= 0 && z.fallenAt === undefined) return false;
@@ -28,7 +28,7 @@ export function streamHorde() {
   // Respect the density budget while taking entities from nearby cells;
   // unselected bodies stay in their archive bucket without dirty rewrites.
   const wake=parkedHorde.takeNear(p,31,true,z=>{
-    if(z.hp>0&&active>=pressureLocalLimit)return false;
+    if(z.hp>0&&active>=limit)return false;
     if(z.hp>0)active++;
     return true;
   });

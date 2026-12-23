@@ -1,8 +1,8 @@
 import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife";
-import {requestTerrain,takeTerrain,clearTerrainPrefetch} from "./terrainPrefetch";
+import {requestTerrain,takeTerrain,clearTerrainPrefetch,terrainAvailability} from "./terrainPrefetch";
 import {gradeWidth} from "./groundProfile";
 import {clearPendingTireTracks,finishPendingChunk} from "./pendingTireTracks";
-import {approachingChunks} from "../config/chunkPrefetch";
+import {approachingChunks,nextBoundarySeconds,streamWorkDue} from "../config/chunkPrefetch";
 import {medicalBed,equipmentParts as medicalEquipment} from "../config/campWardArt";
 import {wallSegments} from "./doorGeometry";
 import {registerDoor} from "./doorState";
@@ -82,7 +82,6 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
     key,
     x0,
     z0,
-    batch: new VoxelBatch(6500,undefined,true),
     objects: [],
     ground: [],
     groundSamples: [],
@@ -781,7 +780,6 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
     }
   }
   if(!deferVisual)finishChunkVisual(chunk);
-  else chunk.batch.mesh.setEnabled(false);
 }
 function finishChunkVisual(chunk:Chunk){
   landscape(chunk);
@@ -791,7 +789,7 @@ function finishChunkVisual(chunk:Chunk){
 }
 export function rebuildChunk(chunk: Chunk) {
   syncStoneMeshes(chunk);
-  const batch = chunk.batch;
+  const batch = chunk.batch??=new VoxelBatch(6500,undefined,true);
   batch.begin();
 
   batch.offset = 0;
@@ -1364,7 +1362,10 @@ export function rebuildChunk(chunk: Chunk) {
   chunk.dirty = false;
 }
 
-let previousSector="",lastPrefetch=-Infinity,skipPaintOnce=false;
+let previousSector="",lastWork=-Infinity;
+let motion:{x:number;z:number;t:number;vx:number;vz:number}|undefined;
+let stats={collisionLoads:0,speculativeLoads:0,optionalPaints:0,urgentPaints:0,boundaryPeak:0};
+export const worldStreamStats=()=>({...stats});
 export let lastCX = Infinity;
 export let lastCZ = Infinity;
 
@@ -1372,17 +1373,21 @@ export function resetWorldChunks(){
   clearTerrainPrefetch();
   clearPendingTireTracks();
   for(const chunk of chunks.values()){
-    disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch.dispose();
+    disposePlants(chunk);chunk.land?.dispose();chunk.water?.dispose();chunk.batch?.dispose();
   }
-  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";lastPrefetch=-Infinity;skipPaintOnce=false;
+  chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";lastWork=-Infinity;motion=undefined;stats={collisionLoads:0,speculativeLoads:0,optionalPaints:0,urgentPaints:0,boundaryPeak:0};
 }
-export function updateWorld(prefetch=false,paintDeferred=false) {
+export function updateWorld(prefetch=false,paintDeferred=false,collisionOnly=false) {
   let cx = Math.floor(world.player.x / CHUNK);
   let cz = Math.floor(world.player.z / CHUNK);
 
   const first=!Number.isFinite(lastCX)||!Number.isFinite(lastCZ);
   const crossed=cx!==lastCX||cz!==lastCZ;
+  const jump=first||Math.max(Math.abs(cx-lastCX),Math.abs(cz-lastCZ))>1;
+  let loaded=false;
   if (crossed) {
+    const start=performance.now();
+    if(jump)motion=undefined;
     lastCX = cx;
     lastCZ = cz;
 
@@ -1391,9 +1396,9 @@ export function updateWorld(prefetch=false,paintDeferred=false) {
         const key = x + "," + z;
 
         if(!chunks.has(key)){
-          const defer=!first&&!!world.player.car&&(x!==cx||z!==cz);
-          createChunk(x,z,defer);
-          if(defer)skipPaintOnce=true;
+          createChunk(x,z,!jump);
+          if(!jump)stats.collisionLoads++;
+          loaded=true;
         }
       }
     }
@@ -1406,7 +1411,7 @@ export function updateWorld(prefetch=false,paintDeferred=false) {
         disposePlants(chunk);
         chunk.land?.dispose();
         chunk.water?.dispose();
-        chunk.batch.dispose();
+        chunk.batch?.dispose();
         chunks.delete(key);finishPendingChunk(key);
         dropRoadCuts(key);
         for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
@@ -1425,43 +1430,54 @@ export function updateWorld(prefetch=false,paintDeferred=false) {
     world.drops = world.drops.filter(
       (d) => !d.id || dist(world.player, d) < 85,
     );
+    if(!jump)stats.boundaryPeak=Math.max(stats.boundaryPeak,performance.now()-start);
   }
 
-  // Collision/terrain for the current 3×3 area is still synchronous.
-  // Prewarm at most one neighboring tile between frames, never in the
-  // same frame as a boundary load or tire mesh rebuild.
-  const car=world.player.car;
-  // New browser build asks a worker for static samples ahead of the car even
-  // during slow frames. Main-thread collision and visual material state remain authoritative.
-  if(car)for(const p of approachingChunks(car.x,car.z,car.vx,car.vz,CHUNK))if(!chunks.has(p.x+","+p.z))requestTerrain(p.x,p.z);
-  let metadataBuilt=false;
-  // A collision-ready tile at the actual player's location is always
-  // rendered immediately. The newly approached outer ring can wait.
-  const current=chunks.get(cx+","+cz);
-  if(current?.visualReady===false){finishChunkVisual(current);metadataBuilt=true;}
-  if(prefetch&&!crossed&&car&&chunks.size<14&&(world.elapsed<lastPrefetch||world.elapsed-lastPrefetch>.20)){
-    const next=approachingChunks(car.x,car.z,car.vx,car.vz,CHUNK).find(p=>!chunks.has(p.x+","+p.z));
-    if(next){lastPrefetch=world.elapsed;createChunk(next.x,next.z,true);metadataBuilt=true;}
+  // The simulation always has all nine collision chunks before its next
+  // tick. Uploading decorative meshes inside that fixed step would repeat
+  // expensive GPU work during frame catch-up, so leave this to the renderer.
+  if(collisionOnly&&!jump)return;
+  const car=world.player.car,{x,z}=world.player,t=world.elapsed;
+  if(!motion||t<motion.t)motion={x,z,t,vx:0,vz:0};
+  else if(t>motion.t){
+    const dt=t-motion.t;
+    motion={x,z,t,vx:(x-motion.x)/dt,vz:(z-motion.z)/dt};
   }
-  const skip=skipPaintOnce;
-  if(paintDeferred)skipPaintOnce=false;
-  if(paintDeferred&&!skip&&!metadataBuilt&&!crossed){
-    const pending=[...chunks.values()].filter(c=>c.visualReady===false&&
-      (prefetch||Math.max(Math.abs(c.x0/32-cx),Math.abs(c.z0/32-cz))<=1));
-    pending.sort((a,b)=>Math.hypot(a.x0+16-world.player.x,a.z0+16-world.player.z)-
-      Math.hypot(b.x0+16-world.player.x,b.z0+16-world.player.z));
-    if(pending.length)finishChunkVisual(pending[0]);
+  const vx=car?.vx??motion.vx,vz=car?.vz??motion.vz;
+  const approaching=approachingChunks(x,z,vx,vz,CHUNK);
+  const ahead=nextBoundarySeconds(x,z,vx,vz,CHUNK);
+  for(const p of approaching)if(!chunks.has(p.x+","+p.z))requestTerrain(p.x,p.z);
+  const visible=(c:Chunk)=>
+    Math.abs(c.x0 + 16 - x) < camera.orthoRight! + 21 &&
+    Math.abs(c.z0 + 16 - z) < camera.orthoTop! * 1.42 + 24;
+  const within=(c:Chunk)=>Math.max(Math.abs(c.x0/32-cx),Math.abs(c.z0/32-cz))<=1;
+  const ordered=[...chunks.values()].sort((a,b)=>Math.hypot(a.x0+16-x,a.z0+16-z)-Math.hypot(b.x0+16-x,b.z0+16-z));
+  // A visible collision chunk must never leave a hole in the scene. The
+  // look-ahead normally builds it long before this emergency path is needed.
+  for(const c of ordered)if(!c.visualReady&&within(c)&&(visible(c)||c.key===cx+","+cz)){
+    finishChunkVisual(c);loaded=true;stats.urgentPaints++;
+  }
+  if(paintDeferred&&!loaded&&streamWorkDue(prefetch,t-lastWork,ahead)){
+    // Finish a pending chunk before starting another. Even under sustained
+    // slow frames schedule work before the deadline, rather than starving
+    // all prefetch until the boundary itself.
+    const pending=ordered.find(c=>!c.visualReady&&(within(c)||approaching.some(p=>c.key===p.x+","+p.z)));
+    if(pending){finishChunkVisual(pending);lastWork=t;stats.optionalPaints++;}
+    else if(chunks.size<16){
+      const next=approaching.find(p=>!chunks.has(p.x+","+p.z));
+      if(next&&(terrainAvailability(next.x,next.z)!=="pending"||ahead<.8)){
+        createChunk(next.x,next.z,true);lastWork=t;stats.speculativeLoads++;
+      }
+    }
   }
   for (const chunk of chunks.values()) {
     if(chunk.visualReady===false)continue;
     if (chunk.dirty) rebuildChunk(chunk);
-    const visible =
-      Math.abs(chunk.x0 + 16 - world.player.x) < camera.orthoRight! + 21 &&
-      Math.abs(chunk.z0 + 16 - world.player.z) < camera.orthoTop! * 1.42 + 24;
-    chunk.batch.mesh.setEnabled(visible && chunk.batch.count > 0);
-    chunk.land?.setEnabled(visible);
-    plantVisibility(chunk,visible);
-    chunk.water?.setEnabled(visible);
+    const show=visible(chunk);
+    chunk.batch?.mesh.setEnabled(show && chunk.batch.count > 0);
+    chunk.land?.setEnabled(show);
+    plantVisibility(chunk,show);
+    chunk.water?.setEnabled(show);
   }
 }
 

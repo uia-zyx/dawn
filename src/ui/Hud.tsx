@@ -1,3 +1,4 @@
+import {toggleFlashlight} from "../systems/flashlight";
 import {walkMode} from "../systems/walkControls";
 import {readMobileDevice} from "../config/mobile";
 import {aimScreen} from "../engine/aimPointState";
@@ -40,7 +41,7 @@ import { habitat, habitatLabel } from "../engine/biomes";
 import { cityBlockAt, cityPark } from "../engine/urbanPlan";
 import { terrain, townDistrictAt } from "../engine/region";
 import { sheltered } from "../systems/survival";
-import { Clock3, CircleHelp, PawPrint } from "lucide-react";
+import { Clock3, CircleHelp, PawPrint, Flashlight } from "lucide-react";
 import "./hud.css";
 
 export function publishHUD() {
@@ -313,6 +314,7 @@ export function Hud() {
               {keyLabel("KeyJ")} — журнал · {keyLabel("KeyM")} — карта · ESC —
               пауза
             </div>
+            <div>{keyLabel("KeyU")} — фонарик</div>
             {!peacefulControls && (
               <>
                 <div>
@@ -357,6 +359,9 @@ export function Hud() {
           <CircleHelp size={17} aria-hidden="true" />
           <span>Управление</span>
         </button>
+        {!mobile&&!c&&<button type="button" className="hud-help-button" style={{marginLeft:5}}
+          aria-label="Фонарик" aria-pressed={w.flashlight} onClick={toggleFlashlight}><Flashlight size={17} aria-hidden="true"/>
+          <span>{w.flashlight?"Фонарь · вкл":"Фонарь · "+keyLabel("KeyU")}</span></button>}
         {w.pet && (
           <button type="button" className="hud-help-button" style={{marginLeft:5}}
             aria-label={"Питомец · "+w.pet.name} onClick={()=>petMenu()}>

@@ -79,6 +79,8 @@ function mat(style:Style){
   }
   return material;
 }
+/** Share one compiled program across flame, ember and smoke materials. */
+export function prepareFireMaterials(){return [mat(0),mat(1),mat(2)] as const;}
 function add(v:Visual){
   if(used[v.style]>=caps[v.style])return;
   fireVisuals.push(v);

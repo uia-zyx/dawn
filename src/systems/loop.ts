@@ -68,7 +68,7 @@ function simulate(dt:number) {
     // A cross-chunk movement must have collision data before another
     // substep; otherwise normal geometry/visibility work runs once per frame.
     if(Math.floor(previousX/CHUNK)!==Math.floor(world.player.x/CHUNK)||
-       Math.floor(previousZ/CHUNK)!==Math.floor(world.player.z/CHUNK))updateWorld();
+       Math.floor(previousZ/CHUNK)!==Math.floor(world.player.z/CHUNK))updateWorld(false,false,true);
     streamEntities();
     updateCityLife(dt);
     trampleGrass(world.player.x-previousX,world.player.z-previousZ);
@@ -114,7 +114,6 @@ export function loop(now: number) {
   }
   gamepad();
   if (world.state !== "playing") {clock.reset();resetVehiclePresentation();return;}
-  adapt(frameTime);
   if(!canAdvanceFrame()){
     clock.reset();
     resetVehiclePresentation();
@@ -130,6 +129,7 @@ export function loop(now: number) {
     drawFrame();
     return;
   }
+  adapt(frameTime);
   const elapsed=clock.advance(frameTime,simulate);
   if(world.state!=="playing"){clock.reset();resetVehiclePresentation();return;}
   prepareVehicleFrame(clock.interpolationAlpha,frameTime);

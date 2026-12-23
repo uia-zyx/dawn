@@ -19,6 +19,7 @@ export const actions: Record<string, string> = {
   KeyR: "Перезарядка",
   KeyF: "Аптечка",
   KeyH: "Питомец",
+  KeyU: "Фонарик",
   Space: "Ручник",
 };
 export const bindings: Record<string, string> = Object.fromEntries(
@@ -33,6 +34,8 @@ if (Object.keys(actions).some(k=>k!=="KeyY"&&bindings[k]===bindings.KeyY))
   bindings.KeyY = ["KeyU","KeyH","KeyB","KeyN"].find(code=>!Object.values(bindings).includes(code)) ?? "";
 if (Object.keys(actions).some(k=>k!=="KeyB"&&bindings[k]===bindings.KeyB))
   bindings.KeyB=["KeyH","KeyU","KeyN","KeyK"].find(code=>!Object.values(bindings).includes(code))??"";
+if (Object.keys(actions).some(k=>k!=="KeyU"&&bindings[k]===bindings.KeyU))
+  bindings.KeyU=["KeyN","KeyK","KeyO","KeyZ"].find(code=>!Object.values(bindings).includes(code))??"";
 export function keyLabel(action: string) {
   const key = bindings[action] ?? action;
   return ({

@@ -11,24 +11,24 @@ export function terrainLight(
   transmission: number,
   diffuseWeather: number,
 ) {
-  const { sun, sunset, warmth, dark } = valleyLight(hour, diffuseWeather);
+  const { sun, sunset, sunrise, warmth, dark } = valleyLight(hour, diffuseWeather);
   const day = saturate(sun * 1.38);
   const clear = 1 - saturate(diffuseWeather);
   const daylight = 1 - dark;
   const sky: RGB = [
-    0.93 - dark * 0.31 - sunset * 0.04,
-    0.985 - dark * 0.18 - sunset * 0.025,
-    1.04 + dark * 0.02 + sunset * 0.055,
+    0.93 - dark * 0.42 - warmth * 0.045,
+    0.985 - dark * 0.23 - warmth * 0.035,
+    1.04 + dark * 0.02 + warmth * 0.087,
   ];
   const bounce: RGB = [
-    0.66 + warmth * 0.15 - dark * 0.2,
-    0.66 + warmth * 0.08 - dark * 0.17,
-    0.59 - warmth * 0.03 + dark * 0.045,
+    0.66 + warmth * 0.16 - dark * 0.27,
+    0.66 + warmth * 0.08 - dark * 0.21,
+    0.59 - warmth * 0.06 + dark * 0.045,
   ];
   const key: RGB = [
     1 - dark * 0.4,
-    0.966 - warmth * 0.265 - dark * 0.14,
-    0.886 - warmth * 0.49 + dark * 0.1,
+    0.966 - sunset * 0.32 - sunrise * 0.19 - dark * 0.19,
+    0.886 - sunset * 0.57 - sunrise * 0.39 + dark * 0.1,
   ];
   return {
     sun,
@@ -43,11 +43,11 @@ export function terrainLight(
     direct:
       daylight * ((0.08 + day * 0.665) * transmission + warmth * 0.485) +
       dark * 0.16,
-    haze: sunset * 0.51 + warmth * 0.085,
+    haze: sunset * 0.52 + sunrise * 0.43 + warmth * 0.08,
     hazeTint: [
-      0.64 + sunset * 0.07,
-      0.43 - sunset * 0.075,
-      0.3 + sunset * 0.005,
+      0.66 + sunset * 0.08 + sunrise * 0.05,
+      0.40 - sunset * 0.045 + sunrise * 0.075,
+      0.31 + sunrise * 0.09,
     ] as RGB,
     exposure: 1.19 + dark * 0.13 + sunset * 0.145 + (1 - transmission) * 0.05,
     contrast: 1.065 + daylight * clear * 0.062 + sunset * 0.033,

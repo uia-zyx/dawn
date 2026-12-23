@@ -59,6 +59,25 @@ const pixel = new Vector3(),
   shower = new Vector4(),
   shelter = new Vector4();
 
+export function prepareRainMaterial(){
+  if(material)return material;
+  const native=engine.isWebGPU;
+  material = new ShaderMaterial(
+    "rain-ribbons",
+    scene,
+    { vertexSource:native?rainVertexWGSL:vertexSource, fragmentSource:native?rainFragmentWGSL:fragmentSource },
+    {
+      shaderLanguage:native?ShaderLanguage.WGSL:ShaderLanguage.GLSL,
+      attributes: native?["position","uv"]:["position", "uv", "color"],
+      uniforms: ["viewProjection", "nearPlayer", "shower", "shelter", "pixel"],
+      needAlphaBlending: true,
+    },
+  );
+  material.backFaceCulling = false;
+  material.disableDepthWrite = true;
+  return material;
+}
+
 function create(count: number) {
   const d = new VertexData();
   const positions: number[] = [],
@@ -98,21 +117,7 @@ function create(count: number) {
   d.applyToMesh(mesh);
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.isPickable = false;
-  const native=engine.isWebGPU;
-  material = new ShaderMaterial(
-    "rain-ribbons",
-    scene,
-    { vertexSource:native?rainVertexWGSL:vertexSource, fragmentSource:native?rainFragmentWGSL:fragmentSource },
-    {
-      shaderLanguage:native?ShaderLanguage.WGSL:ShaderLanguage.GLSL,
-      attributes: native?["position","uv"]:["position", "uv", "color"],
-      uniforms: ["viewProjection", "nearPlayer", "shower", "shelter", "pixel"],
-      needAlphaBlending: true,
-    },
-  );
-  material.backFaceCulling = false;
-  material.disableDepthWrite = true;
-  mesh.material = material;
+  mesh.material = prepareRainMaterial();
   return mesh;
 }
 

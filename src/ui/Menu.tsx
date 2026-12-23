@@ -1,3 +1,5 @@
+import {shaderWarmupStats} from "../engine/shaderWarmup";
+import {worldStreamStats} from "../engine/world";
 import {walkModeLabel,toggleCursorWalking} from "../systems/walkControls";
 import packageInfo from "../../package.json";
 import { graphicsLabels, parseGraphicsPreset, type GraphicsPreset } from "../config/graphicsPresets";
@@ -36,13 +38,15 @@ function qualityMenu(){
     ]).concat([["Назад",settings]]));
 }
 function diagnostics(){
-  const d=graphicsDiagnostics();
+  const d=graphicsDiagnostics(),shader=shaderWarmupStats(),stream=worldStreamStats();
   show("Диагностика производительности",
     (d.frames?("Последние "+d.frames+" кадров: "+d.fps.toFixed(1)+" FPS; среднее "+d.meanMs.toFixed(1)+" мс; p95 "+d.p95Ms.toFixed(1)+" мс."):
       "Показатели появятся после игровой сцены, когда накопится 50 кадров.")+
     "\nПрофиль: "+graphicsLabels[d.preset]+". Внутреннее разрешение "+d.width+"×"+d.height+" ("+Math.round(d.scale*100)+"%)."+
     (d.software?"\nПрограммный WebGL. Высокое качество может быть медленным.":"")+
-    (d.terrainWorker.requested?"\nФоновая подгрузка: "+d.terrainWorker.consumed+" готовых, "+d.terrainWorker.pending+" в очереди; отклонено "+d.terrainWorker.rejected+".":""),
+    (d.terrainWorker.requested?"\nФоновая подгрузка: "+d.terrainWorker.consumed+" готовых, "+d.terrainWorker.pending+" в очереди; отклонено "+d.terrainWorker.rejected+".":"")+
+    (shader?"\nШейдеры подготовлены: "+shader.completed+"/"+shader.total+(shader.failed?", не готовы: "+shader.failed:"")+".":"")+
+    (stream.speculativeLoads||stream.collisionLoads?"\nЧанки заранее: "+stream.speculativeLoads+"; максимум обновления коллизий при переходе "+stream.boundaryPeak.toFixed(1)+" мс.":""),
     [["Назад",settings]]);
 }
 function settings() {
@@ -85,7 +89,7 @@ function settings() {
 function help() {
   show(
     "Управление",
-    (readMobileDevice()?"Сенсорное управление: левый круг — движение / руль и газ. Нажмите на местность для прицела, удерживайте и тяните кнопку огня для наведения. Справа — действия, цель и перезарядка; «Ещё» — оружие, экипировка и топливо. Карта, журнал и пауза доступны отдельными кнопками.\n\n":"")+"Ходьба: W к курсору, S назад, A влево и D вправо по экрану. Режим можно изменить в настройках. В машине WASD — обычное управление.\nShift  Бег      Пробел  Ручник\nМышь   Прицел   ЛКМ     Огонь\n1–6    Оружие   R       Перезарядка\nE      Машина   F       Аптечка\nQ      Связь    J       Журнал\nI      Рюкзак   V       Удар\nC      Тихий шаг     M   Карта\nE      Дверь, ящик, спутник\nЛестница: двигайтесь вдоль пролёта\nP      Погода   Esc     Пауза\n\nЖёлтый ромб ведёт к цели. Красные точки — заражённые, синие — машины.",
+    (readMobileDevice()?"Сенсорное управление: левый круг — движение / руль и газ. Нажмите на местность для прицела, удерживайте и тяните кнопку огня для наведения. Справа — действия, цель и перезарядка; «Ещё» — оружие, экипировка и топливо. Карта, журнал и пауза доступны отдельными кнопками.\n\n":"")+"Ходьба: W к курсору, S назад, A влево и D вправо по экрану. Режим можно изменить в настройках. В машине WASD — обычное управление.\nShift  Бег      Пробел  Ручник\nМышь   Прицел   ЛКМ     Огонь\n1–6    Оружие   R       Перезарядка\nE      Машина   F       Аптечка\nQ      Связь    J       Журнал\nI      Рюкзак   V       Удар\nC      Тихий шаг     M   Карта\nE      Дверь, ящик, спутник\nЛестница: двигайтесь вдоль пролёта\nP      Погода   Esc     Пауза\nU      Фонарик (или кнопка на HUD)\n\nЖёлтый ромб ведёт к цели. Красные точки — заражённые, синие — машины.",
     [
       [
         "Назначить клавиши",

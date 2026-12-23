@@ -61,17 +61,17 @@ void main(){
  vec3 c=mix(vec3(.025,.105,.165),vec3(.22,.40,.34),shallow);
  c=mix(c,vec3(.155,.24,.13),marsh*.75);
  float clouds=field(p*.11+slope*1.1+time*.009);
- vec3 sky=mix(vec3(.25,.43,.58),vec3(.99,.52,.25),sunset);
+ vec3 sky=mix(vec3(.25,.43,.58),vec3(.97,.49,.21),sunset);
  float reflection=clamp(.17+.37*clouds+.27*n,.07,.79)*(1.-marsh*.52);
  c=mix(c,sky,reflection);
- float glitter=smoothstep(.35,.76,n)*(.45+.55*clouds);
- c+=mix(vec3(.69,.86,.92),vec3(1.,.80,.49),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
+ float glitter=smoothstep(.28,.92,n)*(.35+.5*clouds);
+ c+=mix(vec3(.48,.65,.76),vec3(1.,.71,.36),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
  vec2 fromViewer=p-actor;
  float line=abs(fromViewer.x*sunRay.y-fromViewer.y*sunRay.x);
  float waterLane=1.-smoothstep(.8,2.4+d*.17,line);
  float forward=dot(fromViewer,sunRay);
  float gold=sunset*waterLane*smoothstep(-3.,4.,forward)*(1.-rain*.74)*(1.-marsh*.8);
- c+=vec3(.68,.30,.095)*gold*smoothstep(.04,.44,n+.20*clouds);
+ c+=vec3(.72,.31,.095)*gold*smoothstep(.04,.44,n+.20*clouds);
  float breaker=(1.-smoothstep(.13,.60,depth+.24*n))*smoothstep(.39,.76,r+.12*n)*(1.-marsh*.6);
  c+=vec3(.40,.48,.43)*breaker;
  // The custom material must apply the scene's EXP2 fog explicitly.
@@ -80,9 +80,8 @@ void main(){
  gl_FragColor=vec4(mix(fogColor,c*light,clear),1.);}
 `;
 let water: ShaderMaterial | undefined;
-export function surface(c: Chunk, tiles: number[]) {
-  c.water?.dispose();
-  if (!tiles.length) return;
+/** Allocate the shared water shader before the first streamed river tile. */
+export function prepareWaterMaterial(){
   if (!water) {
     const native=scene.getEngine().isWebGPU;
     water = new ShaderMaterial(
@@ -115,13 +114,12 @@ export function surface(c: Chunk, tiles: number[]) {
         .setFloat("time", world.elapsed)
         .setFloat("fogDensity", scene.fogEnabled ? scene.fogDensity : 0)
         .setColor3("fogColor", scene.fogColor)
-        .setFloat("sunset",glow.sunset)
+        .setFloat("sunset",glow.warmth)
         .setVector2("actor",viewPosition)
         .setVector2("sunRay",direction)
         .setFloat(
           "light",
-          0.38 + glow.sunset*.23 +
-            0.67 * Math.max(0, Math.sin(((world.dayTime - 6) * Math.PI) / 12)),
+          0.12 + (1.-glow.dark)*.25 + glow.warmth*.31 + .67*glow.sun,
         )
         .setFloat("rain", sky.rain)
         .setFloat("swim", world.player.car && waterDepth(world.player.car)>.03
@@ -129,6 +127,12 @@ export function surface(c: Chunk, tiles: number[]) {
           : Number(!world.player.car && world.player.moving && swimming(world.player)));
     });
   }
+  return water!;
+}
+export function surface(c:Chunk,tiles:number[]){
+  c.water?.dispose();
+  if(!tiles.length)return;
+  const water=prepareWaterMaterial();
   const mesh = (c.water = new Mesh("river", scene)),
     data = new VertexData();
   mesh.alwaysSelectAsActiveMesh = false;

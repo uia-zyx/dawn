@@ -177,7 +177,7 @@ export function paintCompatibility(camera: Camera, film: boolean) {
         const base = rgb((c >> 16) & 255, (c >> 8) & 255, c & 255);
         polygon(ctx, poly as Pixel[], style(base, 1.04, p[2], false));
       }
-      add(chunk.batch);
+      if(chunk.batch)add(chunk.batch);
     }
   }
   if (!film) add(structures);

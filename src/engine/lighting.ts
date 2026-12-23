@@ -19,15 +19,14 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { scene, sun, ambient, setSunAnchor } from "./render";
+import { scene, sun, ambient, setSunAnchor,lowPower } from "./render";
 import { world as w } from "./state";
 import { elevation } from "./region";
 import { chunks } from "./world";
 import { dist } from "./math";
+import {flashlightOptics,flashlightPose} from "../config/flashlight";
 
-const torches = [0, 1, 2].map(
-  (i) => new PointLight("lamp" + i, Vector3.Zero(), scene),
-);
+const torches = Array.from({length:lowPower?1:3},(_,i)=>new PointLight("lamp" + i, Vector3.Zero(), scene));
 const headlight = new SpotLight(
   "headlights",
   Vector3.Zero(),
@@ -42,17 +41,18 @@ headlight.innerAngle=.68;
 headlight.falloffType=Light.FALLOFF_GLTF;
 headlight.radius=.18;
 headlight.renderPriority=2;
+headlight.intensity=0;
+let walkingSpot=false;
 for(const lamp of torches){
   lamp.falloffType=Light.FALLOFF_GLTF;
   lamp.radius=.32;
+  lamp.intensity=0;
 }
 headlight.diffuse = Color3.FromHexString("#ffe5ae");
 
-const lastTorch=[-Infinity,-Infinity,-Infinity];
-let lastHeadlight=-Infinity;
-function keepLight(light:PointLight|SpotLight,active:boolean){
-  if(light.isEnabled()!==active)light.setEnabled(active);
-}
+// Keep the same enabled light topology throughout gameplay. An inactive
+// slot has intensity zero, so a change of time, gunshot or flashlight state
+// cannot trigger another variant of every PBR shader.
 const reduceCloudMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const grade = new ColorCurves();
 grade.globalSaturation = 20;
@@ -129,7 +129,7 @@ export function lighting() {
       sources.push({x:car.x+Math.sin(car.angle)*1.13,z:car.z+Math.cos(car.angle)*1.13,
         y:1.04,power:localLightPower("fire",1.3+.21*Math.sin(t*23+car.x)),until:0});
 
-  if (night)
+  if (night>.015)
     for (const chunk of chunks.values())
       for (const o of chunk.objects)
         if ((o.type === "lamp" || o.type === "parkLamp" || o.type === "lighthouse") && dist(o, p) < 19)
@@ -152,20 +152,32 @@ export function lighting() {
   torches.forEach((lamp, i) => {
     const f = sources[i];
     lamp.intensity = f?.power ?? 0;
-    if(f)lastTorch[i]=t;
-    keepLight(lamp,!!f||t>=lastTorch[i]&&t-lastTorch[i]<1.2);
     if (!f) return;
     lamp.position.set(f.x, elevation(f.x, f.z) + f.y, f.z);
     lamp.range = f.y > 3 ? 15 : 9;
     if(f.y>3)lamp.diffuse.set(1,.83,.57);
     else lamp.diffuse.set(1,.52,.19);
   });
-  const beam=p.car?survivingLamps(p.car).front:[false,false] as const;
-  const lamps=Number(beam[0])+Number(beam[1]);
-  headlight.intensity=localLightPower("headlight", lamps*Math.max(night,sky.storm*.42));
-  if(headlight.intensity>0)lastHeadlight=t;
-  keepLight(headlight,headlight.intensity>0||t>=lastHeadlight&&t-lastHeadlight<1.2);
-  if (p.car) {
+  // Vehicle beam and personal flashlight are mutually exclusive. Reuse
+  // one SpotLight so toggling it introduces neither geometry nor light
+  // permutations; low profile retains only four stable light slots.
+  const walking=!p.car&&w.flashlight;
+  if(walking!==walkingSpot){
+    walkingSpot=walking;
+    headlight.angle=walking?flashlightOptics.angle:1.35;
+    headlight.innerAngle=walking?flashlightOptics.innerAngle:.68;
+    headlight.range=walking?flashlightOptics.range:26;
+    headlight.radius=walking?flashlightOptics.radius:.18;
+    headlight.diffuse.set(1,walking?.96:.90,walking?.85:.68);
+  }
+  if(walking){
+    const pose=flashlightPose(p.x,p.z,p.angle,playerHeight(),elevation);
+    headlight.position.set(pose.x,pose.y,pose.z);
+    headlight.direction.set(pose.dx,pose.dy,pose.dz);
+    headlight.intensity=localLightPower("flashlight");
+  }else if(p.car){
+    const beam=survivingLamps(p.car).front,lamps=Number(beam[0])+Number(beam[1]);
+    headlight.intensity=localLightPower("headlight", lamps*Math.max(night,sky.storm*.42));
     const car=vehicleRenderPose(p.car);
     const s = Math.sin(car.angle),
       c = Math.cos(car.angle);
@@ -177,7 +189,7 @@ export function lighting() {
       - elevation(car.x, car.z);
     const pitch = Math.max(-0.45, Math.min(0.24, rise / lookAhead - 0.12));
     headlight.direction.set(s, pitch, c).normalize();
-  }
+  }else headlight.intensity=0;
 }
 
 // Skip inactive gameplay sources during a cut so they cannot occupy the

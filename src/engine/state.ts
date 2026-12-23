@@ -15,6 +15,7 @@ import type {
 export const world = {
   zone: -1,
   flash: 0,
+  flashlight: false,
   front: 0,
   air: 12,
   seen: [] as number[],

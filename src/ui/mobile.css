@@ -12,7 +12,9 @@
 .touch-controls button:active,.touch-controls button[data-held="true"],.touch-controls button[aria-pressed=true] {background:#9eab71;color:#132119;border-color:#e4e6b9;}
 .touch-controls button svg {width:20px;height:20px;flex-shrink:0;}
 .touch-move {display:grid;justify-items:center;justify-self:start;gap:5px;}
-.touch-controls .touch-mode {width:var(--stick);min-height:44px;background:#17261bea;}
+ .touch-move-mode {display:grid;grid-template-columns:1fr 44px;width:var(--stick);gap:4px;}
+.touch-controls .touch-mode {width:100%;min-height:44px;background:#17261bea;}
+.touch-controls .touch-lamp {width:44px;min-height:44px;padding:4px;}
 .touch-controls .touch-mode[data-mode=run] {color:#b4ed9e;border-color:#b4ed9e;}
 .touch-controls .touch-mode[data-mode=crouch] {color:#ffd69d;border-color:#ffd69d;}
 .touch-controls .touch-stick {

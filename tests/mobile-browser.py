@@ -62,6 +62,11 @@ with sync_playwright() as a:
  car=s["cars"][0];car.update(x=stop["x"]+3,z=stop["z"]+12,angle=0,fuel=100,hp=160)
  s.update(cars=[car],people=[],zombies=[],floor=1,lift=0,dayTime=14)
  load(s);bounds()
+ torch=p.get_by_role("button",name="Фонарик",exact=True)
+ assert torch.get_attribute("aria-pressed")=="false"
+ torch.tap();assert torch.get_attribute("aria-pressed")=="true"
+ torch.tap();assert torch.get_attribute("aria-pressed")=="false"
+ print("PASS touch flashlight toggle",flush=True)
  # The camera reticle responds to a touch on the game but doesn't fire.
  before=p.locator("#ammo").inner_text()
  p.touchscreen.tap(205,350);p.wait_for_timeout(350)

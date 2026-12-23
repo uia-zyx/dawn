@@ -113,7 +113,7 @@ export interface Chunk {
   key: string;
   objects: Prop[];
   ground: number[][];
-  batch: VoxelBatch;
+  batch?: VoxelBatch;
   dirty: boolean;
   visualReady?: boolean;
 }

@@ -116,6 +116,7 @@ export function save(checkpointOnly=false) {
       savedRevision:rev,
       version: 2,
       layout: 4,
+      flashlight: world.flashlight,
       floor: world.floor,
       lift: world.lift,
       spawnTime: world.spawnTime,
@@ -211,6 +212,7 @@ export function save(checkpointOnly=false) {
   }
 }
 export function restore(s: Snapshot) {
+  world.flashlight=s.flashlight;
   world.people = [...s.people];
   world.pet = s.pet;
   world.front = s.weatherIndex;

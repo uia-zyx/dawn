@@ -1,3 +1,4 @@
+import {precompileFrameShaders,resetShaderWarmup} from "./shaderWarmup";
 import { engine, scene, camera, graphics } from "./render";
 import {updateFilmGrain} from "./filmGrain";
 import { paintCompatibility, showCompatibility } from "./compatibilityCanvas";
@@ -74,6 +75,7 @@ export const rendererLabel = () =>
 
 engine.onContextLostObservable.add(() => {
   lost=true;
+  resetShaderWarmup();
   armFrameCheck();
   fallback("context-lost");
 });
@@ -195,6 +197,17 @@ export function drawFrame(filmKey?:number) {
     if(mode==="canvas"||lost||performance.now()<nextCheck)return;
   }
   try {
+    // First-load shader variants are linked before input/time advance.
+    // Subsequent weather/lighting changes reuse the warmed effect cache.
+    if(mode==="auto"&&!lost&&!compatible){
+      const progress=precompileFrameShaders(film?"film":"game",view,performance.now());
+      if(!progress.done){
+        ready=false;
+        armedAt=performance.now();
+        setStatus("Компиляция шейдеров · "+(progress.completed+progress.failed)+" / "+progress.total,"warming",true);
+        return;
+      }
+    }
     // Don't retain a previous camera's postprocess when preparing new shader
     // permutations. Grain attaches only when the native image is ready.
     updateFilmGrain(view,engine,graphics.active,film,ready&&!compatible,performance.now()>=nextCheck);

@@ -35,6 +35,19 @@ export function toggleFilmGrain(){
   try{localStorage.setItem("ds.grain",String(enabled));}catch{}
 }
 const passes=new WeakMap<Camera,{pass:GrainPostProcess;attached:boolean;slot:number|null}>();
+function createGrain(view:Camera,engine:AbstractEngine){
+  const pass=new GrainPostProcess("film-stock-grain",1,null,Texture.NEAREST_SAMPLINGMODE,engine,false);
+  const entry={pass,attached:false,slot:null};
+  passes.set(view,entry);
+  view.onDisposeObservable.addOnce(()=>pass.dispose());
+  return entry;
+}
+/** Build the postprocess shader without attaching it to a visible camera. */
+export function prepareFilmGrain(view:Camera,engine:AbstractEngine){
+  if(!enabled)return true;
+  const entry=passes.get(view)??createGrain(view,engine);
+  return entry.pass.isReady();
+}
 /** Native final image pass on gameplay and film camera; HUD is DOM and
  * remains clean. Keep grain zero during framebuffer readiness probes so it
  * cannot make a blank scene look like geometry. */
@@ -45,11 +58,7 @@ export function updateFilmGrain(view:Camera,engine:AbstractEngine,quality:Resolv
     return;
   }
   if(!allow){if(entry?.attached){view.detachPostProcess(entry.pass);entry.attached=false;}return;}
-  if(!entry){
-    const pass=new GrainPostProcess("film-stock-grain",1,null,Texture.NEAREST_SAMPLINGMODE,engine,false);
-    entry={pass,attached:false,slot:null};passes.set(view,entry);
-    view.onDisposeObservable.addOnce(()=>pass.dispose());
-  }
+  entry??=createGrain(view,engine);
   if(!entry.attached&&entry.pass.isReady()){
     entry.slot=view.attachPostProcess(entry.pass,entry.slot);entry.attached=true;
   }

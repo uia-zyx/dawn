@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
-import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Backpack,BookOpen,Crosshair,Hand,Map as MapIcon,MoreHorizontal,Pause,Radio,RotateCcw} from "lucide-react";
+import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Backpack,BookOpen,Crosshair,Flashlight,Hand,Map as MapIcon,MoreHorizontal,Pause,Radio,RotateCcw} from "lucide-react";
 import {readMobileDevice,touchVector} from "../config/mobile";
 import {weapons} from "../config/weapons";
 import {setAimScreen} from "../engine/aimPointState";
@@ -111,9 +111,11 @@ export function TouchControls(){
   }
   return <section className="touch-controls" aria-label="Сенсорное управление">
     <div className="touch-move">
-      <button type="button" className="touch-mode" data-mode={car?"car":mode} onClick={toggleMode} disabled={car}>
+      <div className="touch-move-mode"><button type="button" className="touch-mode" data-mode={car?"car":mode} onClick={toggleMode} disabled={car}>
         {car?"Руль / газ":mode==="normal"?"Шаг":mode==="run"?"Бег":"Скрытно"}
       </button>
+      <button type="button" className="touch-lamp" disabled={car} aria-label="Фонарик" aria-pressed={w.flashlight&&!car}
+        title={w.flashlight?"Выключить фонарик":"Включить фонарик"} onClick={()=>run("KeyU")}><Flashlight size={20}/></button></div>
       <button type="button" className="touch-stick" aria-label={car?"Руль и газ":"Джойстик движения"}
         onPointerDown={e=>{if(moveId.current!==null)return;capture(e);moveId.current=e.pointerId;changeMovement(e);}}
         onPointerMove={e=>{if(moveId.current===e.pointerId)changeMovement(e);}}

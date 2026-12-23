@@ -143,7 +143,7 @@ export function launch(load: boolean, free = false) {
   if(!load){resetSaveJournal();clearTireTracks();}
   if(!load&&!free)clearCheckpoint();
   world.survival = free;
-  if(!load)world.pet=undefined;
+  if(!load){world.pet=undefined;world.flashlight=false;}
   if(!load){world.episode=free?null:{step:0,morning:false};world.groundWetness=0;world.mud=0;world.footSink=0;}
   if (!free) {
     world.difficulty = 1;

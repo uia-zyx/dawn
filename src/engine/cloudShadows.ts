@@ -101,9 +101,11 @@ function install(scene: Scene) {
   installed = true;
 }
 
+/** Install even at night so a subsequent dawn never changes material defines. */
+export function prepareCloudShadows(scene:Scene){if(!installed)install(scene);}
 export function updateCloudShadows(scene: Scene, cloud: CloudState) {
   Object.assign(state, cloud);
-  if (!installed && state.strength > 0) install(scene);
+  prepareCloudShadows(scene);
 }
 
 export function suspendCloudShadows() {
