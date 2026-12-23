@@ -151,7 +151,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
           ? t.road>2.65 ? 0x626052 : 0x44464b
           : kind==="snow" ? 0xd9e4ed
           : t.edge < 1.6
-            ? mixSurface(0x79654e,0xad9878,clamp((t.edge+.05)/1.65,0,1))
+            ? mixSurface(mixSurface(0x79654e,0xad9878,clamp((t.edge+.05)/1.65,0,1)),green.ground,cover)
             : kind==="rock"
                 ? 0x726963
                 : ordinary ? green.ground : t.forest>.12?0x626044:0x85724d;
@@ -166,8 +166,8 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         y - 0.025,
         z,
         reclaimedColor,
-        (scorch>.95 ? 1 : .97 + .12 * sample(seed,x,z,8)) *
-          (1+t.patch*patchTone) *
+        (scorch>.95 ? 1 : 1 + (sample(seed,x,z,8)-.5)*.09*(1-cover)) *
+          (1+t.patch*patchTone*(1-cover*.8)) *
           (t.edge>=0&&t.edge<.8&&!road ? .85 : 1),
         prepared?surfaceWeights(cover,prepared.gravel?.50:.12):urbanKind&&t.edge>=0?urbanSurfaceWeights(urbanKind):surfaceWeights(cover,ordinary&&(kind==="rock"||kind==="snow")?1:0,
           road||strip||civic||urbanYard||t.surface&&t.surface!=="park"&&t.surface!=="parkPath"?1:0),
@@ -454,14 +454,14 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
           +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
         const span=(1.34+r0*.52+(kind==="marsh"?.13:0))*(.55+cover*.56);
-        const tint=tintSurface(palette.mat,.96+r0*.08);
+        const tint=tintSurface(palette.mat,.98+r0*.04);
         mats.push({rank:sample(seed,x,z,584),card:{
           x:x+a,y:y+.065,z:z+b,width:span,height:span*.94,tint,
           rotation:r0*Math.PI*2,tilt:.045+(r0-.5)*.055,
           tile:kind==="marsh"?plantTile.marsh:plantTile.meadow,
         }});
       }
-      const amount=t.surface==="park" ? .42 : field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
+      const amount=t.surface==="park" ? .72*cover : field?(inRow?(field.crop==="stubble"?.75:lowPower?1.35:2.20):0)
         : grassCount(t.patch,rng(),t.wet,lowPower,qualityProfiles.grass)*(kind==="marsh" ? (lowPower?.62:.52) : lowPower?.60:.49)*cover;
       const full=Math.floor(amount);
       const count=full+Number(rng()<amount-full);
@@ -472,7 +472,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
           +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
         const tint=field ? (field.crop==="wheat"?0xd4ae63:field.crop==="green"?0x9dab62:0xb38852)
-          : tintSurface(palette.upright,.94+r*.12);
+          : tintSurface(palette.upright,.96+r*.08);
         const angle=field ? (field.vertical?Math.PI/2:0)+r*.45 : r*Math.PI;
         const card:Card={
           x:x+a,y:y+h*.43,z:z+b,width:.53+r*.54,height:h*(field?1.11:1),

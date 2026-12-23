@@ -31,7 +31,7 @@ export function citySurfaceSubtype(surface:UrbanSurface|undefined) {
 export const urbanGroundGLSL=/* glsl */`
   // Distinct mineral atlas channels. The second sample is rotated and
   // differently scaled, breaking periodic motifs at gameplay zoom.
-  float dawnUrbanToning(vec2 p,float type,float wet){
+  float dawnUrbanToning(vec2 p,vec2 unwarped,float type,float wet){
     vec3 fine=texture2D(dawnMineralMap,dawnRotate(p)*.89).rgb;
     vec3 coarse=texture2D(dawnMineralMap,dawnRotate(p)*.19+vec2(.19,.67)).rgb;
     float asphalt=smoothstep(.025,.12,type)*(1.-smoothstep(.24,.38,type));
@@ -42,7 +42,7 @@ export const urbanGroundGLSL=/* glsl */`
     // Only actual small paving stones have joints. Large cast concrete
     // slabs and asphalt never inherit a grid. Existing curb/slab joints
     // are modeled by streetPatches and do not need a second shader grid.
-    vec2 grid=p/vec2(.76,.49);
+    vec2 grid=unwarped/vec2(.76,.49);
     grid.x+=mod(floor(grid.y),2.)*.5;
     vec2 edges=min(fract(grid),1.-fract(grid));
     vec2 aa=clamp(fwidth(grid),vec2(.009),vec2(.14));
@@ -55,5 +55,5 @@ export const urbanGroundGLSL=/* glsl */`
   }
 `;
 export const urbanGroundDiffuseGLSL=/* glsl */`
-  if(sealed>.015)baseColor.rgb*=1.+sealed*dawnUrbanToning(point,cover.y,dawnSurfaceParams.y);
+  if(sealed>.015)baseColor.rgb*=1.+sealed*dawnUrbanToning(point,vPositionW.xz,cover.y,dawnSurfaceParams.y);
 `;

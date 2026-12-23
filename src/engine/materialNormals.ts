@@ -48,15 +48,18 @@ export const materialNormalGLSL=/* glsl */`
     weights/=max(.001,weights.x+weights.y+weights.z);
     vec3 s=vec3(0.);
     if(weights.x>.005){
-      vec2 u=p.zy*rate,dx=px.zy*rate,dy=py.zy*rate;
+      DawnDomain d=dawnDomain(p.zy);
+      vec2 u=d.uv*rate,dx=d.jac*px.zy*rate,dy=d.jac*py.zy*rate;
       s+=dawnSlopeGradient(n,px,py,dx,dy,dawnSurfaceSlope(u,dx,dy,layer).xy)*weights.x;
     }
     if(weights.y>.005){
-      vec2 u=p.xz*rate,dx=px.xz*rate,dy=py.xz*rate;
+      DawnDomain d=dawnDomain(p.xz);
+      vec2 u=d.uv*rate,dx=d.jac*px.xz*rate,dy=d.jac*py.xz*rate;
       s+=dawnSlopeGradient(n,px,py,dx,dy,dawnSurfaceSlope(u,dx,dy,layer).xy)*weights.y;
     }
     if(weights.z>.005){
-      vec2 u=p.xy*rate,dx=px.xy*rate,dy=py.xy*rate;
+      DawnDomain d=dawnDomain(p.xy);
+      vec2 u=d.uv*rate,dx=d.jac*px.xy*rate,dy=d.jac*py.xy*rate;
       s+=dawnSlopeGradient(n,px,py,dx,dy,dawnSurfaceSlope(u,dx,dy,layer).xy)*weights.z;
     }
     return s;

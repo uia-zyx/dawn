@@ -34,9 +34,13 @@ export function vegetationPalette(t:Ground,kind:Habitat,cover:number) {
     mixSurface(0x7b6848,0x977d51,dry);
   // A mostly covered ground is a carpet of short blades; root colour is
   // intentionally close to the rendered soil rather than neon on bare dirt.
-  const ground=mixSurface(soil,tintSurface(leaf,.78),cover);
-  return {soil,leaf,ground,mat:tintSurface(mixSurface(ground,leaf,.12),1.19),
-    upright:tintSurface(mixSurface(ground,leaf,.48),1.04)};
+  const ground=mixSurface(soil,tintSurface(leaf,.84),cover);
+  // Atlas pigment averages ~.82 in sRGB. Compensate it explicitly so
+  // resolved mat colour converges to the same grass-painted ground when
+  // the mesh disappears at its budget/LOD edge, not to a darker island.
+  const mat=tintSurface(mixSurface(ground,leaf,.08),1.18);
+  const upright=tintSurface(mixSurface(ground,leaf,.30),1.16);
+  return {soil,leaf,ground,mat,upright};
 }
 // Texture channels are periodic. All material classes sample one world-space
 // detail resource; no extra shadow/render pass and no per-chunk textures.

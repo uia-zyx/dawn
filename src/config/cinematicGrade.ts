@@ -9,8 +9,8 @@ export function cinematicGrade(hour:number,weather:number){
     shadowHue:Math.round(211+dark*9-cloud*8),
     shadowDensity:Math.round(7+clear*9+dark*5),
     highlightHue:Math.round(48-sunset*23-sunrise*9+cloud*16),
-    highlightDensity:Math.round(4+warmth*36+clear*5*sun),
-    saturation:Math.round(6+clear*5+warmth*7-dark*4-cloud*5),
+    highlightDensity:Math.round(5+warmth*20+clear*5*sun),
+    saturation:Math.round(6+clear*5+warmth*4-dark*4-cloud*5),
     // A soft contrast curve under overcast, more separation in clear sunlight.
     contrast:1.028+clear*.064+warmth*.027-dark*.033,
     exposureAdjustment:1+cloud*.045+dark*.035,

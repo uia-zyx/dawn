@@ -4,7 +4,7 @@ import { terrain, elevation } from "../engine/region";
 import { isMountain, localPrecipitation } from "../engine/biomes";
 import { scene } from "../engine/render";
 import type { Point } from "../engine/types";
-import { weatherTypes } from "../config/weather";
+import { gameplayFogDensity,weatherTypes } from "../config/weather";
 import { blendFog } from "../config/polish";
 import { rand, clamp } from "../engine/math";
 import { thunder } from "../systems/audio";
@@ -37,7 +37,7 @@ function activeWeather() {
 export function initializeWeatherView() {
   world.weatherIndex = activeWeather();
   const front=weatherTypes[world.weatherIndex] ?? weatherTypes[0];
-  scene.fogDensity=front.fog;
+  scene.fogDensity=gameplayFogDensity(world.front,world.weatherIndex);
   sky.rain=Number(world.weatherIndex===1||world.weatherIndex===4);
   sky.snow=Number(world.weatherIndex===2);
   sky.wetness=sky.rain*.73;
@@ -118,7 +118,7 @@ export function updateWeather(dt: number) {
   scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
   scene.fogDensity = blendFog(
     scene.fogDensity,
-    Math.max(weather.fog, localFog ? 0.022 : 0),
+    gameplayFogDensity(world.front,world.weatherIndex),
     dt,
     qualityProfiles.fog,
   );

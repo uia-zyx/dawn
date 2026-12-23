@@ -154,6 +154,9 @@ export function rebuildPlants(c:Chunk) {
     const i=pos.length/3, edge=2/tileSize, sheet=1/atlasSlots;
     const texture=p.variant??grassAtlasSlot(p.tile,seed,p.x,p.z);
     const crown=p.tile<2, groundCover=p.tile>=2;
+    // Mirrored foliage cards share the same atlas and GPU buffer, but
+    // adjacent standing tufts no longer repeat the identical silhouette.
+    const flip=sample(seed,p.x,p.z,929)>.5?-1:1;
     const standing=p.tile===2||p.tile===3||p.tile===8||p.tile===11;
     const curved=crown, segmented=standing&&!lowPower,
       corners: Array<[number,number]>=curved?[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]:
@@ -172,8 +175,8 @@ export function rebuildPlants(c:Chunk) {
       const rise=(sy+1)*.5,bend=segmented?rise*rise*lean:0;
       const width=segmented?1-.12*rise:1;
       pos.push(p.x+sx*u*b*width-(sy*along+bend)*a,p.y+sy*up+dome,p.z+sx*u*a*width+(sy*along+bend)*b);
-      uv.push((texture+.5+sx*(.5-edge))*sheet,.5-sy*(.5-edge));
-      const tint=tintSurface(p.tint,standing?(sy<0?.90:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
+      uv.push((texture+.5+sx*flip*(.5-edge))*sheet,.5-sy*(.5-edge));
+      const tint=tintSurface(p.tint,standing?(sy<0?.96:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
       attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?rise*Math.min(1,p.height*.65):crown?.25:0,
         Number(groundCover&&!standing),sy<0?rootAO:sy>0?tipAO:midAO);

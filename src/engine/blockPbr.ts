@@ -44,6 +44,8 @@ export class BlockPbr extends MaterialPluginBase {
         // masonry or wood at the same camera distance.
         float dawnMaterialRate=dawnPbrV.z>.058?.53:dawnPbrV.z>.047?.78:dawnPbrV.z>.038?.86:
           dawnPbrV.z>.034?.95:dawnPbrV.z>.025?.70:dawnPbrV.z>.010?1.5:1.05;
+        // Local entities keep their authored material-space UVs, stationary world surfaces de-tile.
+        if(dawnPixelLocal.w<.5)dawnMaterialUV=dawnDomain(dawnMaterialUV).uv;
         dawnMaterialUV*=dawnMaterialRate;
         vec2 dawnMaterialDX=dFdx(dawnMaterialUV),dawnMaterialDY=dFdy(dawnMaterialUV);
         float dawnFootprint=max(length(dawnMaterialDX),length(dawnMaterialDY));

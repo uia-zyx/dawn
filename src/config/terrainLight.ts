@@ -27,8 +27,8 @@ export function terrainLight(
   ];
   const key: RGB = [
     1 - dark * 0.4,
-    0.966 - sunset * 0.32 - sunrise * 0.19 - dark * 0.19,
-    0.886 - sunset * 0.57 - sunrise * 0.39 + dark * 0.1,
+    0.966 - sunset * 0.23 - sunrise * 0.15 - dark * 0.19,
+    0.886 - sunset * 0.42 - sunrise * 0.30 + dark * 0.1,
   ];
   return {
     sun,
@@ -45,9 +45,9 @@ export function terrainLight(
       dark * 0.16,
     haze: sunset * 0.52 + sunrise * 0.43 + warmth * 0.08,
     hazeTint: [
-      0.66 + sunset * 0.08 + sunrise * 0.05,
-      0.40 - sunset * 0.045 + sunrise * 0.075,
-      0.31 + sunrise * 0.09,
+      0.61 + sunset * 0.075 + sunrise * 0.05,
+      0.49 - sunset * 0.035 + sunrise * 0.055,
+      0.43 + sunrise * 0.075,
     ] as RGB,
     exposure: 1.19 + dark * 0.13 + sunset * 0.145 + (1 - transmission) * 0.05,
     contrast: 1.065 + daylight * clear * 0.062 + sunset * 0.033,

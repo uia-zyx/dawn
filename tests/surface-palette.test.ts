@@ -5,7 +5,7 @@ test("ground and grass share their palette without grass on paving, ash, or moun
   const cover=vegetationCover(field,"open");
   expect(cover).toBeGreaterThan(.7);
   const p=vegetationPalette(field,"open",cover);
-  expect(p.ground).toBe(mixSurface(p.soil,tintSurface(p.leaf,.78),cover));
+  expect(p.ground).toBe(mixSurface(p.soil,tintSurface(p.leaf,.84),cover));
   expect(vegetationCover({...field,surface:"asphalt"},"open")).toBe(0);
   expect(vegetationCover({...field,surface:"park"},"open")).toBeGreaterThan(.7);
   expect(vegetationCover({...field,edge:-1},"open")).toBe(0);

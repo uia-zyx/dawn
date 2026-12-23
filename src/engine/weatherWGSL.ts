@@ -29,6 +29,7 @@ uniform rain : f32;
 uniform sunset : f32;
 uniform swim : f32;
 uniform fogDensity : f32;
+uniform sunElevation : f32;
 uniform fogColor : vec3f;
 uniform dawnMistProfile : vec4f;
 uniform dawnMistGrid : vec4f;
@@ -41,44 +42,78 @@ fn field(x:vec2f)->f32 {
  let i=floor(x);var u=fract(x);u=u*u*(vec2f(3.)-2.*u);
  return mix(mix(dawnHash(i),dawnHash(i+vec2f(1,0)),u.x),mix(dawnHash(i+vec2f(0,1)),dawnHash(i+vec2f(1.)),u.x),u.y);
 }
-fn waves(x:vec2f,t:f32)->f32 {
- let q=x*vec2f(.8,2.4);
- return field(q+vec2f(-t*.4,t*.16))*.53+field(q*2.7+vec2f(t*.45))*.26+field(q*6.4-vec2f(t*.75))*.14+field(q*13.+vec2f(t))*.07;
+fn waveBand(q:vec2f,footprint:f32,frequency:f32)->f32 {
+ let visible=1.-smoothstep(.21,.62,footprint*frequency);
+ return mix(.5,field(q),visible);
+}
+fn waves(x:vec2f,t:f32,footprint:f32)->f32 {
+ let a=mat2x2f(.92,.39,-.39,.92)*x*vec2f(.65,1.42);
+ let b=mat2x2f(.76,-.65,.65,.76)*x*vec2f(1.7,.91);
+ return waveBand(a+vec2f(-t*.31,t*.13),footprint,1.42)*.55
+       +waveBand(b+vec2f(t*.23,-t*.18),footprint,1.7)*.30
+       +waveBand(x*3.6+vec2f(-t*.51,-t*.22),footprint,3.6)*.15;
 }
 @fragment fn main(input : FragmentInputs) -> FragmentOutputs {
+ // DAWN_WATER_DERIVATIVES + DAWN_WATER_TRANSMISSION
  let p=fragmentInputs.p;let depth=fragmentInputs.depth;let marsh=fragmentInputs.marsh;
  let t=uniforms.time;let rain=uniforms.rain;let sunset=uniforms.sunset;
- let r=waves(p,t);let dx=dpdx(p);let dy=dpdy(p);let drx=dpdx(r);let dry=dpdy(r);let det=dx.x*dy.y-dx.y*dy.x;
- var slope=vec2f(0.);if(abs(det)>1e-8){slope=vec2f(drx*dy.y-dry*dx.y,dx.x*dry-dy.x*drx)/det*.05;}
- slope=clamp(slope,vec2f(-.45),vec2f(.45));
- if(depth<.12){discard;}
- let d=distance(uniforms.actor,p);let rip=uniforms.swim*sin(d*15.-t*6.)*exp(-d*.79);
- var n=slope.y*5.+slope.x*2.+rip;
+ let dx=dpdx(p);let dy=dpdy(p);let footprint=max(length(dx),length(dy));
+ let r=waves(p,t,footprint);
+ let drx=dpdx(r);let dry=dpdy(r);let det=dx.x*dy.y-dx.y*dy.x;
+ var slope=vec2f(0.);if(abs(det)>1e-8){slope=vec2f(drx*dy.y-dry*dx.y,dx.x*dry-dy.x*drx)/det*.045;}
+ slope*=.83+.28*rain;
+ if(depth<.0){discard;}
+ let d=distance(uniforms.actor,p);
+ let resolvedRing=1.-smoothstep(.14,.36,footprint);
+ let swimmer=uniforms.swim*sin(d*10.-t*5.)*exp(-d*.79)*resolvedRing;
+ let fromViewer=p-uniforms.actor;
+ slope+=fromViewer/max(.03,d)*swimmer*.035;
  if(rain>.02){
    let site=p*2.7;let seed=dawnHash(floor(site));let hit=vec2f(.27)+vec2f(seed,fract(seed*11.37))*.46;
-   let age=fract(t*(1.15+.45*seed)+seed*4.);let ring=distance(fract(site),hit)-(.045+.39*age);
-   n+=rain*.26*(1.-age)*exp(-abs(ring)*46.)*sin(ring*126.);
+   let age=fract(t*(1.15+.45*seed)+seed*4.);
+   let delta=fract(site)-hit;
+   let radial=max(.001,length(delta));let ring=radial-(.045+.39*age);
+   slope+=delta/radial*rain*.085*(1.-age)*exp(-abs(ring)*28.)*sin(ring*62.)*resolvedRing;
  }
- let shallow=1.-smoothstep(-.2,4.7,depth+.3*n);
- var c=mix(vec3f(.025,.105,.165),vec3f(.22,.40,.34),shallow);
- c=mix(c,vec3f(.155,.24,.13),marsh*.75);
- let clouds=field(p*.11+slope*1.1+vec2f(t*.009));let sky=mix(vec3f(.25,.43,.58),vec3f(.97,.49,.21),sunset);
- let reflection=clamp(.17+.37*clouds+.27*n,0.07,.79)*(1.-marsh*.52);
- c=mix(c,sky,reflection);
- let glitter=smoothstep(.28,.92,n)*(.35+.5*clouds);
- c+=mix(vec3f(.48,.65,.76),vec3f(1.,.71,.36),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
- let fromViewer=p-uniforms.actor;let line=abs(fromViewer.x*uniforms.sunRay.y-fromViewer.y*uniforms.sunRay.x);
- let waterLane=1.-smoothstep(.8,2.4+d*.17,line);let forward=dot(fromViewer,uniforms.sunRay);
- let gold=sunset*waterLane*smoothstep(-3.,4.,forward)*(1.-rain*.74)*(1.-marsh*.8);
- c+=vec3f(.72,.31,.095)*gold*smoothstep(.04,.44,n+.20*clouds);
- let breaker=(1.-smoothstep(.13,.60,depth+.24*n))*smoothstep(.39,.76,r+.12*n)*(1.-marsh*.6);
- c+=vec3f(.40,.48,.43)*breaker;
- let fogDistance=length(fragmentInputs.eyeDistance)*select(0.,uniforms.fogDensity+.003+.004*smoothstep(0.,12.,depth),uniforms.fogDensity>0.);
+ slope=clamp(slope,vec2f(-.24),vec2f(.24));
+ let normal=normalize(vec3f(-slope.x,1.,-slope.y));
+ let viewDir=vec3f(0.,.739,.674);
+ let cosView=clamp(dot(normal,viewDir),.18,1.);
+ let reflectedFace=smoothstep(.35,.69,.5+(r-.5)*1.9+dot(slope,uniforms.sunRay)*1.3);
+ let surfaceCoverage=smoothstep(.08,.72,depth);
+ let fresnel=clamp(.035+.965*pow(1.-cosView,5.)+surfaceCoverage*(.025+.15*reflectedFace),0.,.35);
+ let cloud=field(p*.075+slope*.4+vec2f(t*.008));
+ var sky=mix(vec3f(.29,.50,.66),vec3f(.90,.58,.32),sunset);
+ sky=mix(sky,vec3f(.44,.55,.60),rain*.55);
+ sky*=.86+cloud*.20;
+ let optical=clamp(depth/cosView,0.,4.)*(.92+marsh*1.25+rain*.34);
+ let transmitted=exp(-optical);
+ let scatterWeight=(1.-fresnel)*(1.-transmitted);
+ var scatter=mix(vec3f(.075,.37,.38),vec3f(.027,.16,.21),smoothstep(.15,1.7,depth));
+ scatter=mix(scatter,vec3f(.16,.259,.15),marsh*.72);
+ var alpha=fresnel+scatterWeight;
+ var premult=sky*fresnel+scatter*scatterWeight;
+ let sunElevation=uniforms.sunElevation;
+ let horiz=sqrt(max(0.,1.-sunElevation*sunElevation));
+ let sunDirection=vec3f(uniforms.sunRay.x*horiz,sunElevation,uniforms.sunRay.y*horiz);
+ let halfVector=normalize(sunDirection+viewDir);
+ let glint=pow(max(0.,dot(normal,halfVector)),mix(26.,12.,clamp(rain+footprint*.65,0.,1.)));
+ let softRibbon=smoothstep(.60,.95,reflectedFace)*surfaceCoverage;
+ let reflectedLight=(.10+.28*sunset)*(glint*.72+softRibbon*.48)*(1.-rain*.65)*(1.-marsh*.65);
+ premult+=mix(vec3f(.48,.66,.82),vec3f(1.,.72,.38),sunset)*reflectedLight;
+ alpha=clamp(alpha+reflectedLight*.30,0.,.99);
+ let foam=(1.-smoothstep(.07,.22,depth))*smoothstep(.035,.085,depth)
+   *smoothstep(.58,.88,r)*(.055+rain*.14)*(1.-marsh*.65);
+ premult=mix(premult,vec3f(.72,.80,.76),foam);alpha=alpha+(1.-alpha)*foam;
+ let c=clamp(premult/max(alpha,.001),vec3f(0.),vec3f(1.35));
+ let fogDistance=length(fragmentInputs.eyeDistance)*uniforms.fogDensity;
  let clear=exp(-fogDistance*fogDistance);
  let mist=dawnFogClear(vec3f(p.x,-.08,p.y),abs(fragmentInputs.eyeDistance.z),uniforms.dawnMistProfile,uniforms.dawnMistGrid);
  let shaded=mix(uniforms.fogColor,c*uniforms.light,clear);
- fragmentOutputs.color=vec4f(mix(dawnFogTint(uniforms.fogColor,uniforms.dawnMistKey),shaded,mist),1.);
+ let edgeCoverage=smoothstep(.002,.085,depth);
+ fragmentOutputs.color=vec4f(mix(dawnFogTint(uniforms.fogColor,uniforms.dawnMistKey),shaded,mist),alpha*edgeCoverage);
 }
+
 `;
 export const rainVertexWGSL=`
 attribute position : vec3f;

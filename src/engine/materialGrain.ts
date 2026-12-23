@@ -36,15 +36,18 @@ export function materialGrain(u:number,v:number) {
 export const mineralSamplingGLSL=/* glsl */`
   uniform sampler2D dawnMineralMap;
   vec2 dawnRotate(vec2 p){return mat2(.819,.574,-.574,.819)*p;}
-  float dawnRockDetail(vec3 p,vec3 n) {
+  float dawnRockDetail(vec3 p,vec3 n,vec2 warpedXZ,float tone) {
     vec3 w=pow(abs(n),vec3(3.));
     w/=max(.001,w.x+w.y+w.z);
     // World-space triplanar projections prevent stretched streaks up cliffs;
     // each axis uses a different rotation and phase.
-    float a=texture2D(dawnMineralMap,dawnRotate(p.zy)*.49+vec2(.17,.61)).r;
-    float b=texture2D(dawnMineralMap,dawnRotate(p.xz)*.49+vec2(.29,.11)).r;
-    float c=texture2D(dawnMineralMap,dawnRotate(p.xy)*.49+vec2(.63,.39)).r;
-    float macro=texture2D(dawnMineralMap,dawnRotate(p.xz+vec2(p.y*.23,p.y*.19))*.103).r;
+    float a=.5,b=.5,c=.5;
+    // Near-horizontal rock needs only one projection and reuses the terrain
+    // domain. Tiny triplanar weights need not evaluate another hash/texture.
+    if(w.x>.005)a=texture2D(dawnMineralMap,dawnRotate(dawnDomain(p.zy).uv)*.49+vec2(.17,.61)).r;
+    if(w.y>.005)b=texture2D(dawnMineralMap,dawnRotate(warpedXZ)*.49+vec2(.29,.11)).r;
+    if(w.z>.005)c=texture2D(dawnMineralMap,dawnRotate(dawnDomain(p.xy).uv)*.49+vec2(.63,.39)).r;
+    float macro=tone;
     return (dot(vec3(a,b,c),w)-.5)*.55+(macro-.5)*.24;
   }
 `;
