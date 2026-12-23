@@ -5,30 +5,32 @@ import {RawTexture} from "@babylonjs/core/Materials/Textures/rawTexture";
 import {Texture} from "@babylonjs/core/Materials/Textures/texture";
 import {Vector4} from "@babylonjs/core/Maths/math.vector";
 import type {Scene} from "@babylonjs/core/scene";
-import {heightFogProfile,localFogTransmission,MistGrid,mistGridSize,mistGridSpan,mistGridSpacing} from "../config/heightFog";
+import {heightFogProfile,shaftStrength,localFogTransmission,MistGrid,mistGridSize,mistGridSpan,mistGridSpacing} from "../config/heightFog";
 import {cameraHeight,cameraDepth} from "../config/cameraView";
 import {sunlightDirection} from "../config/valleyLight";
 import {shore,elevation} from "./region";
 import {sky} from "./skyState";
 import {world} from "./state";
 import {heightFogGLSL} from "./heightFogShader";
+import {canopyFogBindings} from "./contactShade";
+import {graphics} from "./render";
 
 const shoreGrid=new MistGrid();
-const profile=new Vector4(0,0,0,3.2),grid=new Vector4(0,0,1/mistGridSpan,0),key=new Vector4();
+const profile=new Vector4(0,0,0,3.2),grid=new Vector4(0,0,1/mistGridSpan,0),key=new Vector4(),shaft=new Vector4();
 const spriteFogProfile={lowDensity:0,coastDensity:0,scale:3.2};
 const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
 let texture:RawTexture|undefined,installed=false,referenceHeight=0,targetHeight=0,lastElapsed=0,baseX=Infinity,baseZ=Infinity,baseSeed="";
 const names=["earth","blocks","plants-cutout","character-skin"];
 class HeightFogReceiver extends MaterialPluginBase{
-  constructor(material:Material,private readonly mask:Texture){
+  constructor(material:Material,private readonly mask:Texture,private readonly canopy:Texture,private readonly canopyGrid:Vector4){
     super(material,"DawnHeightFog",130,{},true,true);
     this.doNotSerialize=true;
   }
   getClassName(){return "DawnHeightFog";}
-  getSamplers(a:string[]){a.push("dawnMistShore");}
+  getSamplers(a:string[]){a.push("dawnMistShore","dawnMistCanopy");}
   getUniforms(){
-    return {ubo:["dawnMistProfile","dawnMistGrid","dawnMistKey"].map(name=>({name,size:4,type:"vec4"})),
-      fragment:"uniform vec4 dawnMistProfile,dawnMistGrid,dawnMistKey;"};
+    return {ubo:["dawnMistProfile","dawnMistGrid","dawnMistKey","dawnMistShaft","dawnMistCanopyGrid"].map(name=>({name,size:4,type:"vec4"})),
+      fragment:"uniform vec4 dawnMistProfile,dawnMistGrid,dawnMistKey,dawnMistShaft,dawnMistCanopyGrid;"};
   }
   bindForSubMesh(b:UniformBuffer){
     const active=world.state==="playing";
@@ -36,6 +38,9 @@ class HeightFogReceiver extends MaterialPluginBase{
     b.updateFloat4("dawnMistGrid",grid.x,grid.y,grid.z,grid.w);
     b.updateFloat4("dawnMistKey",key.x,key.y,key.z,key.w);
     b.setTexture("dawnMistShore",this.mask);
+    b.setTexture("dawnMistCanopy",this.canopy);
+    b.updateFloat4("dawnMistShaft",shaft.x,shaft.y,active?shaft.z:0,shaft.w);
+    const c=this.canopyGrid;b.updateFloat4("dawnMistCanopyGrid",c.x,c.y,c.z,c.w);
   }
   getCustomCode(stage:string):Record<string,string>|null{
     if(stage!=="fragment")return null;
@@ -46,7 +51,7 @@ class HeightFogReceiver extends MaterialPluginBase{
       "!finalColor\\.rgb=mix\\(vFogColor,finalColor\\.rgb,fog\\);":`
         finalColor.rgb=mix(vFogColor,finalColor.rgb,fog);
         float dawnLocalClear=dawnFogClear(vPositionW,abs(vFogDistance.z),dawnMistProfile,dawnMistGrid);
-        finalColor.rgb=mix(dawnFogTint(vFogColor,dawnMistKey),finalColor.rgb,dawnLocalClear);
+        finalColor.rgb=mix(dawnShaftTint(vFogColor,vPositionW,abs(vFogDistance.z),dawnMistProfile,dawnMistKey,dawnMistShaft,dawnMistCanopyGrid),finalColor.rgb,dawnLocalClear);
       `,
     };
   }
@@ -61,7 +66,8 @@ export function prepareHeightFog(scene:Scene){
   if(!installed){
     const receivers=names.map(name=>scene.getMaterialByName(name)).filter((m):m is Material=>!!m);
     if(receivers.length===names.length){
-      receivers.forEach(m=>new HeightFogReceiver(m,texture!));installed=true;
+      const canopy=canopyFogBindings(scene);
+      receivers.forEach(m=>new HeightFogReceiver(m,texture!,canopy.texture,canopy.grid));installed=true;
     }
   }
   return texture;
@@ -81,18 +87,21 @@ export function updateHeightFog(scene:Scene){
   }
   referenceHeight=jumped?targetHeight:referenceHeight+(targetHeight-referenceHeight)*(1-Math.exp(-Math.max(0,world.elapsed-lastElapsed)*.75));
   lastElapsed=world.elapsed;
-  const mood=heightFogProfile(world.dayTime,scene.fogDensity,world.groundWetness,sky.storm);
+  const mood=heightFogProfile(world.dayTime,scene.fogDensity,world.groundWetness,sky.storm,graphics.active==="high");
   profile.set(referenceHeight,mood.lowDensity,mood.coastDensity,mood.scale);
   spriteFogProfile.lowDensity=mood.lowDensity;spriteFogProfile.coastDensity=mood.coastDensity;spriteFogProfile.scale=mood.scale;
   grid.set(shoreGrid.originX,shoreGrid.originZ,1/mistGridSpan,reduced.matches?0:world.elapsed);
   const direction=sunlightDirection(world.dayTime);
   key.set(-direction.x,-direction.z,mood.daylight,mood.warmth);
+  const inv=1/Math.max(.22,-direction.y);
+  shaft.set(direction.x*inv,direction.z*inv,shaftStrength(world.dayTime,sky.storm,sky.rain,sky.snow,graphics.active==="high"&&world.shadows),0);
 }
 /** Water and particles use exactly the same world field as PBR terrain,
  * vehicles and people. Shared mutable vectors avoid per-frame allocation. */
 export function heightFogBindings(scene:Scene){
   const mask=prepareHeightFog(scene);
-  return {mask,profile,grid,key};
+  const canopy=canopyFogBindings(scene);
+  return {mask,profile,grid,key,shaft,canopy:canopy.texture,canopyGrid:canopy.grid};
 }
 
 /** Cheap per-sprite lookup in the already baked shoreline grid for

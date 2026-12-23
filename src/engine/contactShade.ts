@@ -5,6 +5,7 @@ import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
+import {Vector4} from "@babylonjs/core/Maths/math.vector";
 import { canopyProjection,stampContact } from "../config/contactField";
 import { sunlightDirection, valleyLight } from "../config/valleyLight";
 import { world } from "./state";
@@ -23,6 +24,7 @@ export const contactWork={staticBakes:0,carBakes:0,heightSamples:0};
 let texture:RawTexture|undefined, installed=false, last=-Infinity, lastProbe=-Infinity, ox=0,oz=0,groundBase=0,
   lastHour=-999,seed="",suspended=false;
 const saturate=(n:number)=>Math.max(0,Math.min(1,n));
+const fogCanopyGrid=new Vector4(0,0,1/span,0);
 let aoEnabled=true;
 try{aoEnabled=localStorage.getItem("ds.ao")!=="false";}catch{}
 export const ambientOcclusionEnabled=()=>aoEnabled;
@@ -102,6 +104,11 @@ function install(scene:Scene){
   }
   installed=true;
 }
+/** The atmosphere samples the same projected canopy map as the ground. */
+export function canopyFogBindings(scene:Scene){
+  if(!installed)install(scene);
+  return {texture:texture!,grid:fogCanopyGrid};
+}
 export function suspendContactShadows(){
   suspended=true;
   return ()=>{suspended=false;};
@@ -132,6 +139,7 @@ export function updateContactShadows(scene:Scene){
     contactWork.staticBakes++;
     ox=nextX;oz=nextZ;last=t;lastHour=world.dayTime;seed=world.seed;
   groundBase=elevation(p.x,p.z)-32;
+  fogCanopyGrid.set(ox,oz,1/span,groundBase);
   contact.fill(0);shaded.fill(0);
   const inRange=(x:number,z:number,r=5)=>x>ox-r&&x<ox+span+r&&z>oz-r&&z<oz+span+r;
   const add=(x:number,z:number,rx:number,rz:number,falloff:number,strength:number,rect=false)=>{

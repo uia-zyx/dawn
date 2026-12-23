@@ -12,6 +12,7 @@ camera=(root/'src/config/cameraView.ts').read_text()
 h,d=map(float,re.search(r'cameraHeight=(\d+),cameraDepth=(\d+)',camera).groups())
 fog=fog.replace('${up}',str(h/math.hypot(h,d))).replace('${horizontal}',str(d/math.hypot(h,d)))
 fog=fog.replace('var dawnMistShoreSampler : sampler;','@group(0) @binding(1) var dawnMistShoreSampler : sampler;').replace('var dawnMistShore : texture_2d<f32>;','@group(0) @binding(2) var dawnMistShore : texture_2d<f32>;')
+fog=fog.replace('var dawnMistCanopySampler : sampler;','@group(0) @binding(3) var dawnMistCanopySampler : sampler;').replace('var dawnMistCanopy : texture_2d<f32>;','@group(0) @binding(4) var dawnMistCanopy : texture_2d<f32>;')
 s=s.replace('${heightFogWGSL}',fog)
 shaders={name:body for name,body in re.findall(r'export const (\w+WGSL)=`(.*?)`;',s,re.S)}
 

@@ -1,5 +1,5 @@
 import {expect,test} from "vitest";
-import {fireDetail,firePoolCaps,fireSeed,firePulse,smokePuff,fireFlamePlacement} from "../src/config/firePresentation";
+import {fireDetail,firePoolCaps,fireSeed,firePulse,smokePuff,fireFlamePlacement,fireEmber} from "../src/config/firePresentation";
 test("smoke puffs expand, advect and fade continuously across the lifetime seam",()=>{
  const seed=.31,rate=.17+.045*seed,count=5,index=2;
  const seam=(1-index/count-seed)/rate;
@@ -28,3 +28,19 @@ test("12,000 deterministic fire presentation scenarios: bounded quality, finite 
  expect(checked).toBe(12000);
  expect(firePoolCaps(true).reduce((a,b)=>a+b,0)).toBeLessThan(firePoolCaps(false).reduce((a,b)=>a+b,0));
 },30000);
+
+test("buoyant embers are bounded continuous cosmetic motion, fade at recycling seam",()=>{
+ let count=0;
+ for(let i=0;i<10000;i++){
+   const scale=.6+(i%13)*.06,seed=(i%97)/97,time=i*.071;
+   const e=fireEmber(time,seed,i%12,12,(i%31)/30,scale);
+   expect([e.x,e.y,e.z,e.alpha,e.size,e.angle].every(Number.isFinite)).toBe(true);
+   expect(e.alpha).toBeGreaterThanOrEqual(0);expect(e.alpha).toBeLessThanOrEqual(1);
+   expect(e.size).toBeGreaterThan(0);expect(e.size).toBeLessThan(.13);
+   expect(e.y).toBeGreaterThan(0);expect(e.y).toBeLessThan(4.5);
+   count++;
+ }
+ expect(count).toBe(10000);
+ const a=fireEmber(0,0,0,12,0,1);
+ expect(a.alpha).toBe(0);
+});

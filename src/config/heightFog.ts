@@ -8,15 +8,15 @@ export function shoreMistMask(signedShore:number){return 1-smooth((signedShore-1
 /** The clear-air mist peaks around dawn and dusk, not across the whole day.
  * Weather contributes its own wider low layer; the wet coastal bank is
  * always gated by the real water proximity field. Units are inverse metres. */
-export function heightFogProfile(hour:number,fogDensity:number,humidity:number,storm:number){
+export function heightFogProfile(hour:number,fogDensity:number,humidity:number,storm:number,cinematic=false){
   const twilight=clamp(Math.exp(-(((hour-6.75)/1.95)**2))+Math.exp(-(((hour-18.45)/1.85)**2)));
   const weather=smooth((fogDensity-.004)/.019);
   const wet=clamp(humidity),wind=clamp(storm);
   const light=valleyLight(hour,wind);
   return {
-    lowDensity:(.004+.021*weather+.008*twilight)*(1-.18*wind),
+    lowDensity:(.004+.021*weather+(.008+(cinematic?.014:0))*twilight)*(1-.18*wind),
     coastDensity:(.004+.132*twilight+.027*wet+.019*weather)*(1-.28*wind)*(1-.40*weather),
-    scale:3.2+weather*1.7,
+    scale:3.2+weather*1.7+(cinematic?twilight*1.5:0),
     warmth:light.warmth,daylight:clamp(light.sun*1.5+light.warmth*.58),
   };
 }
@@ -74,4 +74,17 @@ export class MistGrid {
     const old=this.front;this.front=this.back;this.back=old;this.gx=gx;this.gz=gz;this.seed=seed;
     return sampled;
   }
+}
+
+/** High preset single-scatter approximation, suppressed in darkness/storm. */
+export function shaftStrength(hour:number,cloud:number,rain:number,snow:number,enabled:boolean){
+  if(!enabled)return 0;
+  const light=valleyLight(hour,cloud);
+  const dawn=clamp((hour-5.8)/.85),dusk=clamp((19.2-hour)/1.05);
+  return clamp(light.warmth*.95+light.sun*.20)*dawn*dusk*
+    (1-clamp(Math.max(cloud,rain*.9,snow*.75))*.94);
+}
+export function shaftGroundSample(worldX:number,worldZ:number,above:number,dir:{x:number;y:number;z:number}){
+  const height=Math.max(0,Math.min(10,above)),inv=1/Math.max(.22,-dir.y);
+  return {x:worldX+dir.x*height*inv,z:worldZ+dir.z*height*inv};
 }

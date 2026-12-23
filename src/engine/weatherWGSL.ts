@@ -34,6 +34,8 @@ uniform fogColor : vec3f;
 uniform dawnMistProfile : vec4f;
 uniform dawnMistGrid : vec4f;
 uniform dawnMistKey : vec4f;
+uniform dawnMistShaft : vec4f;
+uniform dawnMistCanopyGrid : vec4f;
 ${heightFogWGSL}
 uniform actor : vec2f;
 uniform sunRay : vec2f;
@@ -111,7 +113,7 @@ fn waves(x:vec2f,t:f32,footprint:f32)->f32 {
  let mist=dawnFogClear(vec3f(p.x,-.08,p.y),abs(fragmentInputs.eyeDistance.z),uniforms.dawnMistProfile,uniforms.dawnMistGrid);
  let shaded=mix(uniforms.fogColor,c*uniforms.light,clear);
  let edgeCoverage=smoothstep(.002,.085,depth);
- fragmentOutputs.color=vec4f(mix(dawnFogTint(uniforms.fogColor,uniforms.dawnMistKey),shaded,mist),alpha*edgeCoverage);
+ fragmentOutputs.color=vec4f(mix(dawnShaftTint(uniforms.fogColor,vec3f(p.x,-.08,p.y),abs(fragmentInputs.eyeDistance.z),uniforms.dawnMistProfile,uniforms.dawnMistKey,uniforms.dawnMistShaft,uniforms.dawnMistCanopyGrid),shaded,mist),alpha*edgeCoverage);
 }
 
 `;

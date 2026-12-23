@@ -7,6 +7,7 @@ const horizontal=cameraDepth/Math.hypot(cameraHeight,cameraDepth);
 export const heightFogGLSL=/* glsl */`
   // DAWN_HEIGHT_INTEGRAL_FOG
   uniform sampler2D dawnMistShore;
+  uniform sampler2D dawnMistCanopy;
   float dawnFogIntegral(float y0,float y1,float base,float scale){
     float lo=min(y0,y1),hi=max(y0,y1),dy=hi-lo,h=max(.1,scale);
     if(dy<.01)return exp(-max((lo+hi)*.5-base,0.)/h);
@@ -46,11 +47,40 @@ export const heightFogGLSL=/* glsl */`
       key.z*(.10+.035*phase)*vec3(.89,.97,1.);
     return clamp(scatter*mix(vec3(1.),vec3(1.09,1.012,.93),key.w),vec3(0.),vec3(.95));
   }
+  // DAWN_CANOPY_SHAFTS: sparse single scattering in existing height fog.
+  // Three world-space probes trace toward the eye and project onto the canopy
+  // shadow footprint along the sun ray. No shaft mesh, overlay or pass.
+  vec3 dawnShaftTint(vec3 haze,vec3 p,float depth,vec4 mist,vec4 key,vec4 shaft,vec4 atlas){
+    vec3 neutral=dawnFogTint(haze,key);
+    if(shaft.z<.002||mist.y+mist.z<.0005||depth<.01)return neutral;
+    float shade=0.,weight=0.;
+    for(int i=0;i<3;i++){
+      float stepD=min(depth,(.36+float(i)*.67)*mist.w);
+      vec3 q=p+vec3(0.,${up},${horizontal})*stepD;
+      float elevation=max(0.,q.y-mist.x);
+      vec2 uv=(q.xz+shaft.xy*min(10.,elevation)-atlas.xy)*atlas.z;
+      float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+      vec2 canopy=textureLod(dawnMistCanopy,clamp(uv,vec2(0.),vec2(1.)),0.).gb;
+      float heightOver=max(0.,q.y-(atlas.w+canopy.y*64.));
+      float layer=exp(-max(0.,q.y-mist.x)/max(.1,mist.w));
+      float occlusion=canopy.x*(1.-smoothstep(3.2,8.5,heightOver))*smoothstep(0.,.09,edge);
+      shade+=layer*occlusion;weight+=layer;
+    }
+    float visibility=1.-clamp(shade/max(.01,weight),0.,1.);
+    float anisotropy=.32+.68*pow(clamp(.5+.5*key.y,0.,1.),1.8);
+    vec3 sunlight=mix(vec3(.16,.18,.19),vec3(.39,.25,.115),key.w);
+    vec3 scatter=neutral+shaft.z*anisotropy*sunlight*(visibility-.32);
+    scatter-=shaft.z*(1.-visibility)*vec3(.07,.059,.030);
+    return clamp(scatter,vec3(0.),vec3(1.15));
+  }
+
 `;
 export const heightFogWGSL=/* wgsl */`
   // DAWN_HEIGHT_INTEGRAL_FOG
   var dawnMistShoreSampler : sampler;
   var dawnMistShore : texture_2d<f32>;
+  var dawnMistCanopySampler : sampler;
+  var dawnMistCanopy : texture_2d<f32>;
   fn dawnFogIntegral(y0:f32,y1:f32,base:f32,scale:f32)->f32{
     let lo=min(y0,y1);let hi=max(y0,y1);let dy=hi-lo;let h=max(.1,scale);
     if(dy<.01){return exp(-max((lo+hi)*.5-base,0.)/h);}
@@ -82,4 +112,29 @@ export const heightFogWGSL=/* wgsl */`
       key.z*(.10+.035*phase)*vec3f(.89,.97,1.);
     return clamp(scatter*mix(vec3f(1.),vec3f(1.09,1.012,.93),key.w),vec3f(0.),vec3f(.95));
   }
+  // DAWN_CANOPY_SHAFTS: same three explicitly level-sampled probes.
+  fn dawnShaftTint(haze:vec3f,p:vec3f,depth:f32,mist:vec4f,key:vec4f,shaft:vec4f,atlas:vec4f)->vec3f{
+    let neutral=dawnFogTint(haze,key);
+    if(shaft.z<.002||mist.y+mist.z<.0005||depth<.01){return neutral;}
+    var shade=0.;var weight=0.;
+    for(var i=0;i<3;i=i+1){
+      let stepD=min(depth,(.36+f32(i)*.67)*mist.w);
+      let q=p+vec3f(0.,${up},${horizontal})*stepD;
+      let alt=max(0.,q.y-mist.x);
+      let uv=(q.xz+shaft.xy*min(10.,alt)-atlas.xy)*atlas.z;
+      let edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+      let canopy=textureSampleLevel(dawnMistCanopy,dawnMistCanopySampler,clamp(uv,vec2f(0.),vec2f(1.)),0.).gb;
+      let heightOver=max(0.,q.y-(atlas.w+canopy.y*64.));
+      let layer=exp(-max(0.,q.y-mist.x)/max(.1,mist.w));
+      let occlusion=canopy.x*(1.-smoothstep(3.2,8.5,heightOver))*smoothstep(0.,.09,edge);
+      shade+=layer*occlusion;weight+=layer;
+    }
+    let visibility=1.-clamp(shade/max(.01,weight),0.,1.);
+    let anisotropy=.32+.68*pow(clamp(.5+.5*key.y,0.,1.),1.8);
+    let sunlight=mix(vec3f(.16,.18,.19),vec3f(.39,.25,.115),key.w);
+    var scatter=neutral+shaft.z*anisotropy*sunlight*(visibility-.32);
+    scatter-=shaft.z*(1.-visibility)*vec3f(.07,.059,.030);
+    return clamp(scatter,vec3f(0.),vec3f(1.15));
+  }
+
 `;

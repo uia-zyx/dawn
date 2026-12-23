@@ -26,7 +26,7 @@ varying vec2 p;
 varying float depth;varying float marsh;
 uniform float time,light,rain,sunset,swim,fogDensity,sunElevation;
 uniform vec3 fogColor;
-uniform vec4 dawnMistProfile,dawnMistGrid,dawnMistKey;
+uniform vec4 dawnMistProfile,dawnMistGrid,dawnMistKey,dawnMistShaft,dawnMistCanopyGrid;
 ${heightFogGLSL}
 varying vec3 eyeDistance;
 uniform vec2 actor,sunRay;
@@ -121,7 +121,7 @@ void main(){
  float mist=dawnFogClear(vec3(p.x,-.08,p.y),abs(eyeDistance.z),dawnMistProfile,dawnMistGrid);
  vec3 shaded=mix(fogColor,c*light,clear);
  float edgeCoverage=smoothstep(.002,.085,depth);
- gl_FragColor=vec4(mix(dawnFogTint(fogColor,dawnMistKey),shaded,mist),alpha*edgeCoverage);}
+ gl_FragColor=vec4(mix(dawnShaftTint(fogColor,vec3(p.x,-.08,p.y),abs(eyeDistance.z),dawnMistProfile,dawnMistKey,dawnMistShaft,dawnMistCanopyGrid),shaded,mist),alpha*edgeCoverage);}
 
 `;
 let water: ShaderMaterial | undefined;
@@ -135,11 +135,11 @@ export function prepareWaterMaterial(){
       { vertexSource:native?waterVertexWGSL:vertexSource, fragmentSource:native?waterFragmentWGSL:fragmentSource },
       {
         shaderLanguage:native?ShaderLanguage.WGSL:ShaderLanguage.GLSL,
-        samplers:["dawnMistShore"],
+        samplers:["dawnMistShore","dawnMistCanopy"],
         attributes: ["position", "uv"],
         uniforms: [
           "worldViewProjection",
-          "view", "fogDensity", "fogColor", "dawnMistProfile","dawnMistGrid","dawnMistKey",
+          "view", "fogDensity", "fogColor", "dawnMistProfile","dawnMistGrid","dawnMistKey","dawnMistShaft","dawnMistCanopyGrid",
           "time",
           "actor", "sunRay",
           "light",
@@ -159,6 +159,7 @@ export function prepareWaterMaterial(){
     const direction=new Vector2(), viewPosition=new Vector2();
     const fog=heightFogBindings(scene),inactiveFog=new Vector4(0,0,0,3.2);
     water.setTexture("dawnMistShore",fog.mask);
+    water.setTexture("dawnMistCanopy",fog.canopy);
     scene.onBeforeRenderObservable.add(() => {
       const hour=world.dayTime, glow=valleyLight(hour,Math.max(sky.storm,sky.rain*.7,sky.snow*.52));
       const ray=sunlightDirection(hour);
@@ -168,6 +169,8 @@ export function prepareWaterMaterial(){
         .setVector4("dawnMistProfile",world.state==="playing"&&scene.fogEnabled?fog.profile:inactiveFog)
         .setVector4("dawnMistGrid",fog.grid)
         .setVector4("dawnMistKey",fog.key)
+        .setVector4("dawnMistShaft",world.state==="playing"&&scene.fogEnabled?fog.shaft:inactiveFog)
+        .setVector4("dawnMistCanopyGrid",fog.canopyGrid)
         .setFloat("time", world.elapsed)
         .setFloat("fogDensity", scene.fogEnabled ? scene.fogDensity : 0)
         .setColor3("fogColor", scene.fogColor)

@@ -38,3 +38,18 @@ export function fireFlamePlacement(index:number,count:number,span:number,seed:nu
   width:(.60+.27*Math.abs(Math.sin(seed*17+index)))*firePulse(time,seed+index*.17),
   height:(.95+.37*Math.abs(Math.cos(seed*9+index*2.1)))*firePulse(time,seed+index*.23)};
 }
+
+/** Deterministic buoyant ember path. Cosmetic only: it never ignites world cells.
+ * Motion and fades are continuous, with no accumulated simulation or RNG. */
+export function fireEmber(time:number,seed:number,index:number,count:number,storm:number,scale:number){
+ const r=fract(Math.sin(seed*791.7+index*139.31)*43173.17);
+ const age=fract(time*(.54+.32*r)+index/Math.max(1,count)+seed);
+ const drift=age*age*(.35+clamp(storm)*1.8)*scale;
+ const phase=seed*6.28+index*2.399963;
+ const swirl=.14*Math.sin(age*7+phase)*age*scale;
+ const spread=(.12+r*.25)*scale*(1+age*.9);
+ const rise=(.35+age*(1.9+r*.65))*scale;
+ return {x:Math.cos(phase)*spread+drift*.85+swirl,z:Math.sin(phase)*spread+drift*.52,
+   y:rise,alpha:smooth(0,.09,age)*(1-smooth(.53,1,age)),size:(.047+.045*r)*(1-age*.5)*Math.min(scale,1.35),
+   angle:-Math.atan2(drift+.12,rise),age,color:age<.35?0xffe6a3:age<.70?0xffa43e:0xf05717};
+}

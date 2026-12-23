@@ -11,6 +11,22 @@ import {scene,camera,lowPower} from "./render";
 import {effectAppearance,type SoftParticle,type EffectKind} from "../config/effectDesign";
 import {world} from "./state";
 export const softParticles:SoftParticle[]=[];
+type EmberSprite={x:number;y:number;z:number;alpha:number;size:number;angle:number;color:number};
+const fireEmbers:SoftParticle[]=Array.from({length:48},()=>({
+  kind:"spark",x:0,y:0,z:0,vx:0,vy:0,vz:0,life:1,age:0,size:.05,spin:0,angle:0,color:0xffba70,ground:0
+}));
+const emberAlpha=new Float32Array(fireEmbers.length);
+const emberIndex=new Map(fireEmbers.map((p,i)=>[p,i]));
+let emberCount=0;
+export function beginFireEmbers(){emberCount=0;}
+export function putFireEmber(e:EmberSprite){
+ if(emberCount>=(lowPower?12:48)||e.alpha<.015)return;
+ const i=emberCount++,p=fireEmbers[i];
+ p.x=e.x;p.y=e.y;p.z=e.z;p.size=e.size;p.angle=e.angle;p.color=e.color;
+ emberAlpha[i]=e.alpha;
+}
+export function fireEmberCount(){return emberCount;}
+
 const kinds:EffectKind[]=["dust","splash","spark","smoke","chip","leaf"];
 export const softParticleCap=()=>lowPower?96:192;
 export const effectDiagnostics={active:0,drawn:0,emitted:0,skipped:0};
@@ -53,16 +69,20 @@ function ensure(){
 export function prepareEffectSprites(){ensure();return mesh!;}
 function draw(){
  if(!mesh)return;
- if(world.state!=="playing"||!softParticles.length){quadBounds!.update(pos,0);effectDiagnostics.drawn=0;effectDiagnostics.active=softParticles.length;const canvas=document.getElementById("game");if(canvas&&canvas.dataset.effectSprites!=="0")canvas.dataset.effectSprites="0";return;}
+ if(world.state!=="playing"||(!softParticles.length&&!emberCount)){quadBounds!.update(pos,0);effectDiagnostics.drawn=0;effectDiagnostics.active=softParticles.length;const canvas=document.getElementById("game");if(canvas&&canvas.dataset.effectSprites!=="0")canvas.dataset.effectSprites="0";return;}
  visible.length=0;
  for(const p of softParticles)if(Math.hypot(p.x-world.player.x,p.z-world.player.z)<44)visible.push(p);
+ const remaining=softParticleCap()-visible.length;
+ for(let i=0;i<Math.min(remaining,emberCount);i++)visible.push(fireEmbers[i]);
  const matrix=camera.getWorldMatrix();
  Vector3.TransformNormalToRef(baseRight,matrix,right);Vector3.TransformNormalToRef(baseUp,matrix,up);
  Vector3.TransformNormalToRef(baseForward,matrix,forward);
  visible.sort((a,b)=>((b.x-a.x)*forward.x+(b.y-a.y)*forward.y+(b.z-a.z)*forward.z));
  let used=0;
  for(const p of visible){
-  const shape=effectAppearance(p);if(shape.alpha<.012)continue;
+  const ember=emberIndex.get(p);
+  const shape=ember===undefined?effectAppearance(p):{width:p.size,height:p.size*1.7,alpha:emberAlpha[ember]};
+  if(shape.alpha<.012)continue;
   const k=kinds.indexOf(p.kind),ca=Math.cos(p.angle),sa=Math.sin(p.angle),h=shape.height*.5,w=shape.width*.5;
   const red=((p.color>>16)&255)/255,green=((p.color>>8)&255)/255,blue=(p.color&255)/255;
   for(let i=0;i<4;i++){

@@ -15,6 +15,7 @@ varying vec2 tex;varying float depth;
 uniform float time,style,fogDensity,mistTransmission;
 uniform vec3 fogColor;
 uniform vec4 spriteParams; // opacity, stable seed, sample count, daylight
+uniform vec4 smokeLight; // projected sun, source heat, daylight
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float field(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -50,11 +51,16 @@ void main(){
        vec2 q=p+vec2((n-.5)*.29,.10*(m-.5));
        float radius=length(vec3(q.x,q.y*.91,z*.93));
        d=(1.-smoothstep(.23,1.04,radius))*(.18+.82*smoothstep(.21,.86,n*.72+m*.28));
-       float rim=smoothstep(-.4,.8,p.y)*.17+(1.-abs(z))*.12;
-       float light=clamp(spriteParams.w,0.,1.);
-       vec3 shade=mix(vec3(.12,.115,.11),vec3(.29,.30,.31),light);
-       vec3 lit=mix(vec3(.37,.25,.16),vec3(.56,.58,.59),light);
-       emission=mix(shade,lit,clamp(rim+n*.54,0.,1.));
+       // Faux volumetric lighting: sun scatters along the front of the plume;
+       // hot smoke is lit from underneath and cools continuously with age.
+       vec2 sun=normalize(smokeLight.xy+vec2(.0001));
+       float rim=.22+.55*max(0.,dot(normalize(q+vec2(.001)),sun))+.16*(1.-abs(z));
+       float light=clamp(smokeLight.w,0.,1.);
+       vec3 shade=mix(vec3(.065,.067,.071),vec3(.22,.24,.26),light);
+       vec3 lit=mix(vec3(.19,.18,.18),vec3(.60,.62,.65),light);
+       emission=mix(shade,lit,clamp(rim+n*.23,0.,1.));
+       float warm=smokeLight.z*(1.-smoothstep(-.65,.6,p.y))*(.48+.38*n);
+       emission=mix(emission,vec3(.72,.29,.085),warm*(1.-light*.48));
      }
      float opacity=1.-exp(-d*(style<.5?4.8:1.75)/steps);
      c+=(1.-a)*emission*opacity;a+=(1.-a)*opacity;
@@ -89,6 +95,7 @@ uniform fogDensity : f32;
 uniform mistTransmission : f32;
 uniform fogColor : vec3f;
 uniform spriteParams : vec4f;
+uniform smokeLight : vec4f;
 fn fireHash(p:vec2f)->f32 {var a=fract(vec3f(p.x,p.y,p.x)*.1031);a+=vec3f(dot(a,a.yzx+vec3f(33.33)));return fract((a.x+a.y)*a.z);}
 fn field(p:vec2f)->f32 {
  let i=floor(p);var f=fract(p);f=f*f*(vec2f(3.)-2.*f);
@@ -125,11 +132,14 @@ fn field(p:vec2f)->f32 {
        let q=p+vec2f((n-.5)*.29,.10*(m-.5));
        let radius=length(vec3f(q.x,q.y*.91,z*.93));
        d=(1.-smoothstep(.23,1.04,radius))*(.18+.82*smoothstep(.21,.86,n*.72+m*.28));
-       let rim=smoothstep(-.4,.8,p.y)*.17+(1.-abs(z))*.12;
-       let light=clamp(uniforms.spriteParams.w,0.,1.);
-       let shade=mix(vec3f(.12,.115,.11),vec3f(.29,.30,.31),light);
-       let lit=mix(vec3f(.37,.25,.16),vec3f(.56,.58,.59),light);
-       emission=mix(shade,lit,clamp(rim+n*.54,0.,1.));
+       let sun=normalize(uniforms.smokeLight.xy+vec2f(.0001));
+       let rim=.22+.55*max(0.,dot(normalize(q+vec2f(.001)),sun))+.16*(1.-abs(z));
+       let light=clamp(uniforms.smokeLight.w,0.,1.);
+       let shade=mix(vec3f(.065,.067,.071),vec3f(.22,.24,.26),light);
+       let lit=mix(vec3f(.19,.18,.18),vec3f(.60,.62,.65),light);
+       emission=mix(shade,lit,clamp(rim+n*.23,0.,1.));
+       let warm=uniforms.smokeLight.z*(1.-smoothstep(-.65,.6,p.y))*(.48+.38*n);
+       emission=mix(emission,vec3f(.72,.29,.085),warm*(1.-light*.48));
      }
      let opacity=1.-exp(-d*select(1.75,4.8,style<.5)/steps);
      c+=(1.-a)*emission*opacity;a+=(1.-a)*opacity;

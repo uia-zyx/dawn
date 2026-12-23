@@ -1,6 +1,7 @@
+import {sunlightDirection} from "../src/config/valleyLight";
 import {heightFogGLSL,heightFogWGSL} from "../src/engine/heightFogShader";
 import {expect,test} from "vitest";
-import {heightFogIntegral,heightFogProfile,localFogTransmission,shoreMistMask,MistGrid,mistGridSize,mistGridSpacing} from "../src/config/heightFog";
+import {shaftStrength,shaftGroundSample,heightFogIntegral,heightFogProfile,localFogTransmission,shoreMistMask,MistGrid,mistGridSize,mistGridSpacing} from "../src/config/heightFog";
 import {writeFileSync} from "node:fs";
 
 test("analytic vertical integral agrees with numerical integration, including camera inside mist",()=>{
@@ -45,4 +46,23 @@ test("shore masks use explicit level zero in both backends, including divergent 
   expect(heightFogGLSL).toContain("textureLod(dawnMistShore");
   expect(heightFogGLSL).not.toContain("texture2D(dawnMistShore");
   expect(heightFogWGSL).toContain("textureSampleLevel(dawnMistShore");
+});
+
+test("high-quality shafts track real sun direction, fog and weather without leaking at night",()=>{
+  // Direction projection is independent of camera or map recentering.
+  for(const hour of [6.8,9,12,16,18.1]){
+    const dir=sunlightDirection(hour);
+    const ground=shaftGroundSample(34,81,4,dir);
+    const ray=Math.hypot(ground.x-34,ground.z-81);
+    expect(ray).toBeGreaterThan(0);
+    expect(ray).toBeLessThan(20);
+    const t=shaftStrength(hour,0,0,0,true);
+    expect(t).toBeGreaterThan(0);expect(t).toBeLessThanOrEqual(1);
+    expect(shaftStrength(hour,.95,1,1,true)).toBeLessThan(t*.3);
+  }
+  expect(shaftStrength(1,0,0,0,true)).toBe(0);
+  expect(shaftStrength(6.75,0,0,0,false)).toBe(0);
+  expect(heightFogProfile(6.75,.004,.15,0,true).lowDensity).toBeGreaterThan(heightFogProfile(6.75,.004,.15,0).lowDensity);
+  expect(heightFogGLSL).toContain("textureLod(dawnMistCanopy");
+  expect(heightFogWGSL).toContain("textureSampleLevel(dawnMistCanopy");
 });

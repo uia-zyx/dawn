@@ -3,8 +3,8 @@
 export const transmissionProfiles={
   skin:{min:.060,max:.095,intensity:.40,low:.26,
     color:[.99,.64,.50],distance:[.29,.125,.082]},
-  foliage:{min:.006,max:.100,intensity:.76,low:.58,
-    color:[.88,.97,.72],distance:[.156,.335,.085]},
+  foliage:{min:.006,max:.100,intensity:.86,low:.58,
+    color:[.87,.98,.69],distance:[.162,.362,.084]},
 } as const;
 
 /** Babylon packs red = thickness and blue = transmission amount.

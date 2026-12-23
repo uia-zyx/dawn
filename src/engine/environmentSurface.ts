@@ -360,8 +360,13 @@ export class EnvironmentSurface extends MaterialPluginBase{
           // gradient to avoid noisy sparkles on distant alpha-cutout edges.
           if(abs(denom)>1.e-6){
             vec3 gradient=sign(denom)*(r1*bladeLumaDX+r2*bladeLumaDY)/max(abs(denom),1.e-6);
-            float strength=mix(.007,.014,grass)*(1.-wet*.34);
-            n=normalize(n-gradient*strength/max(1.,length(gradient)*strength/.20));
+            float footprint=max(length(bladeDX),length(bladeDY));
+            float resolved=1.-smoothstep(.055,.20,footprint);
+            // DAWN_LEAF_MICRORELIEF: retain fine ribs only while resolved;
+            // the unresolved slope expands the BRDF lobe instead of glitter.
+            float strength=mix(.011,.024,grass)*(1.-wet*.34)*mix(.48,1.,resolved);
+            n=normalize(n-gradient*strength/max(1.,length(gradient)*strength/.28));
+            dawnPlantRoughness=clamp(dawnPlantRoughness+(.08*(1.-resolved)+.035*(1.-bladeLuma)),.49,.97);
           }
           #endif
           normalW=n;
