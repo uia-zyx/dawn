@@ -7,16 +7,20 @@ import { urbanSkin, drawUrbanRoof, drawUrbanStorey, urbanSurfaceFamily } from ".
 import { peaceful } from "../config/episode";
 import { valleyLight } from "../config/valleyLight";
 import { lane, storey, progress } from "./stairs";
-import { sites, ruinKey, townDistrictAt } from "./region";
+import { sites, ruinKey, townDistrictAt, elevation } from "./region";
 import { localBunkerType } from "../systems/bunkers";
 import { sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { destroyed, presentInfill, wallColors } from "./world";
 import { lowPower, structures } from "./render";
+import {vehicleRenderPose} from "./vehiclePresentation";
+import {vehicleRoofView,roofObscuresVehicle} from "../config/vehicleRoofReveal";
 
-let layout="",lastX=Infinity,lastZ=Infinity,lastElapsed=-Infinity,lastStamp="";
+let layout="",lastX=Infinity,lastZ=Infinity,lastFocusX=Infinity,lastFocusZ=Infinity,lastElapsed=-Infinity,lastStamp="";
 export function buildings() {
   const p = world.player;
+  const car=p.car?vehicleRenderPose(p.car):undefined;
+  const focus=car??p;
   const glow=valleyLight(world.dayTime,world.weatherIndex===4?1:0);
   const quiet=peaceful(world.episode);
   const lit=glow.dark+glow.sunset>.34;
@@ -24,10 +28,11 @@ export function buildings() {
   // Stationary views need no repeated site/infill scan, sort, or string
   // signature. Restoring from a film still enables the existing batch.
   const signature=world.seed+"|"+Number(quiet)+"|"+Number(lit)+"|"+Number(warm)+"|"+
-    world.floor+"|"+sites.length+"|"+destroyed.size;
+    world.floor+"|"+sites.length+"|"+destroyed.size+"|"+(car?`${car.angle},${car.panels?.front??0},${car.panels?.rear??0},${car.style}`:"");
   structures.mesh.setEnabled(structures.count>0);
-  if(p.x===lastX&&p.z===lastZ&&signature===lastStamp&&world.elapsed>=lastElapsed)return;
-  lastX=p.x;lastZ=p.z;lastStamp=signature;lastElapsed=world.elapsed;
+  if(p.x===lastX&&p.z===lastZ&&focus.x===lastFocusX&&focus.z===lastFocusZ&&signature===lastStamp&&world.elapsed>=lastElapsed)return;
+  lastX=p.x;lastZ=p.z;lastFocusX=focus.x;lastFocusZ=focus.z;lastStamp=signature;lastElapsed=world.elapsed;
+  const view=car?vehicleRoofView(car,elevation(car.x,car.z)):undefined;
   const nearby: Array<{site:typeof sites[number]; near:boolean; inside:boolean; occluded:boolean; side:number}>= [];
   let stamp=world.seed+"|"+Number(quiet)+"|"+Number(lit)+"|"+Number(warm)+"|"+world.floor;
   for (const site of sites) {
@@ -37,7 +42,10 @@ export function buildings() {
     const inside=dx<r+.7&&dz<r+.7;
     // Keep the roof-cutaway behavior and visible side; only rebuild when
     // either actually changes, not for every animation frame.
-    const occluded=!inside&&dx<r+1&&rawZ<0&&dz<r+2.75*n+2;
+    const roofHeight=n*storey;
+    const roofPeak=n===1&&![0,8,12,13].includes(kind)&&!site.urban?r*.27+.3:.7;
+    const occluded=!inside&&(dx<r+1&&rawZ<0&&dz<r+2.75*n+2||
+      !!view&&roofObscuresVehicle(view,{x,z,halfW:r+.7,halfD:r+.7,height:roofHeight,peak:roofPeak}));
     const near=dx*dx+dz*dz<900;
     const side=p.x>x?1:-1;
     stamp+="|"+x+","+z+","+r+","+n+","+kind+","+Number(inside)+","+Number(occluded)+","+Number(near)+","+side;
@@ -50,7 +58,8 @@ export function buildings() {
     if(!presentInfill(q))return false;
     const dx=Math.abs(p.x-q.x),dz=p.z-q.z;
     const inside=dx<q.w*.5+.55&&Math.abs(dz)<q.d*.5+.67;
-    const hidden=dx<q.w*.5+.8&&dz<0&&-dz<q.d*.5+q.height+1.25;
+    const hidden=dx<q.w*.5+.8&&dz<0&&-dz<q.d*.5+q.height+1.25||
+      !!view&&roofObscuresVehicle(view,{x:q.x,z:q.z,halfW:q.w*.5+.23,halfD:q.d*.5+.23,height:q.height,peak:q.kind==="rowhouse"?1.25:.35});
     stamp+="|infill:"+q.id+":"+Number(inside)+":"+Number(hidden)+":"+Number(Math.hypot(p.x-q.x,p.z-q.z)<30);
     if(inside||hidden)interiorInfill.push(q);
     return !inside&&!hidden;
