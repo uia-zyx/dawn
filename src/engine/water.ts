@@ -1,3 +1,5 @@
+import {ShaderLanguage} from "@babylonjs/core/Materials/shaderLanguage";
+import {waterVertexWGSL,waterFragmentWGSL} from "./weatherWGSL";
 import { valleyLight, sunlightDirection } from "../config/valleyLight";
 import { sky } from "./skyState";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
@@ -56,11 +58,12 @@ void main(){
    n+=rain*.26*(1.-age)*exp(-abs(ring)*46.)*sin(ring*126.);
  }
  float shallow=1.-smoothstep(-.2,4.7,depth+.3*n);
- vec3 c=mix(vec3(.033,.14,.205),vec3(.18,.42,.41),shallow);
+ vec3 c=mix(vec3(.025,.105,.165),vec3(.22,.40,.34),shallow);
  c=mix(c,vec3(.155,.24,.13),marsh*.75);
  float clouds=field(p*.11+slope*1.1+time*.009);
- vec3 sky=mix(vec3(.30,.46,.59),vec3(.99,.52,.25),sunset);
- c=mix(c,sky,(.14+.49*clouds+.22*n)*(1.-marsh*.52));
+ vec3 sky=mix(vec3(.25,.43,.58),vec3(.99,.52,.25),sunset);
+ float reflection=clamp(.17+.37*clouds+.27*n,.07,.79)*(1.-marsh*.52);
+ c=mix(c,sky,reflection);
  float glitter=smoothstep(.35,.76,n)*(.45+.55*clouds);
  c+=mix(vec3(.69,.86,.92),vec3(1.,.80,.49),sunset)*glitter*(1.-marsh*.8)*(1.-rain*.42);
  vec2 fromViewer=p-actor;
@@ -69,7 +72,8 @@ void main(){
  float forward=dot(fromViewer,sunRay);
  float gold=sunset*waterLane*smoothstep(-3.,4.,forward)*(1.-rain*.74)*(1.-marsh*.8);
  c+=vec3(.68,.30,.095)*gold*smoothstep(.04,.44,n+.20*clouds);
- c+=vec3(.45,.55,.51)*(1.-smoothstep(-.1,.3,depth+.34*n))*(.3+r);
+ float breaker=(1.-smoothstep(.13,.60,depth+.24*n))*smoothstep(.39,.76,r+.12*n)*(1.-marsh*.6);
+ c+=vec3(.40,.48,.43)*breaker;
  // The custom material must apply the scene's EXP2 fog explicitly.
  float fogDistance=length(eyeDistance)*(fogDensity > 0. ? fogDensity+.003+.004*smoothstep(0.,12.,depth) : 0.);
  float clear=exp(-fogDistance*fogDistance);
@@ -80,11 +84,13 @@ export function surface(c: Chunk, tiles: number[]) {
   c.water?.dispose();
   if (!tiles.length) return;
   if (!water) {
+    const native=scene.getEngine().isWebGPU;
     water = new ShaderMaterial(
       "river",
       scene,
-      { vertexSource, fragmentSource },
+      { vertexSource:native?waterVertexWGSL:vertexSource, fragmentSource:native?waterFragmentWGSL:fragmentSource },
       {
+        shaderLanguage:native?ShaderLanguage.WGSL:ShaderLanguage.GLSL,
         attributes: ["position", "uv"],
         uniforms: [
           "worldViewProjection",

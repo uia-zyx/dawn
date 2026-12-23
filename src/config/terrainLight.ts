@@ -16,9 +16,9 @@ export function terrainLight(
   const clear = 1 - saturate(diffuseWeather);
   const daylight = 1 - dark;
   const sky: RGB = [
-    0.93 - dark * 0.31 + sunset * 0.012,
+    0.93 - dark * 0.31 - sunset * 0.04,
     0.985 - dark * 0.18 - sunset * 0.025,
-    1.04 + dark * 0.02 + sunset * 0.018,
+    1.04 + dark * 0.02 + sunset * 0.055,
   ];
   const bounce: RGB = [
     0.66 + warmth * 0.15 - dark * 0.2,
@@ -27,8 +27,8 @@ export function terrainLight(
   ];
   const key: RGB = [
     1 - dark * 0.4,
-    0.966 - warmth * 0.235 - dark * 0.14,
-    0.886 - warmth * 0.455 + dark * 0.1,
+    0.966 - warmth * 0.265 - dark * 0.14,
+    0.886 - warmth * 0.49 + dark * 0.1,
   ];
   return {
     sun,

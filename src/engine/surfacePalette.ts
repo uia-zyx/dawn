@@ -24,10 +24,10 @@ export function vegetationCover(t:Ground,kind:Habitat,clearance=99) {
 }
 export function vegetationPalette(t:Ground,kind:Habitat,cover:number) {
   const dry=smooth(-.52,.62,t.patch);
-  const leaf=kind==="marsh"?mixSurface(0x68884b,0x8c9a53,dry):
-    kind==="forest"?mixSurface(0x58753f,0x7d8f4a,dry):
+  const leaf=kind==="marsh"?mixSurface(0x537448,0x829154,dry):
+    kind==="forest"?mixSurface(0x486739,0x74884a,dry):
     kind==="shore"?mixSurface(0x7c8950,0x959553,dry):
-    mixSurface(0x798e49,0x96a053,dry);
+    mixSurface(0x628346,0x99a35d,dry);
   const soil=kind==="marsh"?mixSurface(0x4c5541,0x66614b,dry):
     kind==="forest"?mixSurface(0x544d37,0x756345,dry):
     kind==="shore"?mixSurface(0x856a4c,0xb3a074,dry):
@@ -35,7 +35,7 @@ export function vegetationPalette(t:Ground,kind:Habitat,cover:number) {
   // A mostly covered ground is a carpet of short blades; root colour is
   // intentionally close to the rendered soil rather than neon on bare dirt.
   const ground=mixSurface(soil,tintSurface(leaf,.91),cover);
-  return {soil,leaf,ground,mat:tintSurface(mixSurface(ground,leaf,.25),1.16),
+  return {soil,leaf,ground,mat:tintSurface(mixSurface(ground,leaf,.25),1.22),
     upright:tintSurface(mixSurface(ground,leaf,.62),1.13)};
 }
 // Texture channels are periodic. All material classes sample one world-space
@@ -51,7 +51,9 @@ export function surfaceDetail(x:number,y:number) {
   const broad=periodic(x,y,5,21)*.58+periodic(x,y,13,22)*.42;
   const flecks=periodic(x,y,42,23)*.55+periodic(x,y,91,24)*.45;
   const pore=periodic(x,y,67,25);
-  const threads=.5+.5*Math.sin(Math.PI*2*(x*47+y*31+periodic(x,y,15,26)*3.2));
+  // Irregular granular leaves rather than a sine-wave thread repeating diagonally.
+  const bend=periodic(x,y,9,26)*.12-.06;
+  const threads=periodic(x+bend,y-bend,57,27)*.62+periodic(x-bend*.42,y+bend*.51,79,28)*.38;
   return [Math.round(broad*255),Math.round(sat(flecks*.73+threads*.27)*255),Math.round(pore*255)] as const;
 }
 export type SurfaceWeights=[number,number,number,number]; // turf, mineral, sealed, exposed earth

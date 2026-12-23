@@ -67,11 +67,11 @@ export function drawForestAtlas(ctx:CanvasRenderingContext2D,size:number){
       const cx=64+Math.cos(a)*reach,cy=64+Math.sin(a)*reach;
       const ma=4.8+rand(seed,b,13)*4.7;
       stroke(64+(cx-64)*.4,64+(cy-64)*.45,cx,cy,1.3,136);
-      for(let f=0;f<14;f++){
+      for(let f=0;f<18;f++){
         const d=1.5+rand(b+seed,f,29)*15.2,phi=f*2.399963;
-        leaf(cx+Math.cos(phi)*d,cy+Math.sin(phi)*d,ma*(.55+rand(b,f)*.54),
+        leaf(cx+Math.cos(phi)*d,cy+Math.sin(phi)*d,ma*(.43+rand(b,f)*.56),
           ma*(slot===9?.32:.46)*(.72+rand(f,b,93)*.56),phi+a*.31,
-          159+rand(f+seed,b,51)*80+Math.min(12,b*.7),slot===9);
+          166+rand(f+seed,b,51)*77+Math.min(12,b*.7),slot===9);
       }
     }
   });

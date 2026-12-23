@@ -142,7 +142,9 @@ export class EnvironmentSurface extends MaterialPluginBase{
         vec4 cover=clamp(dawnSurfaceV,0.,1.);
         vec2 point=vPositionW.xz;
         vec3 grain=texture2D(dawnSurfaceDetail,point*.74).rgb;
-        float dawnMottle=texture2D(dawnSurfaceDetail,point*.067).r;
+        // Two independent world-space scales prevent regular 15 m repeats.
+        float dawnMottle=texture2D(dawnSurfaceDetail,point*.067).r*.68+
+          texture2D(dawnSurfaceDetail,dawnRotate(point)*.039+vec2(.31,.67)).r*.32;
         float blades=grain.g-.5;
         float stone=grain.b-.5;
         float turf=cover.x;
@@ -157,15 +159,15 @@ export class EnvironmentSurface extends MaterialPluginBase{
           soilFines=texture2D(dawnMineralMap,point.yx*2.38+vec2(.63,.19)).g-.5;
         }
         float earthTone=1.+(dawnMottle-.5)*(.17*turf+.075*dirt+.05*rough)
-          +(blades*.15*turf+(soilGrain*.16+soilFines*.09)*dirt);
+          +(blades*.20*turf+(soilGrain*.17+soilFines*.11)*dirt);
         if(rough>.015) {
           float rock=dawnRockDetail(vPositionW,normalize(normalW));
           // Preserve snow highlights without turning the snow into granite.
           float pale=smoothstep(.57,.84,min(baseColor.r,min(baseColor.g,baseColor.b)));
           earthTone+=rough*rock*mix(1.,.32,pale);
         }
-        vec3 straw=vec3(1.055,1.018,.92);
-        vec3 green=vec3(.91,1.058,.93);
+        vec3 straw=vec3(1.085,1.025,.91);
+        vec3 green=vec3(.89,1.055,.94);
         baseColor.rgb*=earthTone*mix(vec3(1.),mix(green,straw,smoothstep(.15,.83,dawnMottle)),turf*.48);
         // subtle small-scale directional shading of pores, not painted lights
         // or harsh repeated checkerboards.
@@ -245,7 +247,10 @@ export class EnvironmentSurface extends MaterialPluginBase{
           // DAWN_NORMAL_HEIGHT_TERRAIN: linear mip-filtered normals sampled
           // from semantic height layers. Flat water/snow are not rough rocks.
           vec3 n=normalize(normalW), px=dFdx(vPositionW),py=dFdy(vPositionW);
+          // DAWN_ORGANIC_TURF: the actual blade-height map drives diffuse,
+          // normal and roughness together; the same lookup supplies all three.
           float detailRate=mix(.79,.53,rough);
+          float grassHeightSample=.5;
           float weightGround=max(0.,1.-sealed-rough);
           vec3 gradient=vec3(0.);
           if(dawnSurfaceParams.w<.5){
@@ -257,16 +262,24 @@ export class EnvironmentSurface extends MaterialPluginBase{
             vec2 uy=face.y>=max(face.x,face.z)?py.xz:face.x>face.z?py.zy:py.xy;
             uv*=detailRate;ux*=detailRate;uy*=detailRate;
             if(layer==3.)gradient=dawnSlopeGradient(n,px,py,soilDX,soilDY,soilSample.xy)*1.95;
-            else gradient=dawnSlopeGradient(n,px,py,ux,uy,dawnSurfaceSlope(uv,ux,uy,layer).xy)*.46;
+            else {
+              vec3 mapped=dawnSurfaceSlope(uv,ux,uy,layer);
+              if(layer==4.)grassHeightSample=mapped.z;
+              gradient=dawnSlopeGradient(n,px,py,ux,uy,mapped.xy)*.46;
+            }
           }else{
             if(weightGround>.02){
               vec2 uv=vPositionW.xz*.76,ux=px.xz*.76,uy=py.xz*.76;
               float foliage=clamp(turf/max(.001,turf+dirt),0.,1.);
-              vec2 slope=vec2(0.);
               if(foliage<.98)gradient+=dawnSlopeGradient(n,px,py,soilDX,soilDY,soilSample.xy)
                 *weightGround*(1.-foliage)*2.12;
-              if(foliage>.02)slope+=dawnSurfaceSlope(uv,ux,uy,4.).xy*foliage;
-              gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*weightGround*1.16;
+              if(foliage>.02){
+                // Rotate this microtexture relative to the visible grass card atlas.
+                vec2 patchUV=dawnRotate(uv),patchDX=dawnRotate(ux),patchDY=dawnRotate(uy);
+                vec3 patchSample=dawnSurfaceSlope(patchUV,patchDX,patchDY,4.);
+                grassHeightSample=patchSample.z;
+                gradient+=dawnSlopeGradient(n,px,py,patchDX,patchDY,patchSample.xy)*foliage*weightGround*1.38;
+              }
             }
             if(rough>.02)gradient+=dawnTriplanarSlope(n,vPositionW,px,py,0.,.49)*rough*1.12;
             if(sealed>.02){
@@ -278,6 +291,11 @@ export class EnvironmentSurface extends MaterialPluginBase{
               gradient+=dawnSlopeGradient(n,px,py,ux,uy,slope)*sealed*.86;
             }
           }
+          float leafDepth=smoothstep(.22,.63,grassHeightSample);
+          float tips=smoothstep(.58,.91,grassHeightSample);
+          vec3 vegetationTone=mix(vec3(.75,.78,.70),vec3(1.015,1.035,.99),leafDepth)+vec3(.065,.055,.026)*tips;
+          baseColor.rgb*=mix(vec3(1.),vegetationTone,turf*(1.-snow)*(1.-scorch)*.77);
+          dawnTerrainRoughness=clamp(dawnTerrainRoughness+(1.-leafDepth)*turf*.045-tips*turf*.028,.23,.99);
           // Normal strength of snow and paint stays subtle. WetTerrain
           // then flattens puddle normals and adds actual ripple perturbations.
           gradient*= (1.-snow*.78)*(1.-wet*.30)*(1.-scorch*.25)*(1.-sealed*smoothstep(.90,.96,cover.y)*.87);
@@ -300,8 +318,11 @@ export class EnvironmentSurface extends MaterialPluginBase{
     }
     if(this.kind==="plant")return this.diffuse(common,`
         float grass=dawnSurfaceV.x;
-        float dawnMottle=texture2D(dawnSurfaceDetail,vPositionW.xz*.067).r;
-        vec3 green=vec3(.91,1.058,.93), straw=vec3(1.055,1.018,.92);
+        vec2 q=vPositionW.xz;
+        vec2 rotated=mat2(.819,.574,-.574,.819)*q;
+        float dawnMottle=texture2D(dawnSurfaceDetail,q*.067).r*.68+
+          texture2D(dawnSurfaceDetail,rotated*.039+vec2(.31,.67)).r*.32;
+        vec3 green=vec3(.89,1.055,.94), straw=vec3(1.085,1.025,.91);
         baseColor.rgb*=mix(vec3(1.),mix(green,straw,smoothstep(.15,.83,dawnMottle)),grass*.48);
         baseColor.rgb*=1.+(dawnMottle-.5)*.11;
         baseColor.rgb*=1.-dawnSurfaceParams.y*(.08+.05*grass);

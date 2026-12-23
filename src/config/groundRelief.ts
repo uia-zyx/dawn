@@ -23,6 +23,10 @@ export function naturalGroundRelief(seed:number,x:number,z:number,t:NaturalGroun
   const broad=reliefNoise(seed,x,z,5.4,11);
   const hummock=reliefNoise(seed,x,z,2.4,19);
   const granular=reliefNoise(seed,x,z,1.35,27);
-  const bump=(broad-.5)*.57+(hummock-.5)*.37+(granular-.5)*.18;
+  // Small uneven depressions across the existing collision lattice, not a
+  // separate floating mesh. Their edges blend into the same actual ground.
+  const hollows=reliefNoise(seed,x+1.6,z-2.1,2.1,53);
+  const cup=smooth(.52,.92,hollows);
+  const bump=(broad-.5)*.57+(hummock-.5)*.42+(granular-.5)*.20-cup*.085;
   return bump*blend*wet*alpine;
 }

@@ -57,7 +57,11 @@ export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
     }
     case "turf":{
       const tufts=soilClods(x,y,18);
-      return sat(.17+tufts.cap*.42+tufts.shape*.095+a*.12+b*.08+c*.075+f*.035);
+      // Organic clusters and narrow folded blade ridges; no regular grid or
+      // directional painted shadow. Height and normals share this profile.
+      const blades=soilClods(x+.41,y-.23,29);
+      const blade=sm((blades.cap-.22)/.64)*(.63+.37*blades.shape);
+      return sat(.13+tufts.cap*.30+tufts.shape*.075+blade*.24+a*.12+b*.07+c*.05+f*.035);
     }
     case "wood":return sat(.45+.16*Math.sin(TAU*(u*19+noise(u,v,7,41)*1.6))+
       .11*Math.sin(TAU*(u*43+noise(u,v,9,42)*.8))+.09*(b-.5)+.07*(f-.5));

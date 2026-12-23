@@ -68,6 +68,19 @@ export function fieldMachinery(field:Field, terrainAt:(x:number,z:number)=>Arabl
   }
   return machines;
 }
+/** Continuous plough-row profile used by both soil color and the physical
+ * terrain lattice. Variation follows the field, not each individual chunk. */
+export function fieldRowProfile(f:Field,x:number,z:number){
+  const across=f.vertical?x:z,along=f.vertical?z:x;
+  const phase=across*Math.PI*.5 + Math.sin(along*.11+f.x*.013+f.z*.017)*.13;
+  return .5+.5*Math.sin(phase);
+}
+export function fieldRidge(f:Field,x:number,z:number){
+  const edge=Math.min(f.halfX-Math.abs(x-f.x),f.halfZ-Math.abs(z-f.z));
+  if(edge<=0)return 0;
+  const fade=Math.min(1,edge/2.5);
+  return (fieldRowProfile(f,x,z)-.5)*.11*fade*fade;
+}
 export function furrow(f: Field, x:number, z:number) {
   const p = f.vertical ? x : z;
   return ((Math.floor(p) % 4) + 4) % 4 < 2;

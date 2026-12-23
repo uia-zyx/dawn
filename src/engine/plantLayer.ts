@@ -69,8 +69,8 @@ function makeAtlas() {
       const {x,y,length,width,bend,angle,light}=blade;
       ctx.save();ctx.translate(x,y);ctx.rotate(angle);
       const gradient=ctx.createLinearGradient(0,3,bend,-length);
-      gradient.addColorStop(0,gray(light-42));
-      gradient.addColorStop(.57,gray(light));
+      gradient.addColorStop(0,gray(light-(upright?42:25)));
+      gradient.addColorStop(.57,gray(light+(upright?0:7)));
       gradient.addColorStop(1,gray(Math.min(255,light+23)));
       ctx.fillStyle=gradient;
       ctx.beginPath();ctx.moveTo(-width,3);

@@ -189,14 +189,21 @@ with sync_playwright() as api:
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
     key("e")
     key("Escape")
-    assert len(read()['openDoors'])==1
-    load(read())
-    for i in range(2):
-        key('v')
-        page.wait_for_function("parseFloat(document.querySelector('#stamina').style.width)<96")
-        page.wait_for_function("parseFloat(document.querySelector('#stamina').style.width)>=99")
+    opened=read()
+    assert len(opened['openDoors'])==1
+    door_id=opened['openDoors'][0]
+    load(opened)
+    # The stamina bar is transient and can recover before a software-rendered
+    # UI samples it. Check real saved door damage and then destruction; reload
+    # between hits to clear the attack cooldown as the player would after a save.
+    key('v')
     key('Escape')
-    assert read()['destroyed']
+    damaged=read()
+    assert 0<dict(damaged['damage'])[door_id]<65
+    load(damaged)
+    key('v')
+    key('Escape')
+    assert door_id in read()['destroyed'] and door_id not in read()['openDoors']
     print('PASS doors and melee destruction')
     original=s["seed"]
     s["player"].update(x=0,z=-38)

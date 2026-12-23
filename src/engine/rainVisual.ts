@@ -1,3 +1,5 @@
+import {ShaderLanguage} from "@babylonjs/core/Materials/shaderLanguage";
+import {rainVertexWGSL,rainFragmentWGSL} from "./weatherWGSL";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -96,12 +98,14 @@ function create(count: number) {
   d.applyToMesh(mesh);
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.isPickable = false;
+  const native=engine.isWebGPU;
   material = new ShaderMaterial(
     "rain-ribbons",
     scene,
-    { vertexSource, fragmentSource },
+    { vertexSource:native?rainVertexWGSL:vertexSource, fragmentSource:native?rainFragmentWGSL:fragmentSource },
     {
-      attributes: ["position", "uv", "color"],
+      shaderLanguage:native?ShaderLanguage.WGSL:ShaderLanguage.GLSL,
+      attributes: native?["position","uv"]:["position", "uv", "color"],
       uniforms: ["viewProjection", "nearPlayer", "shower", "shelter", "pixel"],
       needAlphaBlending: true,
     },

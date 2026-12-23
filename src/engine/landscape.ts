@@ -26,7 +26,7 @@ import { scene, lowPower } from "./render";
 import { authoredGroundHeight } from "./groundSurface";
 import { groundNormal, groundTriangle } from "./groundProfile";
 import { elevation, groundCorner, heights, terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
-import { arable, containsField, fieldCell, fieldInCell, furrow, sample, seedKey } from "./scenery";
+import { arable, containsField, fieldCell, fieldInCell, furrow, fieldRowProfile, sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { collected } from "./world";
 import { ashCoverage, ashSurfaceAllowed, grassMark } from "./grassMarks";
@@ -119,7 +119,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
       const y=groundCorner(x,z);
       const rut=rutAt(x,z);
       const field = !pad&&!road&&!t.surface&&near>11&&arable(t) ? containsField(chunkField,x,z) : undefined;
-      const cultivated = field && furrow(field,x,z);
+      const cultivated = field ?fieldRowProfile(field,x,z):0;
       const kind=habitat({...t,h:y});
       if(!t.surface&&!pad&&!road&&(kind==="rock"||kind==="snow"))
         ridges.push({kind,patch:t.patch,vertex:positions.length/3});
@@ -142,9 +142,9 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         t.edge>=0 && t.surface==="park" ? green.ground :
         civic ? civicPaver(x,z,civic) :
         urbanYard ? (pad?0x8e8d85:0x929084) : field
-        ? field.crop === "wheat" ? (cultivated?0xa5834d:0x634737)
-          : field.crop === "green" ? (cultivated?0x687845:0x4a482f)
-          : (cultivated?0x94744e:0x685044)
+        ? field.crop === "wheat" ? mixSurface(0x795e43,0x927752,cultivated)
+          : field.crop === "green" ? mixSurface(0x5c563c,0x6f7547,cultivated)
+          : mixSurface(0x755c45,0x8c704e,cultivated)
         : pad
         ? 0x966944
         : road
@@ -160,7 +160,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
       const reclaim=decay&&urbanKind&&near>7.5&&!ash&&camp<.28&&!t.campPath
         ?reclaimCity(seed,decay,t,x,z):0;
       const reclaimedColor=reclaim>0?blendTone(color,blendTone(0x736e4f,0x596c43,reclaim),reclaim*.52):color;
-      const patchTone = field ? (field.crop === "stubble" ? .12 : .06) : road || t.surface && t.surface!=="park" ? .045 : .18;
+      const patchTone = field ? (field.crop === "stubble" ? .19 : .12) : road || t.surface && t.surface!=="park" ? .045 : .18;
       vertex(
         x,
         y - 0.025,
