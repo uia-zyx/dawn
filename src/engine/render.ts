@@ -9,6 +9,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import "@babylonjs/core/Shaders/pbr.vertex";
 import "@babylonjs/core/Shaders/pbr.fragment";
 import { subsurfaceMaterial } from "./subsurfaceMaterials";
+import {readMobileDevice} from "../config/mobile";
 import { graphicsProfile, parseGraphicsPreset, nextResolution, frameSummary } from "../config/graphicsPresets";
 import { cameraHeight, cameraDepth, screenToGroundZ, aimGround } from "../config/cameraView";
 import { EnvironmentSurface } from "./environmentSurface";
@@ -66,7 +67,7 @@ sun.shadowFrustumSize = 58;
 const softwareRenderer=/swiftshader|llvmpipe|software/i.test((engine instanceof Engine?engine.getGlInfo():engine.getInfo()).renderer);
 function chosenPreset(){try{return parseGraphicsPreset(localStorage.getItem("ds.quality"));}catch{return "auto" as const;}}
 export const graphicsPreset=chosenPreset();
-export const graphics=graphicsProfile(graphicsPreset,softwareRenderer);
+export const graphics=graphicsProfile(graphicsPreset,softwareRenderer,readMobileDevice());
 export const lowPower=graphics.lowDetail;
 const shadowSize=graphics.shadowSize;
 const shadows = new ShadowGenerator(shadowSize, sun);

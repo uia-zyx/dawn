@@ -18,19 +18,56 @@ import { sound } from "../systems/audio";
 import { journal, contact } from "../systems/radio";
 import { pauseGame, resumeGame } from "../systems/session";
 import { world } from "../engine/state";
+import { touchInput, resetTouchInput } from "./touchInput";
 export const keys: Record<string, boolean> = {};
 export {aimScreen as mouse} from "../engine/aimPointState";
 import {aimScreen as mouse,setAimScreen} from "../engine/aimPointState";
-addEventListener("pointermove",e=>setAimScreen(e.clientX,e.clientY));
-addEventListener("pointerdown",(e)=>{
+// The canvas is the actual game surface. A pause/menu tap must not move
+// the reticle or fire a round, and native touch aims without firing.
+const isGameSurface=(target:EventTarget|null)=>target instanceof HTMLCanvasElement&&target.id==="game";
+let aimingTouch:number|null=null;
+addEventListener("pointermove",e=>{
+  if(e.pointerType==="touch"){
+    if(aimingTouch===e.pointerId&&world.state==="playing")setAimScreen(e.clientX,e.clientY);
+  }else if(world.state==="playing"&&isGameSurface(e.target))setAimScreen(e.clientX,e.clientY);
+});
+addEventListener("pointerdown",e=>{
+  if(world.state!=="playing"||!isGameSurface(e.target)||useUI.getState().modal)return;
   setAimScreen(e.clientX,e.clientY);
-  if(e.button===0&&world.state==="playing"&&!world.player.car&&!disarmed())
-    world.queuedShot=world.mouseDown=true;
+  if(e.pointerType==="touch"){
+    aimingTouch=e.pointerId;
+    (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+    return;
+  }
+  if(e.button===0&&!world.player.car&&!disarmed())world.queuedShot=world.mouseDown=true;
 });
+function endPointer(e:PointerEvent){
+  if(e.pointerType==="touch"){
+    if(aimingTouch===e.pointerId)aimingTouch=null;
+  }else if(e.button===0||e.type==="pointercancel")world.mouseDown=false;
+}
+addEventListener("pointerup",endPointer);
+addEventListener("pointercancel",endPointer);
+addEventListener("lostpointercapture",endPointer);
 
-addEventListener("pointerup", () => {
-  world.mouseDown = false;
-});
+export function beginTouchFire(){
+  if(world.state==="playing"&&!world.player.car&&!disarmed()&&!useUI.getState().modal){
+    touchInput.firing=true;
+    world.queuedShot=world.mouseDown=true;
+  }
+}
+export function stopTouchFire(cancel=false){
+  if(touchInput.firing){
+    touchInput.firing=false;
+    world.mouseDown=false;
+    if(cancel)world.queuedShot=false;
+  }
+}
+export function cancelTouchControls(){
+  stopTouchFire(true);
+  resetTouchInput();
+  aimingTouch=null;
+}
 
 addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -56,17 +93,25 @@ addEventListener("keydown", (e) => {
   if (code === "Space") e.preventDefault();
   if (e.repeat) return;
 
+  if(code==="Escape")e.preventDefault();
+  performAction(code);
+});
+
+// Touch UI uses the canonical action directly, not a synthetic KeyboardEvent
+// (so re-binding a desktop key never changes the touch button's meaning).
+export function performAction(code:string) {
+  if(useUI.getState().modal)return;
   if (world.state === "atlas" && (code === "KeyM" || code === "Escape"))
     return resumeGame();
   if (world.state === "playing" && code === "KeyM") {
     world.state = "atlas";
-    world.mouseDown = false;
+    world.mouseDown = world.queuedShot = false;
+    cancelTouchControls();
     useUI.setState({ atlas: true });
     return;
   }
   if (code === "Escape") {
-    e.preventDefault();
-    if (world.state === "playing") pauseGame();
+    if (world.state === "playing") {cancelTouchControls();pauseGame();}
     else if (world.state === "paused") resumeGame();
     return;
   }
@@ -102,7 +147,7 @@ addEventListener("keydown", (e) => {
       sound(470, 0.06, 0.04);
     }
   }
-});
+}
 
 addEventListener("keyup", (e) => {
   keys[resolveKey(e.code)] = false;
@@ -110,9 +155,20 @@ addEventListener("keyup", (e) => {
 
 addEventListener("blur", () => {
   for (const k in keys) keys[k] = false;
-  world.mouseDown = false;
+  cancelTouchControls();
+  world.mouseDown = world.queuedShot = false;
 
   if (world.state === "playing") pauseGame();
 });
 
 // Звук
+
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){
+    cancelTouchControls();
+    for(const k in keys)keys[k]=false;
+    world.mouseDown=world.queuedShot=false;
+    if(world.state==="playing")pauseGame();
+  }
+});
+addEventListener("orientationchange",cancelTouchControls);

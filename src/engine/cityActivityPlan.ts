@@ -46,6 +46,25 @@ export function createActivityIndex(seed:number,plan:CityPlan){
     add(outside,"work",lot.landmark==="office"?"Офисный вход":"Жилой двор",Math.PI,0,shelter,{x:door.x+1.25,z:door.z+4.4});
     if(lot.landmark==="office"||sample(seed,lot.x,lot.z,7225)<.31)add({x:door.x-1.6,z:door.z+2.4},"work",lot.landmark==="office"?"Офисный вход":"Жилой двор",.4,3);
   }
+  // New storefronts and courtyards are destinations, not empty scenery.
+  // Keep the existing per-district active population budget; add only
+  // deterministic activity slots, selected by distance during streaming.
+  for(const p of plan.infill??[]){
+    if(p.kind==="court"){
+      for(const side of [-1,1])add({x:p.x+side*p.w*.23,z:p.z-p.front*p.d*.22},"bench","Жилой двор",0,side+1);
+    }else if(p.kind==="shop"||p.kind==="civic"||p.kind==="rowhouse"){
+      const z=p.z+p.front*(p.d*.5+1.6),start={x:p.x+p.w*.28,z:z+p.front*2.9};
+      add({x:p.x+p.w*.22,z},"work",p.kind==="rowhouse"?"Жилой двор":p.kind==="shop"?"Магазин":"Городская служба",
+        p.front>0?Math.PI:0,0,undefined,start);
+      if(p.kind!=="rowhouse")add({x:p.x-p.w*.23,z:z+p.front*.9},"market","У входа",p.front>0?Math.PI:0,2);
+    }
+  }
+  for(const b of Object.values(plan.blocks)){
+    if(b.park||b.yard||b.use==="promenade")continue;
+    const side=sample(seed,b.x,b.z,14568)<.5?-1:1;
+    add({x:b.x+side*4.3,z:b.z-3.1},"park","Двор квартала",side*Math.PI/2,3,
+      undefined,{x:b.x+side*7.9,z:b.z+4.0});
+  }
   // Ordinary street corners still have people even between named venues.
   for(const street of plan.streets){
     const dx=street.b.x-street.a.x,dz=street.b.z-street.a.z,length=Math.hypot(dx,dz);

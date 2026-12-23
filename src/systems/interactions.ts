@@ -83,6 +83,12 @@ export function melee() {
   const person = nearbyPerson();
   if (person && dist(person, p) < balance.meleeReach)
     return wound(person, balance.meleeDamage, true);
+  const door = nearDoor();
+  if(door){
+    damageObject(door,balance.meleeDamage);
+    notify(door.hp<=0?"Дверь разрушена":"Дверь повреждена");
+    return;
+  }
   let near: Prop | undefined;
   for (const c of chunks.values())
     for (const o of c.objects)

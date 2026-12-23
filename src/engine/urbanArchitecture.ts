@@ -199,6 +199,32 @@ export function drawUrbanRoof(box:BuildingFace,seed:number,x:number,z:number,r:n
     box(dx,h+.98,dz,1.11,.12,1.17,s.cap);
     for(let k=-1;k<=1;k++)box(dx+k*.25,h+1.05,dz,.085,.044,.83,s.glass);
   }
+  // Roof machinery makes the overhead camera reveal architecture rather
+  // than a featureless rectangle. Different structural buildings get
+  // different service housings; the far LOD remains unchanged.
+  if(r>=6){
+    const u=-r*.60,v=r*.47;
+    if(s.style==="glass"){
+      for(const a of [-1,1]){
+        box(u+a*.72,h+.34,v,1.31,.35,1.71,s.frame);
+        box(u+a*.72,h+.54,v,1.15,.095,1.55,0x596c73);
+        for(let i=-1;i<=1;i++)box(u+a*.72+i*.29,h+.60,v,.09,.04,1.27,s.sill);
+      }
+    }else{
+      box(u,h+.32,v,2.38,.29,1.28,s.course);
+      box(u-.60,h+.62,v,.81,.56,1.04,s.frame);
+      box(u+.62,h+.54,v,.84,.42,1.03,s.frame);
+      box(u,h+.91,v,2.11,.12,.19,s.frame);
+      box(u+.90,h+.76,v,.15,.37,.17,s.sill);
+      const tx=r*.19,tz=-r*.57;
+      box(tx,h+.43,tz,1.44,.50,1.29,s.frame);
+      box(tx,h+.74,tz,1.56,.12,1.44,s.cap);
+    }
+    const tx=(roll-.5)*r*.58,tz=r*.07;
+    box(tx,h+.22,tz,2.1,.08,1.45,s.seam);
+    box(tx,h+.27,tz,1.84,.045,1.15,s.roof);
+    for(const a of [-1,1])box(tx+a*.88,h+.32,tz,.075,.09,1.16,s.sill);
+  }
   const dz=-r*.57,dx=-annex;
   if(s.style==="brick"||s.style==="municipal"){
     box(dx,h+.94,dz,.78,1.55,.80,s.course);

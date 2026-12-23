@@ -9,8 +9,8 @@ const presets={
 export function parseGraphicsPreset(value:string|null|undefined):GraphicsPreset{
  return value==="low"||value==="medium"||value==="high"?value:"auto";
 }
-export function graphicsProfile(preset:GraphicsPreset,software:boolean){
- const active:ResolvedQuality=preset==="auto"?(software?"low":"medium"):preset;
+export function graphicsProfile(preset:GraphicsPreset,software:boolean,mobile=false){
+ const active:ResolvedQuality=preset==="auto"?(software||mobile?"low":"medium"):preset;
  return {...presets[active],active};
 }
 export function nextResolution(current:number,seconds:number,profile:{min:number;max:number}){

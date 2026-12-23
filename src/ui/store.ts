@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { create } from "zustand";
 import { world } from "../engine/state";
-import { keys } from "../systems/input";
+import { keys,cancelTouchControls } from "../systems/input";
 export type Action = [string, () => void];
 interface Modal {
   title: string;
@@ -33,7 +33,8 @@ export function show(
   form: boolean | "keys" = false,
   desktop?:ReactNode,
 ) {
-  world.mouseDown = false;
+  cancelTouchControls();
+  world.mouseDown = world.queuedShot = false;
   for (const k in keys) keys[k] = false;
   useUI.setState({ modal: { title, body, buttons, form, desktop } });
 }

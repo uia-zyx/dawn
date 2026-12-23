@@ -1,4 +1,5 @@
 import {walkMode} from "../systems/walkControls";
+import {readMobileDevice} from "../config/mobile";
 import {aimScreen} from "../engine/aimPointState";
 import { dachaPrompt } from "../systems/dachaDrive";
 import { seatPose, seatHint, toggleSeat } from "../systems/seat";
@@ -82,6 +83,8 @@ export function Hud() {
   }, []);
   useUI((s) => s.tick);
   const message = useUI((s) => s.message);
+  const mobile=readMobileDevice();
+  const tipLabel=(value:string)=>mobile?value.replace(/\[E\]/g,"ДЕЙСТВИЕ ·").replace(/\[Q\]/g,"ЦЕЛЬ ·").replace(/\[T\]/g,"ЕЩЁ ·").replace(/\[Y\]/g,"ЕЩЁ ·"):value;
   const menu = useUI((s) => s.menu);
   const p = w.player,
     c = p.car,
@@ -229,7 +232,7 @@ export function Hud() {
           </div>
           {canTakeCommute() && (
             <div className="hud-commute">
-              [{keyLabel("KeyJ")}] Служебный автобус
+              {mobile?"Журнал": " ["+keyLabel("KeyJ")+"]"} Служебный автобус
             </div>
           )}
         </div>
@@ -364,12 +367,13 @@ export function Hud() {
       </div>
       <div id="tip">
         {tip&&tip===seatHint() ? <button type="button" className="hud-seat-action"
-          onPointerDown={(e)=>e.stopPropagation()} onClick={()=>toggleSeat()}>{tip}</button> : [
+          onPointerDown={(e)=>e.stopPropagation()} onClick={()=>toggleSeat()}>{tipLabel(tip)}</button> : [
           tip,
           !disarmed() && !c && nearbyFuel() ? fuelHint() : "",
           !disarmed() && canRefuel() ? refuelHint() : "",
         ]
           .filter(Boolean)
+          .map(tipLabel)
           .join(" · ")}
       </div>
       <div id="message">{w.messageTime > 0 ? message : ""}</div>

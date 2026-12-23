@@ -1,3 +1,4 @@
+import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife";
 import {requestTerrain,takeTerrain,clearTerrainPrefetch} from "./terrainPrefetch";
 import {gradeWidth} from "./groundProfile";
 import {clearPendingTireTracks,finishPendingChunk} from "./pendingTireTracks";
@@ -368,12 +369,13 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
           if(roll>.32)addNewCityProp("cabinet",x-w*.29,z-front*(d*.48-.5),1.3,.56,55,0x8c785f,1.63);
         }
       } else if(kind==="court"){
-        paving(x,z,w,d,0x727d55,.031);
-        paving(x,z,.94,d,0xaaa18a,.046);
+        paving(x,z,w,d,0x8e8d78,.031);
+        paving(x,z,w-.46,d-.42,0x697b4f,.046);
+        paving(x,z,.96,d,0xb0a790,.058);
         for(const side of [-1,1]){
           const tx=x+side*w*.32,tz=z+front*d*.19;
           addNewCityProp("tree",tx,tz,.55,.55,75,0xa27348,4.24+roll*.81);
-          paving(tx,tz,2.24,2.36,0x5d6345,.050);
+          paving(tx,tz,1.93,2.14,0x5d6345,.065);
           addNewCityProp("bench",x+side*w*.23,z-front*d*.22,1.48,.57,55,0x765d46,.57);
         }
         if(roll>.54)addNewCityProp("parkLamp",x+w*.36,z-front*d*.34,.16,.16,70,0x505751,3.8);
@@ -422,11 +424,26 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
             paving(x,z+a*.78,1.8,.093,0xc5b99f,.038);
           }
         }else if(use==="play"){
-          paving(x,z,wid*2,dep*2,0x78667d);
-          paving(x-2.8,z+.4,4.0,6.2,0x978177,.032);
-          paving(x+2.35,z-.55,3.8,5.4,0x7d8f81,.032);
+          // Rubber surfaces are intentionally restrained, with the pavement
+          // broken into a path, play zones and raised planting islands.
+          paving(x,z,wid*2,dep*2,0x99917d);
+          paving(x,z,wid*2-.48,dep*2-.48,0x847b67,.032);
+          paving(x-2.8,z+.4,4.1,5.75,0x9b8168,.043);
+          paving(x+2.35,z-.55,3.9,5.35,0x758575,.043);
+          paving(x,z,1.15,dep*2-.25,0xb2a58a,.055);
           add("playTower",x-3.1,z+.2,2.54,2.46,105,0xad8752,3.15);
           add("playSwing",x+2.7,z-.26,2.8,1.25,95,0x657d84,2.37);
+          // Keep the central entrance and access strip clear. Add benches,
+          // planted corners and a small sandpit at the side of play equipment.
+          for(const side of [-1,1]){
+            const px=x+side*(wid-.87);
+            paving(px,z+dep-1.10,1.57,1.63,0x65734d,.061);
+            addNewCityProp("tree",px,z+dep-1.10,.44,.44,65,0xa27348,3.6);
+            addNewCityProp("bench",x+side*(wid-2.15),z-dep+.66,1.52,.60,65,0x776451,.57);
+            addNewCityProp("urbanPlanter",px,z-dep+.82,1.37,.99,65,0x8b8576,.49);
+          }
+          addNewCityProp("urbanSandpit",x+2.9,z+dep-1.07,2.25,1.48,65,0xb7a276,.30);
+          addNewCityProp("parkLamp",x-wid+.5,z+dep-.32,.15,.15,85,0x515750,3.6);
         }else{
           for(const a of [-1,1]){
             add("tree",x+a*4.55,z+1.85,.56,.58,80,0xa27348,4.55);
@@ -454,6 +471,78 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
       const x=plaza.x+3.5,z=plaza.z-5.7;
       if(shore(x,z)>2&&!atBuilding({x,z},1.7))
         add("streetSign",x,z,1.3,.24,75,0x3e6c6d,2.5);
+    }
+    // At most five small mixed-use pockets per streamed chunk. These
+    // are constrained by real existing frontages, cleared paths, and
+    // surrounding colliders, including story locations across chunk edges.
+    const streetClear=(p:StreetPocket)=>{
+      for(const dx of [-p.w*.5,0,p.w*.5])for(const dz of [-p.d*.5,0,p.d*.5]){
+        const x=p.x+dx,z=p.z+dz,t=terrain(x,z);
+        if(t.campPath||t.edge<2.1||t.street<6.12||t.road<5.4||
+          !t.surface||["park","parkPath","asphalt","crossing","promenade","sidewalk"].includes(t.surface)||atBuilding({x,z},1.6))return false;
+      }
+      for(const q of nearby){
+        if(pocketOverlaps(p,{...q,w:2*q.radius,d:2*q.radius},2.4))return false;
+        // The fixed entrance and access lane extend south of a lot.
+        if(pocketOverlaps(p,{x:q.x,z:q.z+q.radius+4,w:3.4,d:8},1.4))return false;
+        if(q.access?.length&&q.access.length>1){const a=q.access[0],b=q.access[1];
+          if(pocketOverlaps(p,{x:(a.x+b.x)/2,z:(a.z+b.z)/2,w:Math.abs(a.x-b.x)+3.6,d:Math.abs(a.z-b.z)+3.6},.8))return false;
+        }
+      }
+      for(const q of district.infill??[])
+        if(pocketOverlaps(p,q,2.0)||
+          isInfillBuilding(q.kind)&&pocketOverlaps(p,{x:q.x,z:q.z+q.front*(q.d*.5+2.2),w:2.6,d:4.7},.9))return false;
+      for(const q of Object.values(district.yards??{}))if(pocketOverlaps(p,{...q,w:q.wid*2,d:q.dep*2},1.6))return false;
+      for(const q of district.stops??[])if(pocketOverlaps(p,{...q,w:q.vertical?3.5:9,d:q.vertical?9:3.5},1.9))return false;
+      if(district.signature&&pocketOverlaps(p,{...district.signature,w:4,d:4},2))return false;
+      if(route.some(q=>dist(q,p)<8)||episodeMap?.goals.some(q=>dist(q,p)<8)||
+          episodeMap?.office.stops.some(q=>dist(q,p)<7)||episodeMap&&dist(episodeMap.drive.park,p)<11)return false;
+      return !chunk.objects.some(q=>pocketOverlaps(p,q,1.6));
+    };
+    for(const p of streetPockets(sceneSeed,district,{x0,z0},streetClear,lowPower)){
+      const {x,z,w,d,kind,vertical,roll}=p;
+      const at=(u:number,v:number)=>({x:x+(vertical?v:u),z:z+(vertical?u:v)});
+      if(kind==="garden"){
+        paving(x,z,w,d,0xb1a692,.041);
+        paving(x,z,w-.40,d-.40,0x6a7c50,.061);
+        const t=at(-.95,0.12),b=at(1.05,.10),c=at(2.15,0);
+        addNewCityProp("tree",t.x,t.z,.52,.52,75,0xa27348,4.1);
+        addNewCityProp("bench",b.x,b.z,vertical?.60:1.55,vertical?1.55:.60,65,0x78624e,.57);
+        addNewCityProp("urbanBin",c.x,c.z,.44,.44,65,0x59665b,.81);
+        // A low border visually anchors the pocket without making the
+        // courtyard an obstacle course. Slightly varied perennial clusters.
+        for(const u of [-2.1,.15,2.1]){
+          const q=at(u,vertical?-.8:-1.05);
+          paving(q.x,q.z,vertical?.63:1.02,vertical?1.02:.63,ruin?0x77734d:0x84965f,.077);
+        }
+      }else if(kind==="parking"){
+        paving(x,z,w,d,0x74746b,.043);
+        paving(x,z,w-.18,d-.18,0x505751,.055);
+        const span=vertical?d:w;
+        for(const u of [-span*.41,0,span*.41]){
+          const q=at(u,0);
+          paving(q.x,q.z,vertical?2.45:.086,vertical?.086:2.45,0xbebb9b,.073);
+        }
+        // Perpendicular bay: identical ordinary collider and compact artwork.
+        if(!vertical){
+          const q=at(roll>.55?1.5:-1.5,0);
+          addNewCityProp(ruin?"wreck":"infillParked",q.x,q.z,1.85,3.9,110,
+            ruin?0x79614b:carColors[Math.floor(roll*carColors.length)],1.74);
+        }else{
+          const q=at(0,0);
+          addNewCityProp("urbanBikeRack",q.x,q.z,1.70,2.6,70,0x576568,.8);
+        }
+      }else if(kind==="market"){
+        paving(x,z,w,d,0xae9e83,.043);
+        if(vertical){
+          addNewCityProp("urbanKiosk",x,z,w-.6,d-.7,100,ruin?0x786e5b:district.identity.accent,2.5);
+        }else{
+          addNewCityProp("marketBooth",x,z-.32,w-.65,d-.96,110,ruin?0x786e5b:district.identity.accent,2.75);
+        }
+      }else{
+        paving(x,z,w,d,0x8e8c7b,.043);
+        addNewCityProp("urbanBikeRack",x,z,vertical?1.18:2.55,vertical?2.55:1.18,65,0x59615a,.72);
+      }
     }
     // One post per real intersection. Position it on the sidewalk, not in
     // either carriageway or pedestrian path.
@@ -1124,6 +1213,29 @@ export function rebuildChunk(chunk: Chunk) {
       batch.box(x,2.62,z,.58,.48,.105,0x496b7c);
       batch.box(x,2.61,z+.066,.37,.22,.025,0xdedbc3);
       for(const a of [-1,1])batch.box(x+a*.093,2.61,z+.09,.07,.07,.015,0x465b63);
+    } else if(o.type==="urbanSandpit"){
+      batch.box(x,.12,z,w,.16,d,0xaf9e74,0,0,0,"soil");
+      for(const a of [-1,1]){
+        batch.box(x+a*(w*.5-.09),.23,z,.18,.27,d,0x9c8058,0,0,0,"wood");
+        batch.box(x,.23,z+a*(d*.5-.09),w,.27,.18,0x9c8058,0,0,0,"wood");
+      }
+      batch.box(x-.28,.24,z+.15,.26,.23,.30,0x9c6849);
+    } else if(o.type==="urbanBikeRack"){
+      const v=d>w;
+      for(let i=-1;i<=1;i++){
+        const a=i*.60;
+        for(const b of [-1,1])batch.box(x+(v?b*.38:a),.36,z+(v?a:b*.38),.085,.71,.085,color,0,0,0,"metal");
+        batch.box(x+(v?0:a),.70,z+(v?a:0),v?.83:.085,.09,v?.085:.83,color,0,0,0,"metal");
+      }
+    } else if(o.type==="urbanKiosk"){
+      const wall=!peaceful(world.episode)?0x73695a:color;
+      batch.box(x,1.10,z,w,2.2,d,wall);
+      batch.box(x,2.29,z,w+.32,.21,d+.33,0x646a61);
+      batch.box(x+w*.5+.035,1.45,z,.07,.86,d*.7,0x547378,0,0,0,"glass");
+      batch.box(x+w*.5+.23,1.02,z,.43,.13,d*.75,0xb4a387);
+      batch.box(x+w*.5+.34,2.05,z,.7,.14,d*.77,wall);
+      batch.box(x-w*.5-.047,1.08,z,.07,1.94,.86,0x555b54);
+      for(const a of [-1,1])batch.box(x+.15,1.18,z+a*(d*.5+.04),w*.65,.58,.07,0x687a79,0,0,0,"glass");
     } else if(o.type==="urbanBin"){
       batch.box(x,.42,z,w,.73,d,color);
       batch.box(x,.80,z,w+.075,.12,d+.068,0x777e70);

@@ -6,7 +6,7 @@ import os
 import shutil
 from playwright.sync_api import sync_playwright
 
-html = Path(__file__).resolve().parents[1] / "dist/index.html"
+html = Path(os.environ.get("DAWN_TEST_BUILD",Path(__file__).resolve().parents[1] / "dist/index.html"))
 with sync_playwright() as api:
     browser = api.chromium.launch(executable_path=shutil.which("chromium"),
                                   args=["--enable-unsafe-swiftshader"])
@@ -31,6 +31,7 @@ with sync_playwright() as api:
         page.get_by_text("ПРОДОЛЖИТЬ",exact=True).click()
         page.wait_for_selector('#hud')
     start_at_bus(page,"winter",load)
+    door_start=read()  # isolated legacy fixture before any combat/archived enemies
 
     page.mouse.click(520,235)
     page.wait_for_function("document.querySelector('#ammo').innerText.startsWith('11 /')")
@@ -184,10 +185,14 @@ with sync_playwright() as api:
     shooter=next(person for person in defended["people"] if person["id"]==5)
     assert shooter["cooldown"]+defended["elapsed"]-ally["elapsed"]>.5
     print("PASS opt-in guide, hostility, return fire, truce and independent guard defence")
-    door_fixture=deepcopy(s)
-    door_fixture['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1,
+    door_fixture=deepcopy(door_start)
+    door_fixture['player'].update(x=door_fixture['waypoints'][1]['x'],z=door_fixture['waypoints'][1]['z']+7.1,
                                   stamina=100,car=-1,invincible=100)
     door_fixture['people'],door_fixture['zombies'],door_fixture['cars']=[],[],[]
+    door_fixture['restingPacked'],door_fixture['resting']=[],[]
+    door_fixture['elapsed'],door_fixture['dayTime']=0,12.5
+    # Isolate a cleared density zone as in normal post-combat gameplay.
+    door_fixture.setdefault('generated',[]).append('pressure:%d:%d' % (int(door_fixture['player']['x']//56),int(door_fixture['player']['z']//56)))
     door_fixture['floor'],door_fixture['lift']=1,0
     door_fixture['openDoors']=[]
     load(door_fixture)
@@ -203,12 +208,14 @@ with sync_playwright() as api:
     # UI samples it. Check real saved door damage and then destruction; reload
     # between hits to clear the attack cooldown as the player would after a save.
     key('v')
+    page.wait_for_function("document.querySelector('#message').innerText.includes('Дверь повреждена')")
     key('Escape')
     damaged=read()
-    assert 0<dict(damaged['damage'])[door_id]<65
+    assert 0<dict(damaged['damage']).get(door_id,0)<65, (door_id,damaged['damage'],damaged['player'])
     load(damaged)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
     key('v')
+    page.wait_for_function("document.querySelector('#message').innerText.includes('Дверь разрушена')")
     key('Escape')
     assert door_id in read()['destroyed'] and door_id not in read()['openDoors']
     print('PASS doors and melee destruction')

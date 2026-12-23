@@ -1,3 +1,4 @@
+import {touchInput} from "./touchInput";
 import {smoothSpeedLimit} from "../config/vehicleMotion";
 import {roadAxleDefects} from "../engine/vehicleSupport";
 import {tireSupports} from "../config/suspension";
@@ -103,9 +104,10 @@ export function updateDriving(dt: number) {
 
   if (!car || car.hp<=0 || car.exploded || (car.wreckKind==="burned" && !(car.fire&&car.fire>0))) return;
 
-  let throttle = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  let throttle = touchInput.active?-touchInput.y:(keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
 
-  let steer = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  let steer = touchInput.active?-touchInput.x:(keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  const braking=!!keys.Space||touchInput.brake;
   const oldX=car.x,oldZ=car.z;
   const s=Math.sin(car.angle), c=Math.cos(car.angle);
   const water=waterDepth(car), intake=waterDepth({x:car.x+s*1.35,z:car.z+c*1.35});
@@ -161,14 +163,14 @@ export function updateDriving(dt: number) {
       grade * 6 -
       car.speed * ((rough ? 0.83 : 0.16)+brokenRoad*1.28+depth*1.1+car.bog.sink*depth*.85+wet.drag+wheelState.drag)) *
     dt;
-  car.braking = keys.Space || throttle * car.speed < 0;
+  car.braking = braking || throttle * car.speed < 0;
   car.wheel = ((car.wheel ?? 0) + ((car.speed+(throttle&&!wet.stalled?throttle*car.bog.sink*4:0))*dt)/.38) % (Math.PI * 2);
   car.steer =
     (car.steer ?? 0) + (clamp(steer,-1,1) * 0.52 - (car.steer ?? 0)) * Math.min(1, dt * 7);
 
   if (!throttle) car.speed *= Math.exp(-1.25 * dt);
 
-  if (keys.Space) car.speed *= Math.exp(-4.5 * dt);
+  if (braking) car.speed *= Math.exp(-4.5 * dt);
 
   const limit=spec.top*(1-depth*.48)*(stuck?.12:1)*wet.top*(1-Math.max(panels.left,panels.right)*.23)*wheelState.speed;
   car.speed = smoothSpeedLimit(car.speed,limit,spec.top,dt);
@@ -182,7 +184,7 @@ export function updateDriving(dt: number) {
     (4.4 - Math.abs(car.speed) * 0.084) *
     Math.sign(car.speed || 1);
 
-  const grip = (keys.Space
+  const grip = (braking
     ? 2.1
     : (8 - 3 * sky.rain - 4.2 * sky.snow - 0.5 * sky.storm) *
       (rough ? 0.69 : 1) * (1-depth*.5)*(1-brokenRoad*.28)*wet.traction*(1-wheelTrack*.75-Math.max(panels.left,panels.right)*.18))*wheelState.grip;

@@ -34,7 +34,7 @@ with sync_playwright() as a:
  ''')
  p.goto('http://localhost/?renderer=webgl');p.fill('.seed input','dawn');p.click('#start');p.wait_for_selector('#hud');template=raw_save(p)
  results={}
- for name,x,z,hour,zoom,legacy in [('field',-2064,-336,12.7,-680,True),('forest',-870,-1084,15.2,-230,True),('city',-216.,-116.25,17.4,0,False),('river',-889,-995,18.05,-160,True)]:
+ for name,x,z,hour,zoom,legacy in [('field',-2064,-336,12.7,-680,True),('forest',-870,-1084,15.2,-230,True),('city',-216.,-116.25,17.4,0,False),('city-civic',51,-2,15.2,0,False),('river',-889,-995,18.05,-160,True)]:
   if os.environ.get("DAWN_VISUAL_ONLY") and name not in os.environ["DAWN_VISUAL_ONLY"].split(","):continue
   s=deepcopy(template)
   if legacy:s.pop('episode',None)

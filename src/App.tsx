@@ -8,6 +8,7 @@ import { useUI } from "./ui/store";
 import { recover, saved } from "./systems/save";
 export { recover };
 import { Hud } from "./ui/Hud";
+import {TouchControls} from "./ui/TouchControls";
 import { Modal } from "./ui/Modal";
 import { Menu } from "./ui/Menu";
 import "./systems/loop";
@@ -31,6 +32,7 @@ export function App() {
   return (
     <>
       <Hud />
+      <TouchControls />
       <Film />
       {useUI((s) => s.atlas) && <Atlas />}
       <Menu />

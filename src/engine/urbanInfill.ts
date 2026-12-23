@@ -151,6 +151,47 @@ export function planInfill(seed:number,city:CityPlan,legacy:readonly (Plot&{acce
       if(!metro||placed>0||publicLots.length>=limit*1.43)break;
     }
   }
+  // Second, strictly additive pass: preserve every shell and lot generated
+  // by older saves. Place small street-facing wings in remaining legal
+  // pockets, instead of moving a whole block or filling the pedestrian cross.
+  const secondaryLimit=metro?68:13;
+  let extra=0;
+  for(const [block,b] of blocks){
+    if(extra>=secondaryLimit||b.park||b.use==="promenade")continue;
+    const r=(i:number)=>sample(seed^id,b.x,b.z,i);
+    const side=r(14510)<.5?-1:1,zone=b.zone??"residential";
+    const k:InfillKind=zone==="commerce"?"shop":zone==="industrial"?"workshop":zone==="civic"?"civic":"rowhouse";
+    const style=schemes[k as keyof typeof schemes],roll=r(14511);
+    const w=aligned(6.5+roll*2.7),d=aligned(4.6+roll*1.6);
+    // Keep an open 3.2m cross inside each 50m block, plus original routes.
+    const options=[[side*15,14],[-side*15,14],[side*15,-14],[-side*15,-14],
+      [side*15,7],[-side*15,-7],[side*8,15],[-side*8,-15],
+      [side*15,-7],[-side*15,7]];
+    for(const [dx,dz] of options){
+      const p={x:aligned(b.x+dx),z:aligned(b.z+dz),w,d};
+      const front=(dz>0?-1:1) as -1|1;
+      const landing={x:p.x,z:p.z+front*(d*.5+1.6),w:2.1,d:3.2};
+      if(!usable(p)||!open(landing)||shore(landing.x,landing.z)<2.1||oldRoad(landing.x,landing.z)<3.7)continue;
+      buildings.push(newShell({p,id:block+"#annex",block,kind:k,front,
+        color:style.walls[Math.floor(r(14512)*style.walls.length)],roll}));
+      prohibit(padded(p,1.45));prohibit(padded(landing,.7));extra++;break;
+    }
+  }
+  // Existing open spaces get extra gardens or service pockets only once the
+  // old parking/paths are reserved. Keep the legacy objects stable.
+  let gardens=0;
+  for(const [block,b] of blocks){
+    if(gardens>=(metro?55:12)||b.park||b.yard||b.use==="promenade")continue;
+    const roll=sample(seed^id,b.x,b.z,14522),side=roll<.5?-1:1;
+    const at=[[side*14,9],[-side*14,-9],[side*9,14],[-side*9,-14]];
+    for(const [dx,dz] of at){
+      const p={x:aligned(b.x+dx),z:aligned(b.z+dz),w:5.7,d:5.1};
+      if(!usable(p))continue;
+      publicLots.push({...p,id:block+"#garden",block,kind:"court",front:(dz>0?-1:1) as -1|1,
+        height:0,color:0x72824b,roof:0x52534e,roll});
+      prohibit(padded(p,1.1));gardens++;break;
+    }
+  }
   return [...buildings,...publicLots];
 }
 

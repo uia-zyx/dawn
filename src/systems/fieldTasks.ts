@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { FieldPuzzle, RadioPuzzle } from "../config/fieldChallenges";
 import { world } from "../engine/state";
 import { useUI } from "../ui/store";
-import { keys } from "./input";
+import { keys,cancelTouchControls } from "./input";
 type Request = {
   id: number;
   puzzle: FieldPuzzle;
@@ -20,6 +20,7 @@ export function openFieldTask(
   cancel: () => void,
   skip?: () => void,
 ) {
+  cancelTouchControls();
   world.state = "reading";
   world.mouseDown = world.queuedShot = false;
   for (const name in keys) keys[name] = false;

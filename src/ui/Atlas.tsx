@@ -36,12 +36,23 @@ export function Atlas() {
   const [scale, zoom] = useState(1);
   const [overview, setOverview] = useState(false);
   const [label, setLabel] = useState(
-    "Перетаскивайте карту мышью · колесо меняет масштаб",
+    "Перетаскивайте карту · + / − меняют масштаб",
   );
   const [width, resize] = useState(() =>
     Math.round((600 * innerWidth) / innerHeight),
   );
-  const drag = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ x:number;y:number;id:number } | null>(null);
+  const pointers=useRef(new Map<number,{x:number;y:number}>());
+  const pinch=useRef<{distance:number;x:number;y:number}|null>(null);
+  const zoomScale=(factor:number)=>zoom(v=>Math.max(.25,Math.min(4,v*factor)));
+  const resetGesture=()=>{
+    pointers.current.clear();drag.current=null;pinch.current=null;
+    if(canvas.current)canvas.current.style.transform="";
+  };
+  const pinchShape=()=>{
+    const [a,b]=pointers.current.values();
+    return {distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),x:(a.x+b.x)*.5,y:(a.y+b.y)*.5};
+  };
   const g = goal(),
     m = mission();
   const remaining=m?routeRemainingDistance(m.trail,world.player):0;
@@ -52,7 +63,7 @@ export function Atlas() {
   const cityDay =
     world.episode && world.episode.step < 2 ? episodeMap?.office : undefined;
   useEffect(() => {
-    const change = () => resize(Math.round((600 * innerWidth) / innerHeight));
+    const change = () => {resetGesture();resize(Math.round((600 * innerWidth) / innerHeight));};
     addEventListener("resize", change);
     return () => removeEventListener("resize", change);
   }, []);
@@ -448,34 +459,45 @@ export function Atlas() {
         ref={canvas}
         width={width}
         height={600}
-        onWheel={(e) =>
-          !overview &&
-          zoom((v) => Math.max(0.25, Math.min(4, v * (e.deltaY > 0 ? 2 : 0.5))))
-        }
+        onWheel={(e) => !overview&&zoomScale(e.deltaY>0?2:.5)}
         onPointerDown={(e) => {
           if (overview) return;
-          drag.current = { x: e.clientX, y: e.clientY };
+          pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
           e.currentTarget.setPointerCapture(e.pointerId);
+          if(pointers.current.size===2){
+            pinch.current=pinchShape();drag.current=null;
+            e.currentTarget.style.transform="";
+          }else if(pointers.current.size===1)
+            drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};
         }}
-        onPointerUp={(e) => {
-          if (!drag.current) return;
-          const k = (scale * 600) / innerHeight;
-          focus({
-            x: center.x - (e.clientX - drag.current.x) * k,
-            z: center.z - (e.clientY - drag.current.y) * k,
-          });
-          drag.current = null;
-          e.currentTarget.style.transform = "";
+        onPointerUp={(e)=>{
+          if(!pointers.current.has(e.pointerId))return;
+          pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+          if(pinch.current&&pointers.current.size===2){
+            const start=pinch.current,end=pinchShape(),next=Math.max(.25,Math.min(4,scale*start.distance/end.distance));
+            const k=scale*600/innerHeight,nk=next*600/innerHeight;
+            focus({x:center.x+(start.x-innerWidth*.5)*k-(end.x-innerWidth*.5)*nk,
+              z:center.z+(start.y-innerHeight*.5)*k-(end.y-innerHeight*.5)*nk});
+            zoom(next);
+          }else if(drag.current?.id===e.pointerId){
+            const k=scale*600/innerHeight;
+            focus({x:center.x-(e.clientX-drag.current.x)*k,z:center.z-(e.clientY-drag.current.y)*k});
+          }
+          resetGesture();
         }}
+        onPointerCancel={resetGesture}
+        onLostPointerCapture={(e)=>{if(pointers.current.has(e.pointerId))resetGesture();}}
         onPointerMove={(e) => {
           if (overview) return;
-          if (drag.current) {
-            e.currentTarget.style.transform =
-              "translate(" +
-              (e.clientX - drag.current.x) +
-              "px," +
-              (e.clientY - drag.current.y) +
-              "px)";
+          if(pointers.current.has(e.pointerId))pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+          if(pinch.current&&pointers.current.size===2){
+            const start=pinch.current,end=pinchShape();
+            const r=Math.max(.25,Math.min(4,end.distance/start.distance));
+            e.currentTarget.style.transform=`translate(${end.x-start.x+(start.x-innerWidth*.5)*(1-r)}px,${end.y-start.y+(start.y-innerHeight*.5)*(1-r)}px) scale(${r})`;
+            return;
+          }
+          if (drag.current?.id===e.pointerId) {
+            e.currentTarget.style.transform=`translate(${e.clientX-drag.current.x}px,${e.clientY-drag.current.y}px)`;
             return;
           }
           const pos = {
@@ -588,7 +610,11 @@ export function Atlas() {
             {overview ? "Местность" : "Маршрут"}
           </button>
         )}
-        <button onClick={resumeGame}>M　 Закрыть</button>
+        {!overview&&<>
+          <button aria-label="Приблизить карту" onClick={()=>zoomScale(.5)}>+</button>
+          <button aria-label="Отдалить карту" onClick={()=>zoomScale(2)}>−</button>
+        </>}
+        <button aria-label="Закрыть карту" onClick={resumeGame}>M　 Закрыть</button>
       </footer>
     </div>
   );
