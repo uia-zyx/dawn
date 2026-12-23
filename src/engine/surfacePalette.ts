@@ -24,19 +24,19 @@ export function vegetationCover(t:Ground,kind:Habitat,clearance=99) {
 }
 export function vegetationPalette(t:Ground,kind:Habitat,cover:number) {
   const dry=smooth(-.52,.62,t.patch);
-  const leaf=kind==="marsh"?mixSurface(0x537448,0x829154,dry):
-    kind==="forest"?mixSurface(0x486739,0x74884a,dry):
+  const leaf=kind==="marsh"?mixSurface(0x627b4a,0x89925b,dry):
+    kind==="forest"?mixSurface(0x536e40,0x788852,dry):
     kind==="shore"?mixSurface(0x7c8950,0x959553,dry):
-    mixSurface(0x628346,0x99a35d,dry);
+    mixSurface(0x698447,0x969e61,dry);
   const soil=kind==="marsh"?mixSurface(0x4c5541,0x66614b,dry):
     kind==="forest"?mixSurface(0x544d37,0x756345,dry):
     kind==="shore"?mixSurface(0x856a4c,0xb3a074,dry):
     mixSurface(0x7b6848,0x977d51,dry);
   // A mostly covered ground is a carpet of short blades; root colour is
   // intentionally close to the rendered soil rather than neon on bare dirt.
-  const ground=mixSurface(soil,tintSurface(leaf,.91),cover);
-  return {soil,leaf,ground,mat:tintSurface(mixSurface(ground,leaf,.25),1.22),
-    upright:tintSurface(mixSurface(ground,leaf,.62),1.13)};
+  const ground=mixSurface(soil,tintSurface(leaf,.78),cover);
+  return {soil,leaf,ground,mat:tintSurface(mixSurface(ground,leaf,.12),1.19),
+    upright:tintSurface(mixSurface(ground,leaf,.48),1.04)};
 }
 // Texture channels are periodic. All material classes sample one world-space
 // detail resource; no extra shadow/render pass and no per-chunk textures.

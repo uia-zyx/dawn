@@ -1,3 +1,4 @@
+import { artDirection } from "../config/artDirection";
 import { normalAtlas,materialNormalGLSL } from "./materialNormals";
 import type { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -53,7 +54,7 @@ export class BlockPbr extends MaterialPluginBase {
           uv*=rate;
           vec2 ux=dFdx(uv),uy=dFdy(uv);
           vec2 slope=dawnSurfaceSlope(uv,ux,uy,layer).xy;
-          float strength=relief*16.*mix(1.,.18,step(500.,vPositionW.y))*
+          float strength=relief*16.*${artDirection.mineralNormal}*mix(1.,.18,step(500.,vPositionW.y))*
             mix(1.,.33,step(.5,dawnPixelLocal.w))*(1.-dawnSurfaceParams.y*.31);
           vec3 gradient=dawnSlopeGradient(n,px,py,ux,uy,slope)*strength;
           normalW=dawnMappedNormal(n,gradient,.32);
@@ -79,7 +80,7 @@ export class BlockPbr extends MaterialPluginBase {
           if(abs(denom)>1e-6){
             vec3 diff=sign(denom)*(r1*dFdx(micro)+r2*dFdy(micro));
             vec3 perturb=diff/max(abs(denom),1e-6);
-            float strength=dawnPbrV.z*mix(1.,.12,step(500.,vPositionW.y))*mix(1.,.33,step(.5,dawnPixelLocal.w));
+            float strength=dawnPbrV.z*${artDirection.mineralNormal}*mix(1.,.12,step(500.,vPositionW.y))*mix(1.,.33,step(.5,dawnPixelLocal.w));
             normalW=normalize(n-perturb*strength/max(1.,length(perturb)*strength/.28));
           }
         }

@@ -1,3 +1,4 @@
+import { foliagePigment } from "../config/artDirection";
 import {rutAt} from "./ruts";
 import {tireTrackAt} from "./tireTracks";
 import { EnvironmentSurface } from "./environmentSurface";
@@ -27,10 +28,11 @@ function makeAtlas() {
     true,Texture.TRILINEAR_SAMPLINGMODE);
   atlas.wrapU=atlas.wrapV=Texture.CLAMP_ADDRESSMODE;
   atlas.hasAlpha=true;
+  atlas.anisotropicFilteringLevel=4;
   const ctx=atlas.getContext() as CanvasRenderingContext2D;
   ctx.clearRect(0,0,tileSize*atlasSlots,tileSize);
   const r=(i:number,j=0)=>sample(0x74c776,i,j,3);
-  const gray=(n:number)=>`rgb(${n},${n},${n})`;
+  const gray=(tone:number)=>{const n=foliagePigment(tone);return `rgb(${n},${n},${n})`;};
   const line=(x:number,y:number,a:number,b:number,w:number,shade:number)=>{
     ctx.strokeStyle=gray(shade);ctx.lineWidth=w;ctx.beginPath();
     ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();
@@ -106,7 +108,7 @@ const material=plantMaterial;
 new EnvironmentSurface(material,"plant",lowPower);
 material.albedoTexture=makeAtlas();
 material.useAlphaFromAlbedoTexture=true;
-material.alphaCutOff=.36;
+material.alphaCutOff=.32;
 
 interface Layer { grass:Card[]; edit:number; built:number; crownCount:number; litter:Omit<Card,"y">[]; mesh?:Mesh; }
 const layers=new WeakMap<Chunk,Layer>();
@@ -144,7 +146,7 @@ export function rebuildPlants(c:Chunk) {
       const dome=curved&&sx===0?(p.lift??0):0;
       pos.push(p.x+sx*u*b-sy*along*a,p.y+sy*up+dome,p.z+sx*u*a+sy*along*b);
       uv.push((texture+.5+sx*(.5-edge))*sheet,.5-sy*(.5-edge));
-      const tint=tintSurface(p.tint,standing?(sy<0?.84:1.04):crown?(sx===0?1.045:.94+sy*.025):1);
+      const tint=tintSurface(p.tint,standing?(sy<0?.90:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
       attributes.push(Number(groundCover&&p.tile!==12&&p.tile!==15),standing?(sy<0?0:Math.min(1,p.height*.65)):crown?.25:0,
         Number(groundCover&&!standing),0);

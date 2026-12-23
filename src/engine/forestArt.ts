@@ -1,3 +1,4 @@
+import { foliagePigment } from "../config/artDirection";
 import { sample } from "./scenery";
 export type Vec = readonly [number,number,number];
 export type Stem = Readonly<{a:Vec;b:Vec;start:number;end:number;tint:number;tile:13|14}>;
@@ -28,7 +29,7 @@ export function stemMesh(stem:Stem,sides:number){
   return {pos,normals,uv,indices};
 }
 
-const gray=(n:number)=>{const a=Math.round(Math.max(0,Math.min(255,n)));return `rgb(${a},${a},${a})`;};
+const gray=(n:number)=>{const a=foliagePigment(n);return `rgb(${a},${a},${a})`;};
 export function drawForestAtlas(ctx:CanvasRenderingContext2D,size:number){
   const section=(slot:number,draw:()=>void)=>{
     ctx.save();ctx.translate(slot*size,0);
@@ -53,9 +54,9 @@ export function drawForestAtlas(ctx:CanvasRenderingContext2D,size:number){
     ctx.quadraticCurveTo(-len*.72,w*.61,-len,0);
     ctx.fill();
     if(len>3.7){
-      stroke(-len*.79,0,len*.81,0,.60,tone+30);
+      stroke(-len*.79,0,len*.81,0,.60,tone+15);
       for(const s of [-1,1])for(let q=0;q<3;q++)
-        stroke(-len*.36+q*len*.29,0,len*(-.16+q*.29),s*w*(.64-q*.13),.38,tone+18);
+        stroke(-len*.36+q*len*.29,0,len*(-.16+q*.29),s*w*(.64-q*.13),.38,tone+9);
     }
     ctx.restore();
   };

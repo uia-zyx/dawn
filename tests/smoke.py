@@ -184,8 +184,13 @@ with sync_playwright() as api:
     shooter=next(person for person in defended["people"] if person["id"]==5)
     assert shooter["cooldown"]+defended["elapsed"]-ally["elapsed"]>.5
     print("PASS opt-in guide, hostility, return fire, truce and independent guard defence")
-    s['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1)
-    load(s)
+    door_fixture=deepcopy(s)
+    door_fixture['player'].update(x=s['waypoints'][1]['x'],z=s['waypoints'][1]['z']+7.1,
+                                  stamina=100,car=-1,invincible=100)
+    door_fixture['people'],door_fixture['zombies'],door_fixture['cars']=[],[],[]
+    door_fixture['floor'],door_fixture['lift']=1,0
+    door_fixture['openDoors']=[]
+    load(door_fixture)
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
     key("e")
     key("Escape")
@@ -193,6 +198,7 @@ with sync_playwright() as api:
     assert len(opened['openDoors'])==1
     door_id=opened['openDoors'][0]
     load(opened)
+    page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
     # The stamina bar is transient and can recover before a software-rendered
     # UI samples it. Check real saved door damage and then destruction; reload
     # between hits to clear the attack cooldown as the player would after a save.
@@ -201,6 +207,7 @@ with sync_playwright() as api:
     damaged=read()
     assert 0<dict(damaged['damage'])[door_id]<65
     load(damaged)
+    page.wait_for_function("document.querySelector('#tip').innerText.includes('ДВЕРЬ')")
     key('v')
     key('Escape')
     assert door_id in read()['destroyed'] and door_id not in read()['openDoors']

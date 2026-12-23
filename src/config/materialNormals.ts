@@ -47,13 +47,13 @@ export function materialHeight(layer:MaterialNormalLayer,u:number,v:number) {
     case "soil":{
       // Broad, uneven earth aggregates contain small sharp hollows and
       // scattered grit. The pits are isolated cups, not a tiled crack grid.
-      const clod=soilClods(x,y,10),gravel=soilClods(x+.37,y-.21,24);
-      const holes=soilClods(x+.59,y-.43,17);
+      const clod=soilClods(x,y,8),gravel=soilClods(x+.37,y-.21,19);
+      const holes=soilClods(x+.59,y-.43,14);
       const stone=sm((gravel.shape-.63)/.32)*gravel.cap;
       const hollow=sm((holes.cap-.48)/.49)*sm((.84-holes.shape)/.26);
       const terrain=sm((a-.08)/.88);
       return sat(.20+clod.cap*(.26+.26*terrain)+clod.shape*.13+a*.14+b*.08
-        +stone*.21+c*.065+f*.035-hollow*.35-clod.crevice*.095);
+        +stone*.17+c*.045+f*.021-hollow*.33-clod.crevice*.055);
     }
     case "turf":{
       const tufts=soilClods(x,y,18);

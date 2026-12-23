@@ -1,3 +1,4 @@
+import { artDirection } from "../config/artDirection";
 import type { UrbanSurface } from "./region";
 import type { StreetPatch } from "./streetSurfaces";
 
@@ -47,8 +48,8 @@ export const urbanGroundGLSL=/* glsl */`
     vec2 aa=clamp(fwidth(grid),vec2(.009),vec2(.14));
     float joints=max(1.-smoothstep(.012,.012+aa.x,edges.x),
                      1.-smoothstep(.012,.012+aa.y,edges.y));
-    float concrete=(fine.g-.5)*.23+(coarse.g-.5)*.20-joints*plaza*.075;
-    float road=(fine.b-.5)*.34+(coarse.b-.5)*.20-wet*.11;
+    float concrete=((fine.g-.5)*.23+(coarse.g-.5)*.20)*${artDirection.hardSurfaceDetail}-joints*plaza*.045;
+    float road=((fine.b-.5)*.34+(coarse.b-.5)*.20)*${artDirection.hardSurfaceDetail}-wet*.11;
     return asphalt*road+stone*concrete+deck*((fine.g-.5)*.20+(coarse.g-.5)*.15)
       +paint*((fine.b-.5)*.22);
   }

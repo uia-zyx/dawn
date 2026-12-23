@@ -1,3 +1,4 @@
+import { artDirection } from "../config/artDirection";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { entityPixelProfiles } from "../config/entityPixelArt";
@@ -68,7 +69,7 @@ export class PixelEntities extends MaterialPluginBase {
           float shade=1.+fabricTexel-edgeWear*mix(.055,.027,vehicle);
           ${this._material.name==="character-skin"?"shade=1.;":""}
           dawnPixelDither=mod(cell.x+2.*cell.y,4.)*.25;
-          dawnPixelStrength=mix(.53,.36,vehicle)+resolved*.10;
+          dawnPixelStrength=(mix(.53,.36,vehicle)+resolved*.10)*${artDirection.entityLightBands};
           // The instance tint is the authored colour. The old world-position
           // masonry grain would visibly slide across a travelling model.
           #if defined(VERTEXCOLOR) || (defined(INSTANCESCOLOR) && defined(INSTANCES))
@@ -78,7 +79,7 @@ export class PixelEntities extends MaterialPluginBase {
           #endif
           pigment=clamp(pigment*(mix(1.,shade,resolved)),0.,1.);
           vec3 ramp=floor(pigment*32.+.5)/32.;
-          surfaceAlbedo=toLinearSpace(mix(pigment,ramp,.60));
+          surfaceAlbedo=toLinearSpace(mix(pigment,ramp,${artDirection.entityPigmentBands}));
         }
       `,
       CUSTOM_FRAGMENT_BEFORE_FOG:`
@@ -87,7 +88,7 @@ export class PixelEntities extends MaterialPluginBase {
         if(dawnPixelStrength>.01){
           float luminance=dot(max(vec3(0.),finalColor.rgb),vec3(.2126,.7152,.0722));
           float perceived=sqrt(luminance);
-          float band=max(.012,floor(perceived*9.+dawnPixelDither*.18+.40)/9.);
+          float band=max(.012,floor(perceived*15.+dawnPixelDither*.10+.45)/15.);
           // Do not clip HDR: brightest actual specular highlights remain soft.
           float ratio=band*band/max(luminance,.0001);
           float strength=dawnPixelStrength*(1.-smoothstep(.95,1.55,perceived));

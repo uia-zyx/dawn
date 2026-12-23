@@ -12,9 +12,9 @@ export function outdoorEnergy(hour:number,cloud:number,transmission:number){
   const daylight=1-dark;
   // Direct irradiance is reduced under dense cloud; the sky's diffuse
   // component then dominates. Retain a modest cool moon key after sunset.
-  const key=(2.83+warmth*1.32)*sunVisibility*(.24+.76*clamp(transmission))*(1-c*.74)
+  const key=(2.62+warmth*1.09)*sunVisibility*(.24+.76*clamp(transmission))*(1-c*.74)
     +(.10+.11*horizon)*daylight + dark*.17;
-  const bounce=.18+.16*c+.06*warmth;
+  const bounce=.26+.17*c+.08*warmth;
   const environment=(.91+.26*c+.055*warmth)*daylight+dark*.70;
   return {key,fill:bounce*daylight+dark*.14,environment,exposure:1.075+dark*.21+warmth*.055+c*.10};
 }

@@ -454,7 +454,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
           +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
         const span=(1.34+r0*.52+(kind==="marsh"?.13:0))*(.55+cover*.56);
-        const tint=tintSurface(palette.mat,.92+r0*.16);
+        const tint=tintSurface(palette.mat,.96+r0*.08);
         mats.push({rank:sample(seed,x,z,584),card:{
           x:x+a,y:y+.065,z:z+b,width:span,height:span*.94,tint,
           rotation:r0*Math.PI*2,tilt:.045+(r0-.5)*.055,
@@ -472,7 +472,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const y=(positions[k*3+1]*(1-a)+positions[(k+33)*3+1]*a)*(1-b)
           +(positions[(k+1)*3+1]*(1-a)+positions[(k+34)*3+1]*a)*b;
         const tint=field ? (field.crop==="wheat"?0xd4ae63:field.crop==="green"?0x9dab62:0xb38852)
-          : tintSurface(palette.upright,.88+r*.23);
+          : tintSurface(palette.upright,.94+r*.12);
         const angle=field ? (field.vertical?Math.PI/2:0)+r*.45 : r*Math.PI;
         const card:Card={
           x:x+a,y:y+h*.43,z:z+b,width:.53+r*.54,height:h*(field?1.11:1),
