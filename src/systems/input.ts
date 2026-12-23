@@ -17,7 +17,7 @@ import { reload } from "../systems/combat";
 import { cycleWeather } from "../systems/weather";
 import { sound } from "../systems/audio";
 import { journal, contact } from "../systems/radio";
-import { pauseGame, resumeGame } from "../systems/session";
+import { pauseGame, resumeGame, unlockGameAudio } from "../systems/session";
 import { world } from "../engine/state";
 import { touchInput, resetTouchInput } from "./touchInput";
 export const keys: Record<string, boolean> = {};
@@ -33,6 +33,7 @@ addEventListener("pointermove",e=>{
   }else if(world.state==="playing"&&isGameSurface(e.target))setAimScreen(e.clientX,e.clientY);
 });
 addEventListener("pointerdown",e=>{
+  if(e.isTrusted&&world.state==="playing"&&world.audio?.state!=="running")unlockGameAudio();
   if(world.state!=="playing"||!isGameSurface(e.target)||useUI.getState().modal)return;
   setAimScreen(e.clientX,e.clientY);
   if(e.pointerType==="touch"){
@@ -75,6 +76,7 @@ addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.defaultPrevented || useUI.getState().modal) return;
+  if(e.isTrusted&&!e.repeat&&world.state==="playing"&&world.audio?.state!=="running")unlockGameAudio();
   if (world.state === "film") {
     if (e.target instanceof HTMLButtonElement && ["Enter", "Space"].includes(e.code))
       return;

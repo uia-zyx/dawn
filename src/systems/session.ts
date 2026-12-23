@@ -21,16 +21,16 @@ import { goal, journal } from "../systems/radio";
 import { notify } from "../systems/hud";
 import { slot, saved, save, restore, resetSaveJournal, clearCheckpoint, lastCheckpoint, restoreCheckpoint } from "../systems/save";
 import { world } from "../engine/state";
+import {recoverAudioContext} from "../config/audioContext";
+
+export function unlockGameAudio(){
+  world.audio=recoverAudioContext(world.audio,()=>{
+    const Audio=window.AudioContext??(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+    return Audio?new Audio():undefined;
+  });
+}
 export function startGame(_resuming: boolean) {
-  if (!world.audio) {
-    try {
-      const Audio = window.AudioContext;
-
-      world.audio = new Audio();
-    } catch (e) {}
-  }
-
-  if (world.audio) world.audio.resume();
+  unlockGameAudio();
 
   world.state = "playing";
 
@@ -134,6 +134,7 @@ export function pauseGame() {
   useUI.setState({ menu: true, paused: true });
 }
 export function resumeGame() {
+  unlockGameAudio();
   world.state = "playing";
   useUI.setState({ menu: false, paused: false, atlas: false });
 }

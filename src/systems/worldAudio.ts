@@ -15,7 +15,7 @@ let sampleAt=-1,callAt=0,birdAt=0,lastX=Infinity,lastZ=Infinity,lastTime=-1,stri
 let sample: {g:ReturnType<typeof terrain>;indoor:boolean;kind:ReturnType<typeof habitat>}|undefined;
 function resetPosition(){lastX=w.player.x;lastZ=w.player.z;lastTime=w.elapsed;stride=0;}
 export function updateWorldAudio(){
-  if(!w.audio)return;
+  if(!w.audio||w.audio.state!=="running"){sampleAt=-1;sample=undefined;resetPosition();return;}
   syncAudio(w.state);
   if(w.muted||w.state!=="playing"&&w.state!=="reading"){sampleAt=-1;sample=undefined;resetPosition();return;}
   if(w.elapsed<lastTime){sampleAt=-1;callAt=0;birdAt=0;sample=undefined;resetPosition();mood="peace";}
