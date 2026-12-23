@@ -7,7 +7,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
 import {Vector4} from "@babylonjs/core/Maths/math.vector";
 import { canopyProjection,stampContact } from "../config/contactField";
-import { sunlightDirection, valleyLight } from "../config/valleyLight";
+import { sunlightDirection, valleyLight, hourDistance } from "../config/valleyLight";
 import { world } from "./state";
 import { sites,elevation,terrain,ruinKey,atBuilding } from "./region";
 import {groundTriangle} from "./groundProfile";
@@ -131,7 +131,7 @@ export function updateContactShadows(scene:Scene){
   const house=atBuilding(p);
   const nextStatic=world.seed+"|"+[...chunks.keys()].join(";")+"|"+destroyed.size+"|"+world.floor+
     "|"+(house?ruinKey(house):"outside");
-  const needsStatic=moved||nextStatic!==staticStamp||Math.abs(world.dayTime-lastHour)>=.12;
+  const needsStatic=moved||nextStatic!==staticStamp||hourDistance(world.dayTime,lastHour)>=.12;
   if(!needsStatic&&nextCars===carStamp)return;
   carStamp=nextCars;
   if(needsStatic){

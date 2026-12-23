@@ -6,6 +6,7 @@ import "@babylonjs/core/Engines/Extensions/engine.rawTexture";
 import "@babylonjs/core/Materials/Textures/baseTexture.polynomial";
 import { CubeMapToSphericalPolynomialTools } from "@babylonjs/core/Misc/HighDynamicRange/cubemapToSphericalPolynomial";
 import {skyFaces} from "../config/skyRadiance";
+import {hourDistance} from "../config/valleyLight";
 
 let cube:RawCubeTexture|undefined,lastHour=-100,lastCloud=-100;
 const size=32;
@@ -13,7 +14,7 @@ export function updateSkyEnvironment(scene:Scene,hour:number,cloud:number) {
   // A bounded 24 KiB reflection/irradiance source, not a skybox or panorama.
   // Refresh only when the time/weather changes visibly. Spherical harmonics
   // are integrated from the same CPU radiance data, avoiding GPU readbacks.
-  if(cube&&Math.abs(hour-lastHour)<.30&&Math.abs(cloud-lastCloud)<.10)return cube;
+  if(cube&&hourDistance(hour,lastHour)<.30&&Math.abs(cloud-lastCloud)<.10)return cube;
   const [right,left,up,down,front,back]=skyFaces(size,hour,cloud);
   const faces=[right,left,up,down,front,back];
   if(!cube){
