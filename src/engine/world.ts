@@ -3,7 +3,7 @@ import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife"
 import {requestTerrain,takeTerrain,clearTerrainPrefetch,terrainAvailability} from "./terrainPrefetch";
 import {gradeWidth} from "./groundProfile";
 import {clearPendingTireTracks,finishPendingChunk} from "./pendingTireTracks";
-import {approachingChunks,nextBoundarySeconds,streamWorkDue} from "../config/chunkPrefetch";
+import {approachingChunks,keepStreamChunk,nextBoundarySeconds,streamWorkDue} from "../config/chunkPrefetch";
 import {medicalBed,equipmentParts as medicalEquipment} from "../config/campWardArt";
 import {wallSegments} from "./doorGeometry";
 import {registerDoor} from "./doorState";
@@ -1378,6 +1378,18 @@ export function resetWorldChunks(){
   }
   chunks.clear();heights.clear();clearRoadCuts();lastCX=lastCZ=Infinity;previousSector="";lastWork=-Infinity;motion=undefined;stats={collisionLoads:0,speculativeLoads:0,optionalPaints:0,urgentPaints:0,boundaryPeak:0};
 }
+/** Evict a chunk and release only the corners for which no remaining chunk
+ * is an owner. Shared height samples used by the mandatory ring stay live. */
+function trimStreamChunks(cx:number,cz:number,approaching:readonly {x:number;z:number}[],keepVisible?:(chunk:Chunk)=>boolean){
+  for(const [key,chunk] of chunks){
+    const x=Math.floor(chunk.x0/CHUNK),z=Math.floor(chunk.z0/CHUNK);
+    if(keepStreamChunk(x,z,cx,cz,approaching)||keepVisible?.(chunk))continue;
+    disposePlants(chunk);
+    chunk.land?.dispose();chunk.water?.dispose();chunk.batch?.dispose();
+    chunks.delete(key);finishPendingChunk(key);dropRoadCuts(key);
+    dropUnownedCorners(x,z,CHUNK,(a,b)=>chunks.has(a+","+b),(px,pz)=>heights.delete(cell(px,pz)));
+  }
+}
 export function updateWorld(prefetch=false,paintDeferred=false,collisionOnly=false) {
   let cx = Math.floor(world.player.x / CHUNK);
   let cz = Math.floor(world.player.z / CHUNK);
@@ -1404,21 +1416,14 @@ export function updateWorld(prefetch=false,paintDeferred=false,collisionOnly=fal
       }
     }
 
-    for (const [key, chunk] of chunks) {
-      let x = Math.floor(chunk.x0 / CHUNK);
-      let z = Math.floor(chunk.z0 / CHUNK);
-
-      if (Math.abs(x - cx) > 1 || Math.abs(z - cz) > 1) {
-        disposePlants(chunk);
-        chunk.land?.dispose();
-        chunk.water?.dispose();
-        chunk.batch?.dispose();
-        chunks.delete(key);finishPendingChunk(key);
-        dropRoadCuts(key);
-        dropUnownedCorners(x,z,CHUNK,(a,b)=>chunks.has(a+","+b),(px,pz)=>heights.delete(cell(px,pz)));
-
-      }
-    }
+    // A diagonal look-ahead prepares the intermediate and final rings.
+    // Crossing the first axis must not discard the final corner, only to
+    // regenerate it at the next edge. The current vehicle velocity is
+    // accurate even inside a fixed collision step; walkers use the last
+    // measured motion until the display frame updates it below.
+    const p=world.player,car=p.car;
+    const next=jump?[]:approachingChunks(p.x,p.z,car?.vx??motion?.vx??0,car?.vz??motion?.vz??0,CHUNK);
+    trimStreamChunks(cx,cz,next);
 
     const sector=Math.round(world.player.x/sectorSize)+":"+Math.round(world.player.z/sectorSize);
     if(sector!==previousSector){previousSector=sector;pruneRegion(world.player);}
@@ -1441,10 +1446,16 @@ export function updateWorld(prefetch=false,paintDeferred=false,collisionOnly=fal
   const vx=car?.vx??motion.vx,vz=car?.vz??motion.vz;
   const approaching=approachingChunks(x,z,vx,vz,CHUNK);
   const ahead=nextBoundarySeconds(x,z,vx,vz,CHUNK);
-  for(const p of approaching)if(!chunks.has(p.x+","+p.z))requestTerrain(p.x,p.z);
   const visible=(c:Chunk)=>
     Math.abs(c.x0 + 16 - x) < camera.orthoRight! + 21 &&
     Math.abs(c.z0 + 16 - z) < camera.orthoTop! * 1.42 + 24;
+  // If the player steers toward another edge before crossing this one,
+  // discard obsolete speculative chunks before they consume the 16-chunk
+  // budget. Preserve any already visible geometry until it leaves the
+  // conservative view margin. When stopped, keep existing bounded work
+  // (no new requested ring) so stop-and-go traffic doesn't churn it.
+  if(approaching.length&&chunks.size>9)trimStreamChunks(cx,cz,approaching,c=>!!c.visualReady&&visible(c));
+  for(const p of approaching)if(!chunks.has(p.x+","+p.z))requestTerrain(p.x,p.z);
   const within=(c:Chunk)=>Math.max(Math.abs(c.x0/32-cx),Math.abs(c.z0/32-cz))<=1;
   const ordered=[...chunks.values()].sort((a,b)=>Math.hypot(a.x0+16-x,a.z0+16-z)-Math.hypot(b.x0+16-x,b.z0+16-z));
   // A visible collision chunk must never leave a hole in the scene. The

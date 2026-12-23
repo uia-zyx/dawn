@@ -40,3 +40,12 @@ export function approachingChunks(x:number,z:number,vx:number,vz:number,size=32)
 export function streamWorkDue(fast:boolean,since:number,seconds:number){
   return since<0||seconds<.7||since>=(fast?.075:.2);
 }
+
+/** The collision ring is mandatory. A chunk outside it can survive an edge
+ * if it belongs to the currently predicted next ring (at most six extras).
+ * A hard jump passes an empty look-ahead; ordinary stationary frames do not
+ * manufacture any new look-ahead. */
+export function keepStreamChunk(x:number,z:number,cx:number,cz:number,
+  approaching:readonly {x:number;z:number}[]){
+  return Math.abs(x-cx)<=1&&Math.abs(z-cz)<=1||approaching.some(p=>p.x===x&&p.z===z);
+}
