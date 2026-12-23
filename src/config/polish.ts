@@ -3,7 +3,7 @@ export type ReadingProfile = Readonly<{ lead: number; charsPerSecond: number }>;
 export type FogProfile = Readonly<{ rise: number; clear: number }>;
 export type CivilianLook = Readonly<{ coat: number; cap: number; gear: number }>;
 
-export const buildingCellSize = 57;
+export const buildingCellSize = 54;
 export const grassProfile: GrassProfile = { density: 3.7, patchWeight: 3, lowScale: 0.4 };
 export const readingProfile: ReadingProfile = { lead: 2.5, charsPerSecond: 13.16 };
 export const fogProfile: FogProfile = { rise: 6.25, clear: 8.95 };
