@@ -1,7 +1,7 @@
 import {finishPendingChunk} from "./pendingTireTracks";
 import {tireTrackAt,tireTrackCell,tireTrackDepth} from "./tireTracks";
 import {campGroundDetail} from "../config/campWardArt";
-import { buildRoadCuts, cutCell, drapeRoad, roadCutAt, splitCutCell } from "./roadCutGrid";
+import { buildRoadCuts, cutCell, drapeLegacyRoadDecal, drapeRoad, roadCutAt, splitCutCell } from "./roadCutGrid";
 import { chopRoadMark, drawRoadDamage } from "./roadDecay";
 import { peaceful } from "../config/episode";
 import { blendTone, reclaimCity } from "./urbanDecay";
@@ -25,7 +25,7 @@ import { winterSurface } from "../config/surfaceWinter";
 import { scene, lowPower } from "./render";
 import { authoredGroundHeight } from "./groundSurface";
 import { groundNormal, groundTriangle, groundWinterMask } from "./groundProfile";
-import { elevation, groundCorner, heights, terrain, cell, excavated, sites, townDistrictAt, shore } from "./region";
+import { elevation, groundCorner, heights, terrain, cell, excavated, sites, townDistrictAt, shore, legacyRoadPaint, atBuilding } from "./region";
 import { arable, containsField, fieldCell, fieldInCell, furrow, fieldRowProfile, sample, seedKey } from "./scenery";
 import { world } from "./state";
 import { collected, presentInfill } from "./world";
@@ -36,7 +36,7 @@ import { grassCount } from "../config/polish";
 import { grassHeight, habitat } from "./biomes";
 import { budgetGrass, plantTile, type Card, type RankedPlant } from "./plantDesign";
 import { supplyGrass, rebuildPlants, refreshGrass } from "./plantLayer";
-import type { Chunk } from "./types";
+import type { Chunk, RoadDecal } from "./types";
 import { streetPatches } from "./streetSurfaces";
 import { citySurface, citySurfaceSubtype, streetMaterial, urbanSurfaceWeights } from "./urbanMaterials";
 import { cliffStone, stoneGeometry, type StoneKind } from "./stone";
@@ -202,6 +202,31 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
       indices.push(start,start+1,start+2);
     });
   }
+  // Road paint and its old asphalt wear patches belong to the existing
+  // terrain mesh, with the exact same triangle interpolation and mutable
+  // grooves. Urban street slabs, markings and bridges keep their own path.
+  const drawDecal=(decal:RoadDecal,legacy:boolean)=>{
+    const a=Math.sin(decal.angle),b=Math.cos(decal.angle),w=decal.width*.5,l=decal.length*.5;
+    const poly=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>({x:decal.x+u*w*b+v*l*a,z:decal.z-u*w*a+v*l*b}));
+    drapeLegacyRoadDecal(poly,bounds,cuts,(points,x,z)=>{
+      const t=c.groundSamples[(x-c.x0)*32+z-c.z0];if(!t||t.edge<0||excavated.has(cell(x,z)))return;
+      if(legacy){
+        if(t.road>=3.6||t.surface||t.campPath||atBuilding({x:x+.5,z:z+.5})||insideInfill(x+.5,z+.5)||
+          plots.some(p=>p.kind===0&&Math.abs(x+.5-p.x-14)<4&&Math.abs(z+.5-p.z)<35&&t.edge>.6))return;
+      }
+      if(decal.paint&&points.some(p=>roadCutAt(p.x,p.z)>.065))return;
+      const at=positions.length/3, masks=urbanSurfaceWeights(decal.paint?citySurface.paint:citySurface.asphalt);
+      for(const p of points){
+        const [,wear]=tireTrackAt(p.x,p.z);
+        const color=decal.paint?mixSurface(decal.color,0x77736a,Math.min(.7,wear*.8)):decal.color;
+        // 9–14 mm above the actual rendered terrain, not a 55 mm tall cube.
+        vertex(p.x,elevation(p.x,p.z)-.025+(decal.paint?.014:.009),p.z,color,1,masks);
+      }
+      for(let i=1;i+1<points.length;i++)indices.push(at,at+i,at+i+1);
+    });
+  };
+  for(const decal of c.roadDecals??[])drawDecal(decal,false);
+  for(const decal of legacyRoadPaint(bounds.x0,bounds.z0,bounds.x1,bounds.z1))drawDecal(decal,true);
   if(district) {
     // All pavers and paint are part of the existing terrain draw call. Bridge
     // decks are uninterrupted dry surfaces over the independent water plane.

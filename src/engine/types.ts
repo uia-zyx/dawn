@@ -100,6 +100,7 @@ export interface Drop extends Point {
   type: string;
   id?: string;
 }
+export type RoadDecal = Point & {width:number;length:number;angle:number;color:number;paint:boolean};
 export interface Chunk {
   // Procedural values shared by ground, vegetation and water. Mutable ruts,
   // trenches and fires are layered on top instead of invalidating the samples.
@@ -113,6 +114,7 @@ export interface Chunk {
   key: string;
   objects: Prop[];
   ground: number[][];
+  roadDecals?:RoadDecal[];
   batch?: VoxelBatch;
   dirty: boolean;
   visualReady?: boolean;

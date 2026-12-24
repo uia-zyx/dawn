@@ -207,3 +207,28 @@ export function drapeRoad(
     if (p.length) emit(p, false);
   }
 }
+
+/** Draping a narrow surface decal differs from a level street slab: split
+ * even intact cells at the real triangle edge (or the quarter-metre scar
+ * lattice). No footprint lies across a different terrain plane. */
+export function drapeLegacyRoadDecal(poly:Point[],bounds:Rect,cells:Cells,
+    emit:(p:Point[],x:number,z:number)=>void){
+  const clipped=clipRoadPolygon(poly,bounds);if(!clipped.length)return;
+  const x0=Math.floor(Math.min(...clipped.map(p=>p.x))),x1=Math.ceil(Math.max(...clipped.map(p=>p.x)));
+  const z0=Math.floor(Math.min(...clipped.map(p=>p.z))),z1=Math.ceil(Math.max(...clipped.map(p=>p.z)));
+  for(let x=x0;x<x1;x++)for(let z=z0;z<z1;z++){
+    const n=cutCell(cells,x,z)?resolution:1,s=1/n;
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+      const a=x+i*s,b=z+j*s;
+      const p=clipRoadPolygon(clipped,{x0:a,x1:a+s,z0:b,z1:b+s});if(!p.length)continue;
+      for(const sign of [-1,1]){
+        const face=clipDiagonal(p,a,b,s,sign);
+        if(face.length){
+          // Clipping boundaries can touch without forming a real area.
+          let area=0;for(let k=1;k+1<face.length;k++)area+=(face[k].x-face[0].x)*(face[k+1].z-face[0].z)-(face[k].z-face[0].z)*(face[k+1].x-face[0].x);
+          if(Math.abs(area)>1e-8)emit(face,x,z);
+        }
+      }
+    }
+  }
+}

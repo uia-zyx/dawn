@@ -252,16 +252,18 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
         continue;
       }
       if (road || runway) {
-        if (
-          (runway &&
-            Math.abs(x - (runwaySite?.x ?? 0) - 14) <
-              0.5 &&
-            j % 5 < 3) ||
-          (!runway && t.road < 0.46 && (i + j) % 6 < 3)
-        )
-          ground(x, h + 0.014, z, 0.55, 0.026, 0.55, 0xdac483);
-        if (random() < 0.18)
-          ground(x, h + 0.016, z, 0.37, 0.025, 0.12, 0x303039);
+        // Preserve the runway marks and the legacy damage locations, but
+        // do not render either as raised voxels detached from the pavement.
+        if(runway&&Math.abs(x-(runwaySite?.x??0)-14)<.5&&
+          ((Math.floor(z-(runwaySite?.z??0))%5)+5)%5<3)
+          (chunk.roadDecals??=[]).push({x,z,width:.55,length:.55,angle:0,color:0xdac483,paint:true});
+        // Preserve the same cosmetic wear locations and RNG stream; vary
+        // only the tiny flat footprint so every mark is no longer an
+        // identical horizontal black rectangle across the road.
+        if(random()<.18){
+          const q=sample(sceneSeed,x,z,13211),r=sample(sceneSeed,x,z,13212);
+          (chunk.roadDecals??=[]).push({x,z,width:.27+q*.10,length:.085+r*.035,angle:sample(sceneSeed,x,z,13213)*Math.PI,color:0x303039,paint:false});
+        }
         if(runwaySite?.infrastructure==="airfield"&&sample(sceneSeed,x,z,13210)>.87)
           ground(x,h+.027,z,.13,.048,.77,0x4c5540);
         continue;

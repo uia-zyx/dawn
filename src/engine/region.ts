@@ -10,7 +10,7 @@ import { zones } from "../config/anomalies";
 import { createNoise2D } from "simplex-noise";
 import seedrandom from "seedrandom";
 import { dist, clamp } from "./math";
-import type { Point } from "./types";
+import type { Point, RoadDecal } from "./types";
 import { route } from "../config/route";
 import { curve, hubAt as sectorHub, planExpedition, type Mission } from "../config/expedition";
 import { planVillage, sectorSpan, type Village } from "./villagePlan";
@@ -106,6 +106,19 @@ const kinds = [
   "Гостиница",
 ];
 const paths = new Map<string, Point[]>();
+// Metadata follows the existing point lifetime: no second spatial index or
+// global decal array. A path owns the phase and tangent, never a render chunk.
+const roadPaint = new WeakMap<Point,RoadDecal>();
+export function legacyRoadPaint(x0:number,z0:number,x1:number,z1:number){
+  const found=new Set<Point>(),result:RoadDecal[]=[];
+  for(let i=Math.floor((x0-1.3)/16);i<=Math.floor((x1+1.3)/16);i++)
+    for(let j=Math.floor((z0-1.3)/16);j<=Math.floor((z1+1.3)/16);j++)
+      for(const p of paths.get(i+","+j)??[]){
+        if(found.has(p)||p.x<x0-1.3||p.x>x1+1.3||p.z<z0-1.3||p.z>z1+1.3)continue;
+        found.add(p);const mark=roadPaint.get(p);if(mark)result.push(mark);
+      }
+  return result;
+}
 type GradeSegment={a:Point;b:Point;owner?:LoadedSector};
 const gradeRoads=new Map<string,GradeSegment[]>();
 const gradeSize=128;
@@ -144,6 +157,13 @@ function path(a: Point, b: Point, owner?: LoadedSector) {
   for (let i = 0; i <= n; i++) {
     const p = curve(a,b,i/n,Math.min(10,n*.1));
     roads.push(p);
+    // Points are already spaced at roughly 1.7 m. Select one per three
+    // along the actual road, away from branch endpoints; 2.2 m paint / 5 m
+    // spacing is independent of whether the road runs along X, Z or diagonally.
+    if(i>=2&&i<=n-2&&i%3===2){
+      const lo=curve(a,b,(i-.5)/n,Math.min(10,n*.1)),hi=curve(a,b,(i+.5)/n,Math.min(10,n*.1));
+      roadPaint.set(p,{...p,width:.17,length:2.2,angle:Math.atan2(hi.x-lo.x,hi.z-lo.z),color:0xdac483,paint:true});
+    }
     owner?.roads.push(p);
     for (let dx = -16; dx <= 16; dx += 16)
       for (let dz = -16; dz <= 16; dz += 16) {
