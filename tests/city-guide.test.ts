@@ -71,4 +71,16 @@ test("the direction cue reconnects off the route and never extends past the goal
   expect(a.line[0]).toEqual({x:6,z:0});
   expect(localGuide(points,{x:-19,z:5}).cue).toEqual(points[0]);
   expect(localGuide(points,{x:20,z:22}).cue).toEqual(points[2]);
+  // Near-route adjustment does not prematurely pull the cue back; a truly
+  // off-route player sees the nearest reconnect point, not a forward shortcut.
+  const adjusting=localGuide(points,{x:6,z:-11});
+  expect(adjusting.offset).toBe(11);
+  expect(adjusting.cue).toEqual({x:17.5,z:0});
+  expect(localGuide(points,{x:6,z:-13}).cue).toEqual({x:6,z:0});
+  expect(walk(adjusting.line)).toBeCloseTo(cityGuide.ribbon,6);
+  // A repeated intersection must not jump to its later route visit.
+  const loop=[{x:0,z:0},{x:20,z:0},{x:20,z:20},{x:0,z:20},{x:0,z:0},{x:-20,z:0}];
+  const crossing=localGuide(loop,{x:0,z:0});
+  expect(crossing.cue).toEqual({x:11.5,z:0});
+  expect(walk(crossing.line)).toBeCloseTo(cityGuide.ribbon,6);
 });

@@ -1,7 +1,8 @@
 import type { Point } from "../engine/types";
 
 export type GuideProfile = { look: number; reconnect: number; ribbon: number };
-export const cityGuide: GuideProfile = { look: 13, reconnect: 10, ribbon: 29 };
+// Re-evaluated after moving office desk markers clear of furniture.
+export const cityGuide: GuideProfile = { look: 11.5, reconnect: 12, ribbon: 29 };
 const distance = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.z-b.z);
 const mix = (a:Point,b:Point,t:number) => ({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
 
