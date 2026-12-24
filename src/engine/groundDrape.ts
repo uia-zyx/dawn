@@ -49,3 +49,19 @@ export function drapeGroundCard(p:GroundCard,heightAt:(x:number,z:number)=>numbe
  const x=n1[0]+n2[0],y=n1[1]+n2[1],z=n1[2]+n2[2],sign=y<0?-1:1,l=Math.hypot(x,y,z)||1;
  return {vertices,normal:{x:sign*x/l,y:sign*y/l,z:sign*z/l}};
 }
+
+/** Root margin follows the atlas's transparent edge, not the card centre.
+ * The two vertical sides are translated by their terrain contact so the
+ * exposed blade length, taper and wind weights remain exactly unchanged.
+ * A small bounded midpoint bias avoids a visible root bridge over a hollow
+ * within a single card without adding a middle vertex to Low quality. */
+export function standingRootOffsets(p:GroundCard&{y:number;tile:number},heightAt:(x:number,z:number)=>number):readonly [number,number]{
+ const a=Math.sin(p.rotation),b=Math.cos(p.rotation),u=p.width*.5,v=p.height*.5;
+ const along=Math.cos(p.tilt)*v,base=p.y-Math.sin(p.tilt)*v;
+ const x=p.x+along*a,z=p.z-along*b;
+ const left=heightAt(x-u*b,z-u*a),right=heightAt(x+u*b,z+u*a),middle=heightAt(x,z);
+ // The flower stems start farther from the atlas edge than grass/wheat.
+ const margin=Math.max(.012,Math.min(.10,p.height*(p.tile===8?.10:.045)));
+ const bias=Math.max(0,Math.min(.055,(left+right)*.5-middle-margin-.018));
+ return [left-base-margin-bias,right-base-margin-bias];
+}

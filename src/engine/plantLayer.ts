@@ -7,7 +7,7 @@ import {rutAt} from "./ruts";
 import {tireTrackAt,tireTrackDepth} from "./tireTracks";
 import {roadCutAt} from "./roadCutGrid";
 import {authoredGroundHeight} from "./groundSurface";
-import {drapeGroundCard,vegetationGroundSampler} from "./groundDrape";
+import {drapeGroundCard,standingRootOffsets,vegetationGroundSampler} from "./groundDrape";
 import { EnvironmentSurface } from "./environmentSurface";
 import { tintSurface } from "./surfacePalette";
 import { grassAtlasSlot, grassBlades } from "./grassTexture";
@@ -167,6 +167,9 @@ export function rebuildPlants(c:Chunk) {
       corners: Array<[number,number]>=curved?[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]]:
         segmented?[[-1,-1],[1,-1],[1,1],[-1,1],[-1,0],[1,0]]:[[-1,-1],[1,-1],[1,1],[-1,1]];
     const drape=p.drape!==undefined&&!standing&&!curved?drapeGroundCard(p,ground):undefined;
+    // Normal rooted grass, seed heads and flowers follow the slope at
+    // both sides. Flattened tread cards and raised fern art are unchanged.
+    const rootOffsets=(p.tile===2||p.tile===3||p.tile===8)&&p.tilt>.5?standingRootOffsets(p,ground):undefined;
     const lean=segmented?(sample(seed,p.x,p.z,921)-.5)*.30*p.height:0;
     const rootNormal=curved?undefined:cardNormal(p.rotation,p.tilt,standing,-1);
     const middleNormal=standing&&segmented?cardNormal(p.rotation,p.tilt,true,0):rootNormal;
@@ -182,7 +185,7 @@ export function rebuildPlants(c:Chunk) {
       const rise=(sy+1)*.5,bend=segmented?rise*rise*lean:0;
       const width=segmented?1-.12*rise:1;
       if(drape)pos.push(...drape.vertices[ci]);
-      else pos.push(p.x+sx*u*b*width-(sy*along+bend)*a,p.y+sy*up+dome,p.z+sx*u*a*width+(sy*along+bend)*b);
+      else pos.push(p.x+sx*u*b*width-(sy*along+bend)*a,p.y+sy*up+dome+(rootOffsets?.[sx<0?0:1]??0),p.z+sx*u*a*width+(sy*along+bend)*b);
       uv.push((texture+.5+sx*flip*(.5-edge))*sheet,.5-sy*(.5-edge));
       const tint=tintSurface(p.tint,standing?(sy<0?.96:1.00):crown?(sx===0?1.045:.94+sy*.025):1);
       colors.push(((tint>>16)&255)/255,((tint>>8)&255)/255,(tint&255)/255,1);
