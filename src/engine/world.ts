@@ -11,7 +11,7 @@ import {registerDoor} from "./doorState";
 import {drawDoorFrame} from "./doorView";
 import { staticVehicleArt } from "../config/vehicleArt";
 import { vehicleSurface } from "../config/pbrSurfaces";
-import { infillWalls, isInfillBuilding, localInfill, type Infill } from "./urbanInfill";
+import { infillWalls, isInfillBuilding, localInfill } from "./urbanInfill";
 import { buildingDecay, reclaimCity, blendTone } from "./urbanDecay";
 import { urbanSkin, drawUrbanGroundFace, type UrbanSkin } from "./urbanArchitecture";
 import { campClearing } from "./region";
@@ -24,7 +24,8 @@ import { atBuilding, townDistrictAt, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldMachinery, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
-import { authoredGroundHeight } from "./groundSurface";
+import { authoredGroundHeight, infillFoundationPlots } from "./groundSurface";
+import {presentInfill} from "./infillPresence";
 import { clearRoadCuts, dropRoadCuts } from "./roadCutGrid";
 import { landscape, syncStoneMeshes } from "./landscape";
 import { disposePlants, plantVisibility, rebuildPlants } from "./plantLayer";
@@ -50,16 +51,8 @@ import { powerAt } from "./region";
 import { poleHeight, poleWidth } from "./infrastructurePlan";
 import { drawCable, drawInfrastructure } from "./infrastructureView";
 export const CHUNK = 32;
-const infillModelClear=new WeakMap<Infill,boolean>();
 export const newCityObstacles=new WeakSet<Prop>();
-export function presentInfill(p:Infill){
-  let clear=infillModelClear.get(p);
-  if(clear===undefined){
-    clear=[-p.w*.49,0,p.w*.49].every(dx=>[-p.d*.49,0,p.d*.49].every(dz=>!atBuilding({x:p.x+dx,z:p.z+dz},.95)));
-    infillModelClear.set(p,clear);
-  }
-  return clear&&!campClearing(p.x,p.z);
-}
+export {presentInfill} from "./infillPresence";
 
 export const chunks = new Map<string, Chunk>();
 export const damage = new Map<string, number>();
@@ -148,9 +141,11 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
   const reach=gradeWidth(tallest)+4+16;
   const padPlots=sites.filter(p=>Math.max(Math.abs(p.x-x0-16),Math.abs(p.z-z0-16))<=reach+p.radius||
     p.kind===0&&Math.abs(p.x+14-x0-16)<=20&&Math.abs(p.z-z0-16)<=51);
+  const infillReach=gradeWidth(tallest)+4;
+  const infillPads=infillFoundationPlots(x0-infillReach,x0+32+infillReach,z0-infillReach,z0+32+infillReach);
   for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){
     const x=x0+i,z=z0+j;
-    heights.set(cell(x,z),authoredGroundHeight(x,z,chunk.corners[i*33+j],padPlots));
+    heights.set(cell(x,z),authoredGroundHeight(x,z,chunk.corners[i*33+j],padPlots,infillPads));
   }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 32; j++) {

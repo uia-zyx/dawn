@@ -206,6 +206,13 @@ function getIndex(a:readonly Infill[]) {
   return bins;
 }
 export function localInfill(a:readonly Infill[],x:number,z:number){return getIndex(a).get(grid(x,z))??[];}
+/** Exact rectangular broadphase for terrain foundation batches. */
+export function infillInBounds(a:readonly Infill[],minX:number,maxX:number,minZ:number,maxZ:number):Infill[]{
+  const b=getIndex(a),found=new Set<Infill>();
+  for(let x=Math.floor(minX/32);x<=Math.floor(maxX/32);x++)for(let z=Math.floor(minZ/32);z<=Math.floor(maxZ/32);z++)
+    for(const q of b.get(x+","+z)??[])if(isInfillBuilding(q.kind)&&q.x+q.w*.5>=minX&&q.x-q.w*.5<=maxX&&q.z+q.d*.5>=minZ&&q.z-q.d*.5<=maxZ)found.add(q);
+  return [...found];
+}
 export function visibleInfill(a:readonly Infill[],p:Point,budget:number):Infill[]{
   const b=getIndex(a),found=new Set<Infill>();
   const lowX=Math.floor((p.x-44)/32), highX=Math.floor((p.x+44)/32);

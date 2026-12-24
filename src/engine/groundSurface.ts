@@ -1,17 +1,34 @@
 import {naturalGroundRelief} from "../config/groundRelief";
 import {seedKey,fieldCell,fieldInCell,containsField,arable,fieldRidge,type Field} from "./scenery";
 import { introCampGround } from "./episodeLayout";
-import { sites, terrain } from "./region";
+import { sites, terrain, townDistrictAt } from "./region";
+import {sectorSpan} from "./villagePlan";
+import {infillInBounds,type Infill} from "./urbanInfill";
+import {presentInfill} from "./infillPresence";
 import { world } from "./state";
 import { gradeWidth, surfaceHeight } from "./groundProfile";
 
 let cachedSeed="",cachedKey=0;
 const fields=new Map<string,Field|undefined>();
+/** Query only local physical building rectangles. Sector boundaries are
+ * included on both sides so the shared mesh vertex never depends on which
+ * chunk supplied it. The caller expands by the same height-based feather. */
+export function infillFoundationPlots(minX:number,maxX:number,minZ:number,maxZ:number):Infill[]{
+  const out:Infill[]=[];
+  // The maximum infill half-width/depth is below 16 m. A footprint on the
+  // adjacent sector can overlap the requested bounds--include its index.
+  for(let a=Math.round((minX-16)/sectorSpan);a<=Math.round((maxX+16)/sectorSpan);a++)for(let b=Math.round((minZ-16)/sectorSpan);b<=Math.round((maxZ+16)/sectorSpan);b++){
+    const district=townDistrictAt(a*sectorSpan,b*sectorSpan);
+    if(district?.infill)for(const p of infillInBounds(district.infill,minX,maxX,minZ,maxZ))if(presentInfill(p))out.push(p);
+  }
+  return out;
+}
 export function authoredGroundHeight(
   x: number,
   z: number,
   t = terrain(x, z),
   plots = sites,
+  infillPads?:readonly Infill[],
 ) {
   const limit = gradeWidth(t.h) + 4;
   let gap = limit,
@@ -23,6 +40,15 @@ export function authoredGroundHeight(
       strip = true;
     const d = Math.max(dx, dz) - p.radius;
     if (d < gap) gap = d;
+  }
+  // Ordinary city buildings have long had a flat footprint and a smooth
+  // grade. Peripheral infill uses the same clearance around its *rectangle*,
+  // not a circumscribing square, and does not flatten public parks/lots.
+  if(gap>4&&!strip&&t.edge>=0&&(!t.surface||t.surface==="park"||t.h!==0)){
+    for(const p of infillPads??infillFoundationPlots(x-limit,x+limit,z-limit,z+limit)){
+      const d=Math.max(Math.abs(p.x-x)-p.w*.5,Math.abs(p.z-z)-p.d*.5);
+      if(d<gap)gap=d;
+    }
   }
   const camp =
     world.episode && world.episode.step >= 2 ? introCampGround(x, z) : 0;
