@@ -1,3 +1,4 @@
+import {nearestFireLight} from "../config/fireLightSource";
 import {streetEmitter} from "./streetFixture";
 import {seedKey} from "./scenery";
 import {peaceful} from "../config/episode";
@@ -175,13 +176,10 @@ export function lighting() {
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
   gradeGameplay(light.exposure, cinematicGrade(w.dayTime,weatherCloud));
   const sources: {x:number;z:number;y:number;power:number;until:number;baseY?:number;streetHood?:boolean}[] = w.fires
-    .filter((f) => f.until>t&&(f.start===undefined||f.start<=t)&&dist(f,p)<32)
     .flatMap(f=>{
-      // No per-frame sort: reduce directly to the nearest live tile.
-      const near=f.cells?.reduce<{x:number;z:number}|undefined>((best,c)=>
-        t-c.born<4&&(!best||dist(c,p)<dist(best,p))?c:best,undefined)??(f.cells?.length?undefined:f);
+      // Cull by the live field, not by a distant ignition origin.
+      const near=nearestFireLight(f,p,t);
       if(!near)return [];
-      if(dist(near,p)>=18)return [];
       return [{...f,x:near.x,z:near.z,y:1.2,power:localLightPower("fire",1+.13*Math.sin(t*19))}];
     });
   for(const car of w.cars)
