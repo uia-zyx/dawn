@@ -16,6 +16,10 @@ export const surfaceSpecs:Record<SurfaceFamily,Spec>={
 };
 export function vehicleSurface(tag:string):SurfaceFamily{
   const k=tag.toLowerCase();
+  // A glass-adjacent seal or mirror housing is not a reflective pane.
+  // Match these authored trim tags before the broader glazing names.
+  if(k==="sideglassseal"||k==="windshieldseal"||k==="rearglassseal")return "rubber";
+  if(k==="mirror"||k==="mirrorarm")return "plastic";
   if(/glass|windshield|mirror|lens/.test(k))return "glass";
   if(/seat|dashboard/.test(k))return "fabric";
   if(/tire|rubber|sill|seal/.test(k))return "rubber";
