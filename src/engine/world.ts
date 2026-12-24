@@ -1026,7 +1026,7 @@ export function rebuildChunk(chunk: Chunk) {
         batch.box(x,1.05,z,w+.14,.12,d+.14,0x393e40);
       }else drawDoorFrame(o,(...args)=>batch.box(...args));
     } else if(o.facade&&!upper&&(o.type==="wall"||o.type==="window")){
-      drawUrbanGroundFace((dx,y,dz,ow,oh,od,c)=>batch.box(x+dx,y,z+dz,ow,oh,od,c),o.facade,w,d,o.type,
+      drawUrbanGroundFace((dx,y,dz,ow,oh,od,c,material)=>batch.box(x+dx,y,z+dz,ow,oh,od,c,0,0,0,material),o.facade,w,d,o.type,
         world.openDoors.has(o.id),o.hp<o.maxHp*.50,sample(sceneSeed,x,z,8687),
         peaceful(world.episode)?0:buildingDecay(sceneSeed,x,z));
     } else if (o.type === "window") {

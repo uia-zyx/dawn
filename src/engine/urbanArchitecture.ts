@@ -237,11 +237,12 @@ export function drawUrbanRoof(box:BuildingFace,seed:number,x:number,z:number,r:n
   }
 }
 
-export function drawUrbanGroundFace(box:BuildingFace,s:UrbanSkin,w:number,d:number,kind:"window"|"door"|"wall",
+type GroundBuildingFace=(...args:[...Parameters<BuildingFace>,surface?:SurfaceFamily])=>void;
+export function drawUrbanGroundFace(box:GroundBuildingFace,s:UrbanSkin,w:number,d:number,kind:"window"|"door"|"wall",
  open:boolean,broken:boolean,roll:number,decay=0){
   const trans=w<d,width=Math.max(w,d),depth=Math.min(w,d);
-  const at=(u:number,y:number,v:number,ww:number,hh:number,dd:number,c:number)=>{
-    if(trans)box(v,y,u,dd,hh,ww,c);else box(u,y,v,ww,hh,dd,c);
+  const at=(u:number,y:number,v:number,ww:number,hh:number,dd:number,c:number,surface?:SurfaceFamily)=>{
+    if(trans)box(v,y,u,dd,hh,ww,c,surface);else box(u,y,v,ww,hh,dd,c,surface);
   };
   if(kind==="door"){
     if(open){at(0,.11,0,width,.06,depth+.2,s.sill);return;}
@@ -257,8 +258,11 @@ export function drawUrbanGroundFace(box:BuildingFace,s:UrbanSkin,w:number,d:numb
     at(0,.445,0,width,.89,depth,s.wall);
     at(0,2.38,0,width,.44,depth,s.wall);
     at(0,1.51,0,width-.17,1.33,depth+.039,s.frame);
-    at(0,1.49,0,width-.32,1.14,depth+.082,roll<.29?0x4c6972:s.glass);
-    at(0,1.84,0,width-.37,.35,depth+.10,s.sky);
+    // Ground glazing is backed by a thick collision-compatible voxel. Its
+    // thickness is not a material: use the same opaque PBR glass response
+    // as upper-storey panes instead of the legacy colour/size heuristic.
+    at(0,1.49,0,width-.32,1.14,depth+.082,roll<.29?0x4c6972:s.glass,"glass");
+    at(0,1.84,0,width-.37,.35,depth+.10,s.sky,"glass");
     at(-.28,1.46,0,.068,1.17,depth+.13,s.sill);
     at(0,.89,0,width+.05,.105,depth+.28,s.sill);
     if(decay>.18&&roll<.68){
