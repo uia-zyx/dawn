@@ -86,7 +86,7 @@ export function operate(m: Mission) {
     resumeGame();
     return notify("Подойдите пешком к полевому объекту");
   }
-  const [kind, place, task, puzzle] = t.step;
+  const [kind, place, task, , puzzle] = t.step;
   const finish = (alt = false, message?: string) =>
     complete(m, t.stage, alt, message);
   // Authored local puzzles are bound to this physical site and use the same
