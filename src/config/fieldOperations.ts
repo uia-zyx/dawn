@@ -1,3 +1,5 @@
+import { expandedOperations } from "./fieldOperationsExpansion";
+import type { FieldPuzzle } from "./fieldChallenges";
 import type { Mission } from "./expedition";
 import type { Point } from "../engine/types";
 
@@ -17,6 +19,7 @@ export type OperationStep = readonly [
   place: string,
   task: string,
   result: string,
+  puzzle?: FieldPuzzle,
 ];
 export const operations: Readonly<Record<number, readonly OperationStep[]>> = {
   2: [
@@ -247,6 +250,7 @@ export const operations: Readonly<Record<number, readonly OperationStep[]>> = {
       "Боковой лаз можно использовать, не тревожа здание.",
     ],
   ],
+  ...expandedOperations,
 };
 export const opKey = (mission: number, step: number) =>
   `exp-op:${mission}:${step}`;

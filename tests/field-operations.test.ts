@@ -7,10 +7,10 @@ import {
   opPosition,
   ridePrefix,
 } from "../src/config/fieldOperations";
-test("fifteen existing posts get physical steps across all three chapters", () => {
+test("39 main posts get physical steps across all three chapters", () => {
   const journey = planExpedition("dawn", { x: 1, z: 2 });
   const entries = Object.entries(operations);
-  expect(entries).toHaveLength(15);
+  expect(entries).toHaveLength(39);
   expect(new Set(entries.flatMap(([, s]) => s.map((n) => n[0]))).size).toBe(10);
   expect(new Set(entries.map(([n]) => journey[Number(n)].chapter)).size).toBe(
     3,
