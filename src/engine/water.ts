@@ -6,6 +6,7 @@ import { valleyLight, sunlightDirection } from "../config/valleyLight";
 import { sky } from "./skyState";
 import { Vector2,Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import {VertexBuffer} from "@babylonjs/core/Buffers/buffer";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { scene } from "./render";
@@ -190,6 +191,22 @@ export function prepareWaterMaterial(){
   }
   return water!;
 }
+/** Update only the existing shoreline optical-depth attribute after a
+ * bed deformation. Land and water retain their current topology, level
+ * and tile extent; shared seam vertices read the same authoritative bed. */
+export function refreshWaterDepth(c:Chunk){
+  const mesh=c.water;
+  if(!mesh)return 0;
+  const positions=mesh.getVerticesData(VertexBuffer.PositionKind),uv=mesh.getVerticesData(VertexBuffer.UVKind);
+  if(!positions||!uv)return 0;
+  let changed=0;
+  for(let i=0,j=0;i<positions.length;i+=3,j+=2){
+    const depth=Math.fround(-.08-(groundCorner(positions[i],positions[i+2])-.025));
+    if(Math.fround(uv[j])!==depth){uv[j]=depth;changed++;}
+  }
+  if(changed)mesh.updateVerticesData(VertexBuffer.UVKind,uv,false,false);
+  return changed;
+}
 export function surface(c:Chunk,tiles:number[]){
   c.water?.dispose();
   if(!tiles.length)return;
@@ -221,8 +238,9 @@ export function surface(c:Chunk,tiles:number[]){
     indices.push(a,b,d,b,f,d);
   }
   data.positions = positions;
-  data.uvs = uv;
   data.indices = indices;
   data.applyToMesh(mesh);
+  // Only depth/marsh vertex attributes can change; geometry stays static.
+  mesh.setVerticesData(VertexBuffer.UVKind,uv,true,2);
   mesh.material = water;
 }

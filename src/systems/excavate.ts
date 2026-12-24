@@ -1,3 +1,4 @@
+import {refreshWaterDepth} from "../engine/water";
 import { landscape } from "../engine/landscape";
 import { world } from "../engine/state";
 import { chunks } from "../engine/world";
@@ -26,7 +27,9 @@ export function excavate() {
       }
     }
   for (const c of chunks.values())
-    if (Math.abs(c.x0 + 16 - x) < 19 && Math.abs(c.z0 + 16 - z) < 19)
+    if (Math.abs(c.x0 + 16 - x) < 19 && Math.abs(c.z0 + 16 - z) < 19){
       landscape(c);
+      refreshWaterDepth(c);
+    }
   notify("Грунт разрушен");
 }

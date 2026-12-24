@@ -6,6 +6,7 @@ import {tireSupports} from "../config/suspension";
 import { chunks } from "../engine/world";
 import { atBuilding, terrain } from "../engine/region";
 import { pressRut, rutAt, rutFootprint } from "../engine/ruts";
+import {refreshWaterDepth} from "../engine/water";
 import { landscape } from "../engine/landscape";
 import { mudDepth, tireSoil } from "../config/offroad";
 import { rutGain } from "../config/vehiclePhysics";
@@ -88,7 +89,7 @@ export function refreshRuts(){
     const chunk=chunks.get(k);
     const soil=soilChanged.delete(k);
     if(!chunk||chunk.visualReady===false){finishPendingChunk(k);continue;}
-    landscape(chunk,true,soil);finishPendingChunk(k);rebuilt=true;
+    landscape(chunk,true,soil);if(soil)refreshWaterDepth(chunk);finishPendingChunk(k);rebuilt=true;
     if(--budget===0)break;
   }
   return rebuilt;
