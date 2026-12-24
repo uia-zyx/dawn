@@ -138,9 +138,9 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
   }
   // The actual maximum grading distance in the chunk replaces the previous
   // 640m site scan at every vertex. Explicitly retain possible runways.
-  const reach=gradeWidth(tallest)+4+16;
+  const grade=gradeWidth(tallest),reach=grade+4+16;
   const padPlots=sites.filter(p=>Math.max(Math.abs(p.x-x0-16),Math.abs(p.z-z0-16))<=reach+p.radius||
-    p.kind===0&&Math.abs(p.x+14-x0-16)<=20&&Math.abs(p.z-z0-16)<=51);
+    p.kind===0&&Math.abs(p.x+14-x0-16)<=20+grade&&Math.abs(p.z-z0-16)<=51+grade);
   const infillReach=gradeWidth(tallest)+4;
   const infillPads=infillFoundationPlots(x0-infillReach,x0+32+infillReach,z0-infillReach,z0+32+infillReach);
   for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){

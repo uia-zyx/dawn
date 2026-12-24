@@ -36,8 +36,16 @@ export function authoredGroundHeight(
   for (const p of plots) {
     const dx = Math.abs(p.x - x),
       dz = Math.abs(p.z - z);
-    if (p.kind === 0 && dz < 35 && Math.abs(x - p.x - 14) < 4 && t.edge > 0.6)
-      strip = true;
+    if (p.kind === 0 && t.edge > 0.6) {
+      // The eight-metre runway deck remains level. Its old boolean cut
+      // ended abruptly at the painted edge and left metre-high lips where
+      // the adjoining natural hill began. Feather only the shoulder, using
+      // the same height-dependent grading as building pads. The +4 cancels
+      // surfaceHeight's building setback: the transition starts at the deck.
+      const runwayGap = Math.max(Math.abs(x - p.x - 14) - 4, dz - 35);
+      if (runwayGap < 0) strip = true;
+      gap = Math.min(gap, runwayGap + 4);
+    }
     const d = Math.max(dx, dz) - p.radius;
     if (d < gap) gap = d;
   }
