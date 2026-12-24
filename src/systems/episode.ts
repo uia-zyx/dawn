@@ -28,7 +28,7 @@ import {
 } from "../engine/world";
 import { updateCamera } from "../engine/camera";
 import { show, type Action } from "../ui/store";
-import { playFilm } from "../engine/cinema";
+import { queueScene, playQueuedScene } from "./scenePersistence";
 import { moveEntity, obstacleAt, vehicleObstacleAt } from "../engine/collision";
 import { route } from "../config/route";
 import { atBuilding, shore } from "../engine/region";
@@ -182,7 +182,7 @@ function seededThreats() {
     });
   }
 }
-function arriveInCamp() {
+function arriveInCamp(sceneId:31|32) {
   if (!episodeMap || !w.episode) return;
   w.episode.step = 2;
   delete w.episode.driveImpact;
@@ -216,13 +216,15 @@ function arriveInCamp() {
   updateCamera(0, true);
   initializeWeatherView();
   resumeGame();
+  queueScene(sceneId);
   save();
   notify("ДВА МЕСЯЦА СПУСТЯ · ЛАГЕРЬ «СОСНЫ»");
 }
 export function updateEpisodeDrive(dt:number) {
   return updateDachaDrive(dt,(scripted)=>{
-    arriveInCamp();
-    playFilm(scripted?31:32,resumeGame);
+    const sceneId=scripted?31:32;
+    arriveInCamp(sceneId);
+    playQueuedScene(sceneId,resumeGame);
   });
 }
 // Short local walks stay playable; rides compress only the long city links.
@@ -291,8 +293,8 @@ export function enterEpisodeJournal() {
       "Поездка завершится аварией. Вы очнётесь в лагере через два месяца. Рабочие поручения сохранятся.",
       [["Вернуться к журналу",enterEpisodeJournal],["Подтвердить пропуск поездки",()=>{
         if(w.episode?.step!==1)return;
-        arriveInCamp();
-        playFilm(32,resumeGame);
+        arriveInCamp(32);
+        playQueuedScene(32,resumeGame);
       }]]),
   ],[
     "Вернуть машину на парковку",()=>show("Начать поездку заново?",

@@ -1,3 +1,4 @@
+import { readPendingScene } from "./pendingScene";
 import { officeStops } from "./office";
 import { episodeComplete } from "./episode";
 import { z } from "zod";
@@ -113,6 +114,7 @@ export const schema = z.object({
   }).default(initialJourney),
   episode:z.object({step:z.int().min(0).max(episodeComplete),office:z.int().min(0).max(officeStops.length).optional(),sheet:z.int().min(0).max(12).optional(),campCheck:flag.optional(),morning:flag.optional(),driveImpact:num.nonnegative().optional()}).nullable().default(null),
   ending: z.string(),
+  pendingScene: z.unknown().optional(),
   weapons: z.array(z.tuple([num, num.nullable()])).length(weapons.length),
   currentWeapon: z
     .int()
@@ -168,6 +170,7 @@ export const schema = z.object({
   for(const person of state.people)person.hp=range(person.hp,0,100);
   const c=Number.isSafeInteger(p.car)?state.cars[p.car]:undefined;
   if(!c||c.exploded||c.hp<=0)p.car=-1;
+  state.pendingScene=readPendingScene(state.pendingScene,state);
   return state;
 });
 export type Snapshot = z.infer<typeof schema>;

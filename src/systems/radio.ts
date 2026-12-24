@@ -23,7 +23,7 @@ import {
 } from "./expedition";
 import { tapeCount, tapeJournal } from "./recordings";
 import type { Action } from "../ui/store";
-import { playFilm } from "../engine/cinema";
+import { queueScene, playQueuedScene } from "./scenePersistence";
 import { voices, memory } from "../config/voices";
 import { zones } from "../config/anomalies";
 import { show } from "../ui/store";
@@ -108,8 +108,9 @@ export function journal() {
 }
 export function finish(name: string) {
   world.ending = name;
+  queueScene(14);
   save();
-  playFilm(14, journal);
+  playQueuedScene(14, journal);
 }
 function chooseEnding() {
   lockField(
@@ -145,7 +146,7 @@ export function contact() {
   if (remote)
     return visit(
       remote,
-      (chapter) => playFilm(20 + chapter, journal),
+      (chapter) => playQueuedScene(chapter===1?21:22, journal),
       chooseEnding,
     );
   const n = world.choices.length;
@@ -224,11 +225,14 @@ function legacyOptions(n: number) {
     world.player.invincible = 2;
     if (world.choices.length === prologueLength) {
       provision();
+      queueScene(20);
       save();
-      return playFilm(20, journal);
+      return playQueuedScene(20, journal);
     }
+    const film = n===3?4:n===7?8:n===10?11:undefined;
+    if(film)queueScene(film);
     save();
-    if ([3, 7, 10].includes(n)) return playFilm(n + 1, resumeGame);
+    if(film)return playQueuedScene(film, resumeGame);
     resumeGame();
     notify(
       yes

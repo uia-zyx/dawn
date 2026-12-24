@@ -1,5 +1,6 @@
 import type { PetDog } from "../config/animals";
 import type { BrushCell } from "../config/brushSpread";
+import type { PendingScene } from "../config/pendingScene";
 import type { Episode } from "../config/episode";
 import { initialJourney } from "../config/expedition";
 import { initialSupplies, initialVitals } from "../config/balance";
@@ -69,6 +70,7 @@ export const world = {
   episode: null as Episode | null,
   journey: initialJourney(),
   ending: "",
+  pendingScene: undefined as PendingScene | undefined,
   survival: false,
   muted: false,
   shadows: true,

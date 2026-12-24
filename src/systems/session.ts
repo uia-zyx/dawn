@@ -8,7 +8,8 @@ import { planEpisode } from "../engine/episodeLayout";
 import { initializeWeatherView } from "./weather";
 import { expedition } from "../engine/region";
 import { onExpedition, provision } from "./expedition";
-import { playFilm } from "../engine/cinema";
+import { queueScene, playQueuedScene } from "./scenePersistence";
+import { sceneDestination } from "../config/pendingScene";
 import { meet } from "./survivors";
 
 import { route } from "../config/route";
@@ -144,7 +145,7 @@ export function launch(load: boolean, free = false) {
   if(!load){resetSaveJournal();clearTireTracks();}
   if(!load&&!free)clearCheckpoint();
   world.survival = free;
-  if(!load){world.pet=undefined;world.flashlight=false;}
+  if(!load){world.pet=undefined;world.flashlight=false;world.pendingScene=undefined;}
   if(!load){world.episode=free?null:{step:0,morning:false};world.groundWetness=0;world.mud=0;world.footSink=0;}
   if (!free) {
     world.difficulty = 1;
@@ -201,10 +202,15 @@ export function launch(load: boolean, free = false) {
   updateCamera(0, true);
   startGame(load);
   if (!free && load && !lastCheckpoint() && world.player.hp>=20) save(true);
+  if (!free && load && world.pendingScene) {
+    const id=world.pendingScene.id;
+    playQueuedScene(id,sceneDestination(id)==="journal"?journal:resumeGame);
+  }
   if (!free && !load) {
+    if(!introControlled())queueScene(0);
     save();
     if(introControlled())notify("ЭПИЗОД 1 · СХОДИТЕ НА РАБОТУ");
-    else playFilm(0, journal);
+    else playQueuedScene(0, journal);
   }
 }
 export function createInitialCar(load: boolean) {

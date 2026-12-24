@@ -1,3 +1,4 @@
+import { readPendingScene } from "../config/pendingScene";
 import {tireTrackRecords,restoreTireTracks} from "../engine/tireTracks";
 import { grassRecoveryRecords, restoreGrassRecovery } from "./grassAction";
 import { allCars, allPeople, parkedCars, parkedPeople, streamEntities } from "./entityStream";
@@ -147,6 +148,7 @@ export function save(checkpointOnly=false) {
       episodeWaypoints: world.episode && episodeMap?.goals.map(({x,z})=>({x,z})),
       journey: world.journey,
       ending: world.ending,
+      pendingScene: world.pendingScene,
       weapons: weapons.map((w) => [w.ammo, w.reserve]),
       currentWeapon: world.currentWeapon,
       elapsed: world.elapsed,
@@ -229,6 +231,7 @@ export function restore(s: Snapshot) {
   })):s.resting);
   world.journey=s.journey;
   world.episode=s.episode;
+  world.pendingScene=readPendingScene(s.pendingScene,s);
   s.damage.forEach(([id, hp]) => damage.set(id, hp));
   world.seen = s.seen;
   world.cache = s.cache;

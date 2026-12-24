@@ -1,3 +1,4 @@
+import { queueScene } from "./scenePersistence";
 import { fieldCargo } from "../config/fieldOperations";
 import { collected } from "../engine/world";
 import { expeditionPassengerMeters, transitActions } from "./expeditionTransit";
@@ -211,6 +212,8 @@ function resolvePost(
     w.journey.choices.push(a);
     w.journey.stage = 0;
     provision(m, a);
+    const next=expedition[n+1];
+    if(next && next.chapter!==m.chapter) queueScene(next.chapter===1?21:22);
     save();
     if (w.journey.choices.length === expedition.length) return onFinal();
     return show(

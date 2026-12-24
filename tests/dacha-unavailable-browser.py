@@ -45,8 +45,42 @@ with sync_playwright() as a:
   p.get_by_role("heading",name="ДВА МЕСЯЦА",exact=False).wait_for(timeout=240000)
   camp=saved();assert camp['episode']['step']==2 and camp['episode']['office']==9 and camp['player']['car']==-1
   assert checkpoint()['key']=='episode:2'
-  print('PASS explicit distant-wreck skip',camp['episode'],checkpoint()['key'],flush=True)
-  shot('explicit-skip-aftermath');b.close();raise SystemExit(0)
+  mark={'id':32,'mark':'episode:2'}
+  assert camp.get('pendingScene')==mark and json.loads(checkpoint()['core']).get('pendingScene')==mark
+  # The actual progression was already committed; reloading the scene must
+  # only restore the narrative, never re-run arrival or add another car.
+  def durable():
+   return p.evaluate("""()=>new Promise((resolve,reject)=>{const r=indexedDB.open('keyval-store');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const q=r.result.transaction('keyval').objectStore('keyval').get('ds.save.2');q.onerror=()=>reject(q.error);q.onsuccess=()=>resolve(q.result?JSON.parse(q.result.core):null)}})""")
+  p.wait_for_function("""()=>new Promise((resolve)=>{const r=indexedDB.open('keyval-store');r.onerror=()=>resolve(false);r.onsuccess=()=>{const q=r.result.transaction('keyval').objectStore('keyval').get('ds.save.2');q.onerror=()=>resolve(false);q.onsuccess=()=>resolve(q.result&&JSON.parse(q.result.core).pendingScene?.id===32)}})""")
+  assert durable()['pendingScene']==mark
+  original_cp=checkpoint()
+  shot('explicit-skip-aftermath')
+  def reload_continue():
+   p.reload()
+   p.wait_for_function("document.querySelector('#start')||document.querySelector('#film')",timeout=120000)
+   if p.locator('#start').is_visible():
+    label=p.locator('#start').inner_text();print('RELOAD MENU',repr(label),'errors',errors,flush=True)
+    if 'ПРОДОЛЖИТЬ' not in label:
+     Path(os.environ.get('DAWN_DACHA_SHOTS','/tmp'),'failed-camp-save.json').write_text(json.dumps(saved(),ensure_ascii=False))
+     raise AssertionError('Saved progress not recognized: '+label)
+    p.locator('#start').click()
+   else:print('RELOAD AUTO-RESUME',flush=True)
+  reload_continue();p.get_by_role('heading',name='ДВА МЕСЯЦА',exact=False).wait_for();native()
+  assert saved()['pendingScene']==mark and saved()['supplies']==camp['supplies']
+  shot('reloaded-camp-scene')
+  p.keyboard.press('Escape');goal('Лазарет лагеря')
+  cleared=saved();assert not cleared.get('pendingScene') and cleared['episode']==camp['episode'] and cleared['supplies']==camp['supplies'] and cleared['player']['hp']==camp['player']['hp']
+  assert sum(c.get('episodeRole')=='dacha' for c in cleared['cars'])==sum(c.get('episodeRole')=='dacha' for c in camp['cars'])
+  assert checkpoint()==original_cp
+  reload_continue();p.wait_for_selector('#hud');native();assert not p.locator('#film').count()
+  p.keyboard.press('Escape');p.wait_for_selector('#menu');p.click('#checkpoint')
+  with p.expect_navigation():click('Восстановить')
+  p.get_by_role('heading',name='ДВА МЕСЯЦА',exact=False).wait_for();assert saved()['pendingScene']==mark
+  p.keyboard.press('Escape');goal('Лазарет лагеря')
+  assert not saved().get('pendingScene') and saved()['supplies']==camp['supplies'] and checkpoint()==original_cp
+  print('PASS explicit distant-wreck skip, camp scene durable reload/skip and checkpoint, no duplicated arrival or resources',camp['episode'],checkpoint()['key'],flush=True)
+  assert not errors,errors
+  b.close();raise SystemExit(0)
  p.wait_for_selector('#carHealth');p.keyboard.press('q')
  if expected:
   p.wait_for_function("document.querySelector('#message')?.innerText.includes('[J]')")
@@ -128,6 +162,10 @@ with sync_playwright() as a:
  restored=saved();core=json.loads(camp_cp['core'])
  assert restored['episode']==core['episode'] and restored['player']['x']==core['player']['x'] and restored['player']['z']==core['player']['z']
  assert restored['savedRevision']>ordinary_camp['savedRevision'] and checkpoint()==camp_cp
+ assert restored.get('pendingScene',{}).get('id')==31
+ p.get_by_role('heading',name='ДВА МЕСЯЦА',exact=False).wait_for()
+ p.keyboard.press('Escape');goal('Лазарет лагеря')
+ assert not saved().get('pendingScene')
  print('CAMP CHECKPOINT RESTORED',restored['episode'],restored['player'],'cp',checkpoint()['key'],flush=True)
  shot('camp-checkpoint-restored')
  walk_to_clinic()
