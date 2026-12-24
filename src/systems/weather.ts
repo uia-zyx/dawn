@@ -1,4 +1,4 @@
-import {settledWeather,coldFrontTarget,weatherAir} from "../config/weatherState";
+import {settledWeather,coldFrontTarget,weatherAir,weatherFogScale} from "../config/weatherState";
 import {qualityProfiles} from "../config/qualityProfiles";
 import { blendRainFilm } from "../config/rainSurface";
 import { terrain, elevation } from "../engine/region";
@@ -7,11 +7,11 @@ import { scene } from "../engine/render";
 import type { Point } from "../engine/types";
 import { gameplayFogDensity,weatherTypes } from "../config/weather";
 import { blendFog } from "../config/polish";
-import { rand, clamp } from "../engine/math";
+import { rand } from "../engine/math";
 import { thunder } from "../systems/audio";
 import { notify } from "../systems/hud";
 import { world } from "../engine/state";
-import { sky } from "../engine/skyState";
+import { sky,setSkyFogColor } from "../engine/skyState";
 export { sky } from "../engine/skyState";
 export const weatherParticles: (Point & { y: number })[] = [];
 
@@ -35,6 +35,11 @@ function activeWeather() {
   return localPrecipitation(world.front, snowAt(x, z, t), world.air, localFog);
 }
 
+function publishWeatherFog(){
+  const scale=weatherFogScale(world.dayTime,world.lightning);
+  const fog=setSkyFogColor(sky.rgb[0]*scale,sky.rgb[1]*scale,sky.rgb[2]*scale);
+  scene.fogColor.set(...fog);scene.clearColor.set(...fog,1);
+}
 export function initializeWeatherView() {
   const {x,z}=world.player,ground=terrain(x,z),height=elevation(x,z);
   const localFog=ground.wet&&(world.dayTime<10||world.dayTime>16||ground.edge<6);
@@ -50,8 +55,7 @@ export function initializeWeatherView() {
   sky.snow=initial.snow;
   sky.wetness=world.groundWetness;
   sky.rgb=initial.rgb;
-  scene.fogColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2]);
-  scene.clearColor.set(sky.rgb[0],sky.rgb[1],sky.rgb[2],1);
+  publishWeatherFog();
 }
 export function changeWeather(index: number) {
   world.front = index;
@@ -96,16 +100,10 @@ export function updateWeather(dt: number) {
     blend;
   sky.snow = mountain ? sky.snow + (Number(world.weatherIndex === 2) - sky.snow) * blend : 0;
   sky.wetness = blendRainFilm(sky.wetness, sky.rain, dt);
-  const rgb = [16, 8, 0].map(
+  [16, 8, 0].forEach(
     (shift, i) =>
       (sky.rgb[i] +=
         (((weather.color >> shift) & 255) / 255 - sky.rgb[i]) * blend),
-  );
-
-  const daylight = clamp(
-    Math.sin(((world.dayTime - 6) / 24) * Math.PI * 2) * 1.4,
-    0.08,
-    1,
   );
 
   world.lightning = Math.max(0, world.lightning - dt * 4);
@@ -116,9 +114,7 @@ export function updateWeather(dt: number) {
     thunder();
   }
 
-  scene.fogColor.set(rgb[0], rgb[1], rgb[2]);
-  scene.fogColor.scaleInPlace(0.12 + daylight * 0.88 + world.lightning * 0.6);
-  scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
+  publishWeatherFog();
   scene.fogDensity = blendFog(
     scene.fogDensity,
     gameplayFogDensity(world.front,world.weatherIndex),

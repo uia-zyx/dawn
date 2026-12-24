@@ -20,3 +20,10 @@ export function settledWeather(front:number,mountain:boolean,dayTime:number,heig
   rain:Number(index===1||index===4),snow:Number(index===2),
   rgb:[(weather.color>>16&255)/255,(weather.color>>8&255)/255,(weather.color&255)/255]};
 }
+
+/** One daylight scale for restored and simulated weather; lightning remains
+ * additive exactly as in the original gameplay weather step. */
+export function weatherFogScale(hour:number,lightning:number){
+ const daylight=Math.max(.08,Math.min(1,Math.sin(((hour-6)/24)*Math.PI*2)*1.4));
+ return .12+daylight*.88+lightning*.6;
+}

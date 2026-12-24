@@ -1,3 +1,4 @@
+import {setSkyFogColor} from "../engine/skyState";
 import { zones } from "../config/anomalies";
 import { world as w } from "../engine/state";
 import { dist } from "../engine/math";
@@ -27,7 +28,7 @@ export function updateZone() {
   }
   if (id === 2) scene.fogDensity = 0.041;
   if (id === 5) {
-    scene.fogColor.set(1, 0.17, 0.1);
+    scene.fogColor.set(...setSkyFogColor(1,0.17,0.1));
     scene.fogDensity = 0.02;
     for (const z of w.zombies)
       if (dist(z, w.player) > 8) {

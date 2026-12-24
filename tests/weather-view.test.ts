@@ -1,14 +1,15 @@
 import {expect,test,vi} from "vitest";
 import {world} from "../src/engine/state";
 import {sky} from "../src/engine/skyState";
+import {weatherFogScale} from "../src/config/weatherState";
 import {gameplayFogDensity} from "../src/config/weather";
 const mock=vi.hoisted(()=>{
  const color={set:vi.fn(),scaleInPlace:vi.fn()};
  return {scene:{fogDensity:.01,fogColor:color,clearColor:{set:vi.fn()}},ground:{wet:false,edge:16,cold:0,snowline:9.6},height:0};
 });
-vi.mock("../src/engine/render",()=>({scene:mock.scene}));
+vi.mock("../src/engine/render",()=>({scene:mock.scene,dynamic:{box:vi.fn()}}));
 vi.mock("../src/engine/region",()=>({terrain:()=>mock.ground,elevation:()=>mock.height}));
-vi.mock("../src/systems/audio",()=>({thunder:vi.fn()}));
+vi.mock("../src/systems/audio",()=>({thunder:vi.fn(),sound:vi.fn()}));
 vi.mock("../src/systems/hud",()=>({notify:vi.fn()}));
 import {initializeWeatherView,changeWeather,updateWeather} from "../src/systems/weather";
 
@@ -51,4 +52,26 @@ test("restoring mountain snowfall and local mist uses terrain and front, not pre
  initializeWeatherView();
  expect(world.front).toBe(0);expect(world.weatherIndex).toBe(0);
  expect(sky.light).toBe(1);
+});
+
+import {updateZone} from "../src/systems/anomalies";
+import {zones} from "../src/config/anomalies";
+test("restored fog base matches a zero-time actual weather step, with no dawn/night flash",()=>{
+ const base=sky.fogRGB;
+ for(const front of [0,1,2,3,4])for(const hour of [0,3,6.75,12,18.45,23])for(const wet of [false,true]){
+  world.front=front;world.dayTime=hour;world.weatherTime=900;mock.height=0;mock.ground.wet=wet;mock.ground.edge=wet?3:16;mock.ground.cold=0;
+  initializeWeatherView();const before=[...sky.fogRGB];
+  const oldScale=.12+Math.max(.08,Math.min(1,Math.sin(((hour-6)/24)*Math.PI*2)*1.4))*.88;
+  expect(weatherFogScale(hour,0)).toBe(oldScale);expect(before).toEqual(sky.rgb.map(x=>x*oldScale));
+  expect(mock.scene.fogColor.set).toHaveBeenLastCalledWith(...before);
+  updateWeather(0);expect(sky.fogRGB).toEqual(before);expect(sky.fogRGB).toBe(base);
+  expect(mock.scene.fogColor.set).toHaveBeenLastCalledWith(...before);
+ }
+});
+test("actual red-zone fog override remains the render base and clears on weather step",()=>{
+ world.front=0;world.dayTime=6.75;world.weatherTime=900;world.zone=-1;world.zombies=[];
+ world.player.x=zones[5].x;world.player.z=zones[5].z;initializeWeatherView();const normal=[...sky.fogRGB];
+ updateZone();expect(world.zone).toBe(5);expect(sky.fogRGB).toEqual([1,.17,.1]);
+ expect(mock.scene.fogColor.set).toHaveBeenLastCalledWith(1,.17,.1);expect(mock.scene.fogDensity).toBe(.02);
+ world.player.x+=100;updateWeather(0);updateZone();expect(world.zone).toBe(-1);expect(sky.fogRGB).toEqual(normal);
 });

@@ -167,11 +167,13 @@ export function lighting() {
   scene.environmentIntensity=light.environment;
   ambient.intensity=light.fill+w.lightning*.8;
   sun.intensity=light.key+w.lightning*3.1;
-  const blend = palette.haze;
+  // Repeated renders at the same simulation time must grade from the
+  // stable weather/zone base, never feed the previous graded result back.
+  const blend = palette.haze,base=sky.fogRGB;
   scene.fogColor.set(
-    scene.fogColor.r*(1-blend)+palette.hazeTint[0]*blend,
-    scene.fogColor.g*(1-blend)+palette.hazeTint[1]*blend,
-    scene.fogColor.b*(1-blend)+palette.hazeTint[2]*blend,
+    base[0]*(1-blend)+palette.hazeTint[0]*blend,
+    base[1]*(1-blend)+palette.hazeTint[1]*blend,
+    base[2]*(1-blend)+palette.hazeTint[2]*blend,
   );
   scene.clearColor.set(scene.fogColor.r,scene.fogColor.g,scene.fogColor.b,1);
   gradeGameplay(light.exposure, cinematicGrade(w.dayTime,weatherCloud));
