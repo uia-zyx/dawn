@@ -6,7 +6,7 @@ import { SpotLight } from "@babylonjs/core/Lights/spotLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Shot } from "../config/film";
-import { ambient, bodyVolumes, dynamic, lowPower, scene, sun } from "./render";
+import { ambient, bodyVolumes, dynamic, lowPower, scene, skinVolumes, sun } from "./render";
 
 type Triple = [number, number, number];
 type Lighting = {
@@ -161,10 +161,9 @@ function stageLights() {
 }
 
 export function enterFilmLight(useShadows: boolean) {
-  // The skin batch is optional on older builds. Thin-instance transforms are
-  // local to their source mesh, so shifting its root lifts all film instances
-  // without changing the gameplay renderer or its normal instance buffers.
-  const skin = scene.getMeshByName("subsurface-skin-volumes") ?? undefined;
+  // Encode the stage altitude in both actor instance buffers. Canvas projects
+  // the same matrices as WebGL and does not apply the source mesh transform.
+  const skin = skinVolumes.mesh;
   const saved = {
     fogColor: scene.fogColor.clone(),
     clearColor: scene.clearColor.clone(),
@@ -184,12 +183,12 @@ export function enterFilmLight(useShadows: boolean) {
     toneMapping: processing.toneMappingEnabled,
     toneMappingType: processing.toneMappingType,
     actorOffset: bodyVolumes.offset,
-    skinHeight: skin?.position.y,
+    skinOffset: skinVolumes.offset,
   };
   const [key, fill, back] = stageLights();
   if (skin !== registeredSkin) syncStageMeshes(skin);
   bodyVolumes.offset = filmAltitude;
-  if (skin) skin.position.y += filmAltitude;
+  skinVolumes.offset = filmAltitude;
   key.setEnabled(true);
   fill.setEnabled(true);
   back.setEnabled(true);
@@ -206,8 +205,7 @@ export function enterFilmLight(useShadows: boolean) {
     fill.setEnabled(false);
     back.setEnabled(false);
     bodyVolumes.offset = saved.actorOffset;
-    if (skin && saved.skinHeight !== undefined)
-      skin.position.y = saved.skinHeight;
+    skinVolumes.offset = saved.skinOffset;
     scene.environmentIntensity = saved.environmentIntensity;
     processing.toneMappingType = saved.toneMappingType;
     processing.toneMappingEnabled = saved.toneMapping;
