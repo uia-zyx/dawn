@@ -2,6 +2,7 @@ import {acousticMix,audioThreat,distanceGain,musicMood,selectFootSurface,strideD
 import {birdActivity,birdInterval,birdMotif} from "../config/birdSong";
 import {peaceful} from "../config/episode";
 import {terrain} from "../engine/region";
+import {footContactSurface} from "../engine/river";
 import {vegetationCover} from "../engine/surfacePalette";
 import {habitat} from "../engine/biomes";
 import {sky} from "../engine/skyState";
@@ -12,7 +13,7 @@ import {sheltered} from "./survival";
 import {adaptiveScore,audioLayer,birdsong,filteredNoise,footfall,syncAudio,wildlifeCall} from "./audio";
 
 let sampleAt=-1,callAt=0,birdAt=0,lastX=Infinity,lastZ=Infinity,lastTime=-1,stride=0,left=false,mood:MusicMood="peace";
-let sample: {g:ReturnType<typeof terrain>;indoor:boolean;kind:ReturnType<typeof habitat>}|undefined;
+let sample: {g:ReturnType<typeof terrain>;indoor:boolean;kind:ReturnType<typeof habitat>;water:boolean}|undefined;
 function resetPosition(){lastX=w.player.x;lastZ=w.player.z;lastTime=w.elapsed;stride=0;}
 export function updateWorldAudio(){
   if(!w.audio||w.audio.state!=="running"){sampleAt=-1;sample=undefined;resetPosition();return;}
@@ -20,23 +21,23 @@ export function updateWorldAudio(){
   if(w.muted||w.state!=="playing"&&w.state!=="reading"){sampleAt=-1;sample=undefined;resetPosition();return;}
   if(w.elapsed<lastTime){sampleAt=-1;callAt=0;birdAt=0;sample=undefined;resetPosition();mood="peace";}
   const p=w.player,update=w.audio.currentTime>=sampleAt+.16||!sample;
-  if(update){const g=terrain(p.x,p.z);sample={g,kind:habitat(g),indoor:!p.car&&sheltered()};}
-  const {g,kind,indoor}=sample!;
+  if(update){const g=terrain(p.x,p.z);sample={g,kind:habitat(g),indoor:!p.car&&sheltered(),water:footContactSurface(p,g).water};}
+  const {g,kind,indoor,water}=sample!;
   const city=!!g.surface&&g.surface!=="park";
   const place=city?"city":kind;
   const night=w.dayTime<6||w.dayTime>20;
   const move=Math.hypot(p.x-lastX,p.z-lastZ);
   if(w.state==="playing"&&!p.car&&p.moving&&move<4.2&&move>.001){
     stride+=move;
-    const length=strideDistance(w.running,w.crouching,g.edge<-.1);
+    const length=strideDistance(w.running,w.crouching,water);
     if(stride>=length){
       stride%=length;left=!left;
       // Sample beneath the alternating foot at contact rather than a cached
       // material sample from several frames earlier (doorways and paths).
-      const side=left?-.19:.19, foot=terrain(p.x+Math.cos(p.angle)*side,p.z-Math.sin(p.angle)*side);
+      const side=left?-.19:.19,at={x:p.x+Math.cos(p.angle)*side,z:p.z-Math.sin(p.angle)*side},foot=terrain(at.x,at.z);
       const footKind=habitat(foot),footPlace=foot.surface&&foot.surface!=="park"?"city":footKind;
       const covered=vegetationCover(foot,footKind);
-      footfall(selectFootSurface({...foot,cover:covered},footPlace,sheltered(),w.mud),w.running,w.crouching,left);
+      footfall(selectFootSurface({...foot,cover:covered,...footContactSurface(at,foot)},footPlace,sheltered(),w.mud),w.running,w.crouching,left);
     }
   }else if(move>4.2||p.car||!p.moving)stride=0;
   lastX=p.x;lastZ=p.z;lastTime=w.elapsed;

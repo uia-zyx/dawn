@@ -1,3 +1,4 @@
+import {legacyBridgeStyle} from "./river";
 import {parkLampAge,streetLens} from "./streetFixture";
 import {dropUnownedCorners} from "./chunkEviction";
 import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife";
@@ -208,11 +209,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
       if (river) {
         if (district && t.surface) continue; // city decking is in the continuous terrain mesh
         if (road) {
-          const style = Math.floor(
-            Math.abs(
-              Math.sin(Math.floor(x / 96) * 13 + Math.floor(z / 96) * 47),
-            ) * 3,
-          );
+          const style = legacyBridgeStyle(x,z);
           const deck = [0x936a49, 0x646e73, 0x89857a][style] + tint;
           if (t.road > 2.8 && style === 1) {
             ground(x, 1.18, z, 0.93, 0.12, 0.93, 0x883729);

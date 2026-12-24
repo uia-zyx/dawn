@@ -3,7 +3,7 @@ import {playerHeight,world} from "../engine/state";
 import {rand} from "../engine/math";
 import {terrain,elevation,atBuilding} from "../engine/region";
 import {habitat} from "../engine/biomes";
-import {waterDepth} from "../engine/river";
+import {waterDepth,footContactSurface} from "../engine/river";
 import {sky} from "../engine/skyState";
 import {selectFootSurface,strideDistance} from "../config/audioDesign";
 import {admitEffect,burstKind,createEffect,footEffect,stepEffect,type EffectKind} from "../config/effectDesign";
@@ -56,11 +56,11 @@ function footsteps(){
   return;
  }
  if(walked<.72)return;
- const g=terrain(p.x,p.z),kind=habitat(g);
- const length=strideDistance(world.running,world.crouching,g.edge<-.1);
+ const g=terrain(p.x,p.z),kind=habitat(g),contact=footContactSurface(p,g);
+ const length=strideDistance(world.running,world.crouching,contact.water);
  if(walked<length)return;
  walked%=length;left=!left;
- const surface=selectFootSurface(g,!!g.surface&&g.surface!=="park"?"city":kind,!!atBuilding(p,-.4),world.mud);
+ const surface=selectFootSurface({...g,...contact},!!g.surface&&g.surface!=="park"?"city":kind,!!atBuilding(p,-.4),world.mud);
  const effect=footEffect(surface,world.groundWetness,world.running);
  if(effect)softBurst(effect.kind,p.x+Math.cos(p.angle)*(left?-.16:.16),.05,p.z-Math.sin(p.angle)*(left?-.16:.16),effect.color,effect.count,effect.energy*(world.crouching?.55:1));
 }

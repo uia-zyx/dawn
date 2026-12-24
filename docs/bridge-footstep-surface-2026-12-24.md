@@ -1,0 +1,15 @@
+# Existing footstep playback on dry bridges
+
+The old selection used the signed shoreline value (`edge < -0.1`) as a water contact. A bridge naturally has negative shore beneath it, but the actual gameplay water-depth and swimming rules recognise an intact road/deck as dry. This produced water footsteps, too-short water stride spacing, and splash particles while walking on a solid bridge.
+
+The footprint selection now uses the same gameplay water-depth rule. It retains the original shallow-water threshold for ordinary shore/swimming and the excavation rule for a breached bridge. Existing timber decks select the existing `floor` bank; solid legacy and city decks select the existing `pavement` bank. The legacy visual deck style calculation is shared without changing the existing geometry. The player's audio contact still samples at the alternating foot, and the particle selection uses its existing contact position with the same water/deck material rule. Dry step cadence remains 1.53 m for normal walking instead of the 1.18 m water cadence.
+
+No new audio is synthesised or added, and the existing 96 pre-baked PCM variants, playback gain, playback-rate variation and cache are unchanged.
+
+A real generated-road audit in seed `dawn` sampled 3,567 dry bridge road points (actual waterDepth=0, swimming=false), all of which previously selected the water bank. The correction selects the existing solid deck bank and no splash effect. In a breached-road check, excavation still activates water depth, swimming and the splash effect. Ordinary generated shoreline, roads and swimming away from dry deck contacts preserve exactly their previous mapping in the regression grid.
+
+Actual Low Chromium WebGL route at `(-1001.41279, -766.14160)` on a metal bridge: real S walks along the dry deck over signed shore down to −4.94 m. A test intercepts the existing native 32 kHz WebAudio buffer starts and fingerprints each decoded PCM sample stream against the existing repository bank. Chrome output is muted. The baseline produced four actual water-bank playback events (variants 0, 6, 5, 10), with the player on the bridge. This is a material-selection defect, not a subjective audio-quality assessment.
+
+Reproduce `npx vitest run tests/bridge-footsteps.test.ts tests/audio-design.test.ts`. The native test is `DAWN_DIST=... DAWN_CHROMIUM=... DAWN_EXPECT_SURFACE=pavement DAWN_SHOT=... python tests/bridge-footsteps-browser.py`.
+
+The matched candidate native run produced three existing `pavement` bank events at the actual HUD bridge positions z=−765, −763, −762 (variants 2, 8, 2; 5,758/5,795/5,758 PCM samples). Every captured source was running in native AudioContext, and the PCM fingerprints matched byte-quantised existing bank material. The page reported no errors. Both gameplay screenshots show the same dry metal deck, with walking stopped at slightly different positions because normal and water strides differ. The test does not rate subjective sound quality or compare audible loudness on physical hardware.

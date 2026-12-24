@@ -30,9 +30,10 @@ export function strideDistance(running:boolean,crouched:boolean,water:boolean){
   return water?1.18:crouched?.87:running?1.83:1.53;
 }
 export function distanceGain(distance:number,range:number){return clamp(1-distance/range)**2;}
-export function selectFootSurface(g:{edge:number;road:number;surface?:string;campPath?:boolean;cover?:number},kind:AcousticPlace,indoors:boolean,mud:number):FootSurface{
+export function selectFootSurface(g:{edge:number;road:number;surface?:string;campPath?:boolean;cover?:number;water?:boolean;bridge?:"floor"|"pavement"},kind:AcousticPlace,indoors:boolean,mud:number):FootSurface{
   if(indoors)return "floor";
-  if(g.edge<-.1)return "water";
+  if(g.water??(g.edge<-.1))return "water";
+  if(g.bridge)return g.bridge;
   if(kind==="snow")return "snow";
   if(mud>.35||kind==="marsh")return "mud";
   if(g.surface&&g.surface!=="park"&&g.surface!=="parkPath")return "pavement";
