@@ -3,6 +3,7 @@ import {
   roadStories,
   roadStoryFor,
   roadStoryKey,
+  roadStoryBonus,
   roadStoryOutcome,
   roadStoryStop,
   type RoadStory,
@@ -18,6 +19,8 @@ import { resumeGame } from "./session";
 import { save } from "./save";
 
 const has = (key: string) => collected.has(key);
+const itemNames = {water:"вода", food:"еда", parts:"детали", bandages:"бинты"} as const;
+const rewardText = (r:readonly [keyof typeof itemNames, number]) => `+${r[1]} · ${itemNames[r[0]]}`;
 const outcome = (s: RoadStory) => roadStoryOutcome(s.id, has);
 const locations = new WeakMap<Mission, ReturnType<typeof roadStoryStop>>();
 function position(m: Mission) {
@@ -122,9 +125,10 @@ function inspect(s: RoadStory, warning = "") {
     earlier && branch !== undefined
       ? "\n\nИз журнала: " + earlier.branches[branch].journal
       : "";
-  show(s.title, s.body + reminder + warning, [
+  const bonus = roadStoryBonus(s,has);
+  show(s.title, s.body + reminder + (bonus ? "\n\n" + bonus.note : "") + warning, [
     ...s.branches.map((b, i): Action => [
-      b.action,
+      b.action + (bonus?.branch === i ? " · " + rewardText(bonus.reward) : ""),
       () => {
         if (outcome(s) !== undefined) {
           resumeGame();
@@ -139,9 +143,13 @@ function inspect(s: RoadStory, warning = "") {
           world.supplies[item] -= quantity;
         }
         if (b.reward) world.supplies[b.reward[0]] += b.reward[1];
+        if (bonus?.branch === i) {
+          world.supplies[bonus.reward[0]] += bonus.reward[1];
+          collected.add(roadStoryKey(s.id,"linked"));
+        }
         collected.add(roadStoryKey(s.id, i === 0 ? "a" : "b"));
         save();
-        show(s.title, b.body, [["Продолжить путь", resumeGame]]);
+        show(s.title, b.body + (bonus?.branch === i ? "\n\n" + bonus.note + " · " + rewardText(bonus.reward) : ""), [["Продолжить путь", resumeGame]]);
       },
     ]),
     ["Отойти", resumeGame],
@@ -155,13 +163,13 @@ export function roadStoryJournal() {
     const done = outcome(s),
       m = expedition[s.post];
     if (done !== undefined) {
-      measured.push(s.title + " — " + s.branches[done].journal);
+      measured.push(s.title + " — " + s.branches[done].journal + (s.linkedBonus && has(roadStoryKey(s.id,"linked")) ? " Связь с более ранним делом: " + rewardText(s.linkedBonus.reward) + "." : ""));
     } else if (m && unlocked(s)) {
       open.push(status(s, m));
     }
   }
   if (!open.length && !measured.length) return "";
   return (
-    "\n\nПолевые истории · необязательно\n" + [...open, ...measured].join("\n")
+    "\n\nПолевые истории · необязательно · завершено " + measured.length + "/" + roadStories.length + "\n" + [...open, ...measured].join("\n")
   );
 }

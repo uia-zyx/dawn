@@ -1,6 +1,7 @@
 import type { Mission } from "./expedition";
 import type { FieldPuzzle } from "./fieldChallenges";
 import type { Point } from "../engine/types";
+import { expandedRoadStories } from "./roadStoryExpansion";
 
 type Item = "water" | "parts" | "food" | "bandages";
 type Change = readonly [Item, number];
@@ -22,9 +23,12 @@ export type RoadStory = Readonly<{
   puzzle?: FieldPuzzle;
   branches: readonly [Branch, Branch];
   echo?: string;
+  // A prior optional decision can earn a small, explicit material benefit.
+  // Never required for progress. The original branch cost/reward stay intact.
+  linkedBonus?: Readonly<{ when: 0 | 1; branch: 0 | 1; note: string; reward: Change }>;
 }>;
 
-export const roadStories: readonly RoadStory[] = [
+const originalRoadStories: readonly RoadStory[] = [
   {
     id: "four-mugs",
     post: 0,
@@ -227,9 +231,10 @@ export const roadStories: readonly RoadStory[] = [
   },
 ];
 
+export const roadStories: readonly RoadStory[] = [...originalRoadStories, ...expandedRoadStories].sort((a,b)=>a.post-b.post);
 export const roadStoryFor = (index: number) =>
   roadStories.find((s) => s.post === index);
-export const roadStoryKey = (id: string, bit: "lead" | "ready" | "a" | "b") =>
+export const roadStoryKey = (id: string, bit: "lead" | "ready" | "a" | "b" | "linked") =>
   `roadstory:${id}:${bit}`;
 export function roadStoryOutcome(id: string, has: (key: string) => boolean) {
   return has(roadStoryKey(id, "a"))
@@ -237,6 +242,13 @@ export function roadStoryOutcome(id: string, has: (key: string) => boolean) {
     : has(roadStoryKey(id, "b"))
       ? 1
       : undefined;
+}
+
+// Grant a link only when that earlier outcome is already recorded. Resolving
+// an earlier case later does not retroactively grant a reward.
+export function roadStoryBonus(s: RoadStory, has: (key:string)=>boolean) {
+  return s.echo && s.linkedBonus && roadStoryOutcome(s.echo,has) === s.linkedBonus.when
+    ? s.linkedBonus : undefined;
 }
 
 export function roadStoryStop(
