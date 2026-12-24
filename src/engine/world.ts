@@ -26,7 +26,7 @@ import { atBuilding, townDistrictAt, villageAround } from "./region";
 import { grassMark } from "./grassMarks";
 import { arable, containsField, equipmentFootprint, equipmentParts, fieldMachinery, fieldCell, fieldInCell,
   isEquipment, sample, seedKey, type Equipment } from "./scenery";
-import { authoredGroundHeight, infillFoundationPlots } from "./groundSurface";
+import { authoredGroundHeight, infillFoundationPlots, publicLotNeedsDrape } from "./groundSurface";
 import {presentInfill} from "./infillPresence";
 import { clearRoadCuts, dropRoadCuts } from "./roadCutGrid";
 import { landscape, syncStoneMeshes } from "./landscape";
@@ -337,9 +337,12 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
       bx1=Math.floor((x0+44-district.hub.x)/district.step);
     const bz0=Math.floor((z0-12-district.hub.z)/district.step),
       bz1=Math.floor((z0+44-district.hub.z)/district.step);
-    function paving(x:number,z:number,w:number,d:number,color:number,h=.023){
+    function paving(x:number,z:number,w:number,d:number,color:number,h=.023,drape=false,turf=false){
       const a=Math.max(x0,x-w/2),b=Math.min(x0+32,x+w/2),c=Math.max(z0,z-d/2),e=Math.min(z0+32,z+d/2);
-      if(b>a&&e>c)ground((a+b)/2,h,(c+e)/2,b-a,.017,e-c,ruin?blendTone(color,0x645f52,.51):color);
+      if(b<=a||e<=c)return;
+      const tint=ruin?blendTone(color,0x645f52,.51):color;
+      if(drape)(chunk.cityPaving??=[]).push({x:(a+b)/2,z:(c+e)/2,w:b-a,d:e-c,height:h+.0085,color:tint,turf});
+      else ground((a+b)/2,h,(c+e)/2,b-a,.017,e-c,tint);
     }
     function addNewCityProp(...args:Parameters<typeof add>){
       const o=add(...args);
@@ -371,13 +374,14 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
           if(roll>.32)addNewCityProp("cabinet",x-w*.29,z-front*(d*.48-.5),1.3,.56,55,0x8c785f,1.63);
         }
       } else if(kind==="court"){
-        paving(x,z,w,d,0x8e8d78,.031);
-        paving(x,z,w-.46,d-.42,0x697b4f,.046);
-        paving(x,z,.96,d,0xb0a790,.058);
+        const drape=publicLotNeedsDrape(plot);
+        paving(x,z,w,d,0x8e8d78,.031,drape);
+        paving(x,z,w-.46,d-.42,0x697b4f,.046,drape,true);
+        paving(x,z,.96,d,0xb0a790,.058,drape);
         for(const side of [-1,1]){
           const tx=x+side*w*.32,tz=z+front*d*.19;
           addNewCityProp("tree",tx,tz,.55,.55,75,0xa27348,4.24+roll*.81);
-          paving(tx,tz,1.93,2.14,0x5d6345,.065);
+          paving(tx,tz,1.93,2.14,0x5d6345,.065,drape,true);
           addNewCityProp("bench",x+side*w*.23,z-front*d*.22,1.48,.57,55,0x765d46,.57);
         }
         if(roll>.54)addNewCityProp("parkLamp",x+w*.36,z-front*d*.34,.16,.16,70,0x505751,3.8);
@@ -392,7 +396,7 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
           addNewCityProp(ruin?"wreck":"infillParked",x+side*w*.26,z,1.88,4.2,110,
             ruin?0x745a47:carColors[Math.floor(roll*carColors.length)],1.74);
       }else if(kind==="service"){
-        paving(x,z,w,d,0x818076,.031);
+        paving(x,z,w,d,0x818076,.031,publicLotNeedsDrape(plot));
         addNewCityProp("urbanPlanter",x+w*.18,z+front*.65,1.62,1.03,70,0x858072,.57);
         addNewCityProp("urbanBin",x-w*.26,z-front*.57,.54,.50,60,0x57625a,.81);
         if(ruin)addNewCityProp("bundle",x+.5,z-front*1.04,.89,.65,40,0x756048,.58);

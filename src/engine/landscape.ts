@@ -228,6 +228,19 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
       for(let i=1;i+1<points.length;i++)indices.push(at,at+i,at+i+1);
     });
   };
+  // Only genuinely sloped peripheral public lots need draping. The
+  // already-flat city pads still use their original cheap thin boxes.
+  for(const pad of c.cityPaving??[]){
+    const poly=[{x:pad.x-pad.w*.5,z:pad.z-pad.d*.5},{x:pad.x+pad.w*.5,z:pad.z-pad.d*.5},
+      {x:pad.x+pad.w*.5,z:pad.z+pad.d*.5},{x:pad.x-pad.w*.5,z:pad.z+pad.d*.5}];
+    const masks=pad.turf?surfaceWeights(.85):urbanSurfaceWeights(citySurface.slab);
+    drapeLegacyRoadDecal(poly,bounds,cuts,(points,x,z)=>{
+      if(excavated.has(cell(x,z)))return;
+      const at=positions.length/3;
+      for(const p of points)vertex(p.x,elevation(p.x,p.z)+pad.height,p.z,pad.color,1,masks);
+      for(let i=1;i+1<points.length;i++)indices.push(at,at+i,at+i+1);
+    });
+  }
   for(const decal of c.roadDecals??[])drawDecal(decal,false);
   for(const decal of legacyRoadPaint(bounds.x0,bounds.z0,bounds.x1,bounds.z1))drawDecal(decal,true);
   if(district) {

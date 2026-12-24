@@ -100,6 +100,7 @@ export interface Drop extends Point {
   type: string;
   id?: string;
 }
+export type CityPaving = Point & {w:number;d:number;height:number;color:number;turf:boolean};
 export type RoadDecal = Point & {width:number;length:number;angle:number;color:number;paint:boolean};
 export interface Chunk {
   // Procedural values shared by ground, vegetation and water. Mutable ruts,
@@ -115,6 +116,7 @@ export interface Chunk {
   objects: Prop[];
   ground: number[][];
   roadDecals?:RoadDecal[];
+  cityPaving?:CityPaving[];
   legacyBridge?:import("./legacyBridgeVisual").BridgeCell[];
   batch?: VoxelBatch;
   dirty: boolean;

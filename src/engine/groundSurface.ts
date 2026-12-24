@@ -1,7 +1,7 @@
 import {naturalGroundRelief} from "../config/groundRelief";
 import {seedKey,fieldCell,fieldInCell,containsField,arable,fieldRidge,type Field} from "./scenery";
 import { introCampGround } from "./episodeLayout";
-import { sites, terrain, townDistrictAt } from "./region";
+import { sites, terrain, townDistrictAt, heights, cell } from "./region";
 import {sectorSpan} from "./villagePlan";
 import {civicEdgeClearance} from "./urbanPlan";
 import {infillInBounds,type Infill} from "./urbanInfill";
@@ -77,4 +77,19 @@ export function authoredGroundHeight(
     const field=containsField(fields.get(key),x,z);if(field)ridge=fieldRidge(field,x,z)*Math.min(1,(gap-7)/3);
   }
   return surfaceHeight(t,gap,camp,strip)+naturalGroundRelief(cachedKey,x,z,t,gap,camp,strip)+ridge;
+}
+
+const slopedPublicLots=new WeakMap<Infill,boolean>();
+/** Use the same undeformed grade for both owners of a split lot. Flat
+ * lots retain their cheap existing box; only raised peripheral ground
+ * needs a terrain-conforming surface. Cache by generated plot identity. */
+export function publicLotNeedsDrape(p:Infill){
+  const saved=slopedPublicLots.get(p);if(saved!==undefined)return saved;
+  let raised=false;
+  for(let x=Math.floor(p.x-p.w*.5);x<=Math.ceil(p.x+p.w*.5)&&!raised;x++)
+    for(let z=Math.floor(p.z-p.d*.5);z<=Math.ceil(p.z+p.d*.5);z++){
+      const h=heights.get(cell(x,z))??authoredGroundHeight(x,z);
+      if(Math.abs(h)>.085){raised=true;break;}
+    }
+  slopedPublicLots.set(p,raised);return raised;
 }
