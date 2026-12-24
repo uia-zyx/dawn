@@ -17,10 +17,11 @@ vi.mock("../src/systems/particles",()=>({burst:()=>{}}));
 vi.mock("../src/systems/audio",()=>({sound:()=>{}}));
 import {chunks,createChunk,resetWorldChunks,generatedCars,damage,destroyed,collected} from "../src/engine/world";
 import {world} from "../src/engine/state";
-import {generate,elevation,legacyRoadPaint,roadDistance} from "../src/engine/region";
+import {generate,elevation,legacyRoadPaint,roadDistance,cell,excavated} from "../src/engine/region";
 import {landscape} from "../src/engine/landscape";
 import {citySurface} from "../src/engine/urbanMaterials";
 import {drapeLegacyRoadDecal} from "../src/engine/roadCutGrid";
+import {legacyBridgeCells} from "../src/engine/legacyBridgeVisual";
 import type {RoadDecal} from "../src/engine/types";
 import {writeFileSync} from "node:fs";
 const footprint=(m:RoadDecal)=>{const a=Math.sin(m.angle),b=Math.cos(m.angle);return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>({x:m.x+u*m.width*.5*b+v*m.length*.5*a,z:m.z-u*m.width*.5*a+v*m.length*.5*b}));};
@@ -93,3 +94,37 @@ test('scarred decal clips to the same quarter-metre terrain triangles with no lo
  });
  expect(faces).toBeGreaterThan(10);expect(area).toBeCloseTo(mark.width*mark.length,10);
 });
+
+test('actual legacy bridge route paint follows the deck top and never covers an excavation',()=>{
+ world.seed='dawn';world.cars=[];world.drops=[];world.episode={step:3};world.floor=1;world.elapsed=9;
+ quality.low=false;resetWorldChunks();generatedCars.clear();damage.clear();destroyed.clear();collected.clear();generate('dawn');
+ const cx=Math.floor(-1001.41279/32),cz=Math.floor(-763/32);
+ for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)createChunk(i,j,true);
+ let paint=0,triangles=0,holeChecks=0;
+ for(const c of chunks.values()){
+  const deck=legacyBridgeCells(c.ground);if(!deck.length)continue;
+  landscape(c);const mesh=c.land as unknown as {geometry:{positions:number[];indices:number[]},attributes:Record<string,number[]>};
+  const {positions:p,indices:idx}=mesh.geometry,m=mesh.attributes.dawnSurface,bridge=new Set<number>();
+  const owns=(x:number,z:number)=>deck.some(a=>a.style!==0&&Math.abs(a.x-x)<=.5+1e-8&&Math.abs(a.z-z)<=.5+1e-8);
+  for(let i=0;i<p.length/3;i++)if(m[i*4+1]===citySurface.paint&&m[i*4+2]===1&&Math.abs(p[i*3+1]-.094)<1e-8){
+   expect(owns(p[i*3],p[i*3+2])).toBe(true);bridge.add(i);paint++;
+  }
+  let holeAt:{x:number;z:number}|undefined;
+  for(let i=0;i<idx.length;i+=3)if(bridge.has(idx[i])&&bridge.has(idx[i+1])&&bridge.has(idx[i+2])){
+   const a=idx[i]*3,b=idx[i+1]*3,d=idx[i+2]*3,x=(p[a]+p[b]+p[d])/3,z=(p[a+2]+p[b+2]+p[d+2])/3;
+   expect(owns(x,z)).toBe(true);triangles++;if(!holeAt)holeAt={x:Math.floor(x),z:Math.floor(z)};
+  }
+  if(holeAt){
+   const {x,z}=holeAt,id=cell(x,z);
+   // Select an actual deck interior under paint rather than a boundary-only
+   // vertex. Marking must not remain within the opened cell after rebuild.
+   const hole=deck.find(a=>cell(a.x,a.z)===id);if(!hole)continue;holeChecks++;
+   excavated.set(id,1);try{landscape(c);const newMesh=c.land as unknown as typeof mesh,q=newMesh.geometry.positions,n=newMesh.attributes.dawnSurface;
+    for(let i=0;i<q.length/3;i++)if(n[i*4+1]===citySurface.paint&&n[i*4+2]===1&&Math.abs(q[i*3+1]-.094)<1e-8)
+     expect(q[i*3]>x+1e-8&&q[i*3]<x+1-1e-8&&q[i*3+2]>z+1e-8&&q[i*3+2]<z+1-1e-8).toBe(false);
+   }finally{excavated.delete(id);}
+  }
+ }
+ expect(paint).toBeGreaterThan(30);expect(triangles).toBeGreaterThan(15);expect(holeChecks).toBeGreaterThan(0);
+ if(process.env.DAWN_BRIDGE_PAINT_OUTPUT)writeFileSync(process.env.DAWN_BRIDGE_PAINT_OUTPUT,JSON.stringify({paint,triangles,holeChecks}));resetWorldChunks();
+},180000);

@@ -115,6 +115,7 @@ export interface Chunk {
   objects: Prop[];
   ground: number[][];
   roadDecals?:RoadDecal[];
+  legacyBridge?:import("./legacyBridgeVisual").BridgeCell[];
   batch?: VoxelBatch;
   dirty: boolean;
   visualReady?: boolean;

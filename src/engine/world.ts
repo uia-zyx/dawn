@@ -1,4 +1,5 @@
 import {legacyBridgeStyle} from "./river";
+import {buildLegacyBridgeVisual,type BridgeStyle} from "./legacyBridgeVisual";
 import {parkLampAge,streetLens} from "./streetFixture";
 import {dropUnownedCorners} from "./chunkEviction";
 import {streetPockets,pocketOverlaps,type StreetPocket} from "./urbanStreetLife";
@@ -37,6 +38,7 @@ import {
   cell,
   heights,
   terrain,
+  roadDistance,
   elevation,
   excavated,
   sites,
@@ -209,8 +211,10 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
       if (river) {
         if (district && t.surface) continue; // city decking is in the continuous terrain mesh
         if (road) {
+          const bridgeFrom=chunk.ground.length;
           const style = legacyBridgeStyle(x,z);
           const deck = [0x936a49, 0x646e73, 0x89857a][style] + tint;
+          (chunk.legacyBridge??=[]).push({x,z,style:style as BridgeStyle,color:deck});
           if (t.road > 2.8 && style === 1) {
             ground(x, 1.18, z, 0.93, 0.12, 0.93, 0x883729);
             if ((i + j) % 4 === 0)
@@ -241,6 +245,9 @@ export function createChunk(cx: number, cz: number, deferVisual=false) {
               ground(x, 0.65, z, 0.25, 1.1, 0.25, 0x474852);
           } else if (t.road < 0.55 && style !== 0)
             ground(x, 0.09, z, 0.5, 0.03, 0.5, 0xeacc8b);
+          // Keep the legacy records for the compatibility canvas/minimap;
+          // the native WebGL batch uses their actual occupied cell union.
+          for(let n=bridgeFrom;n<chunk.ground.length;n++)chunk.ground[n][7]=style+1;
         }
         continue;
       }
@@ -791,11 +798,18 @@ export function rebuildChunk(chunk: Chunk) {
   batch.begin();
 
   batch.offset = 0;
-  for (const [x, y, z, w, h, d, c] of chunk.ground) {
+  for (const [x, y, z, w, h, d, c, bridge] of chunk.ground) {
     const cut = excavated.get(cell(x, z)) ?? 0;
-    if (h === 3.2 || cut || (w<=.17&&d<=.17&&grassMark(collected,cell(x,z))==="ash")) continue;
+    if (bridge || h === 3.2 || cut || (w<=.17&&d<=.17&&grassMark(collected,cell(x,z))==="ash")) continue;
     batch.box(x, y - cut, z, w, h, d, c);
   }
+  const bridge=chunk.legacyBridge??[];
+  if(bridge.length)for(const p of buildLegacyBridgeVisual(bridge,(x,z)=>{
+    const i=Math.floor(x)-chunk.x0,j=Math.floor(z)-chunk.z0;
+    const road=i>=0&&i<32&&j>=0&&j<32?chunk.groundSamples[i*32+j]?.road:undefined;
+    const start=Math.abs(x-route[0].x)<5&&Math.abs(z-route[0].z-6)<12;
+    return !start&&(road??roadDistance(x,z))>3.6;
+  },(x,z)=>excavated.has(cell(x,z))))batch.box(p.x,p.y,p.z,p.w,p.h,p.d,p.color,0,0,0,p.surface);
   if(world.episode&&world.episode.step>=2&&episodeMap){
     const c=episodeMap.center, wx=c.x-14,wz=c.z-9;
     // The clinic has a real floor and visible board joints rather than bare soil.

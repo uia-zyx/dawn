@@ -204,13 +204,16 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
   }
   // Road paint and its old asphalt wear patches belong to the existing
   // terrain mesh, with the exact same triangle interpolation and mutable
-  // grooves. Urban street slabs, markings and bridges keep their own path.
+  // grooves. Urban street slabs and bridges keep their own path; legacy
+  // solid decks continue the same route dashes at their existing deck top.
+  const bridgeDeck=new Map((c.legacyBridge??[]).map(p=>[cell(p.x,p.z),p.style]));
   const drawDecal=(decal:RoadDecal,legacy:boolean)=>{
     const a=Math.sin(decal.angle),b=Math.cos(decal.angle),w=decal.width*.5,l=decal.length*.5;
     const poly=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>({x:decal.x+u*w*b+v*l*a,z:decal.z-u*w*a+v*l*b}));
     drapeLegacyRoadDecal(poly,bounds,cuts,(points,x,z)=>{
-      const t=c.groundSamples[(x-c.x0)*32+z-c.z0];if(!t||t.edge<0||excavated.has(cell(x,z)))return;
-      if(legacy){
+      const t=c.groundSamples[(x-c.x0)*32+z-c.z0],bridge=legacy&&t&&t.edge<0?bridgeDeck.get(cell(x,z)):undefined;
+      if(!t||(t.edge<0&&(bridge===undefined||bridge===0))||excavated.has(cell(x,z)))return;
+      if(legacy&&bridge===undefined){
         if(t.road>=3.6||t.surface||t.campPath||atBuilding({x:x+.5,z:z+.5})||insideInfill(x+.5,z+.5)||
           plots.some(p=>p.kind===0&&Math.abs(x+.5-p.x-14)<4&&Math.abs(z+.5-p.z)<35&&t.edge>.6))return;
       }
@@ -220,7 +223,7 @@ export function landscape(c: Chunk, tracksOnly=false, updateTrackPlants=true) {
         const [,wear]=tireTrackAt(p.x,p.z);
         const color=decal.paint?mixSurface(decal.color,0x77736a,Math.min(.7,wear*.8)):decal.color;
         // 9–14 mm above the actual rendered terrain, not a 55 mm tall cube.
-        vertex(p.x,elevation(p.x,p.z)-.025+(decal.paint?.014:.009),p.z,color,1,masks);
+        vertex(p.x,bridge===undefined?elevation(p.x,p.z)-.025+(decal.paint?.014:.009):.094,p.z,color,1,masks);
       }
       for(let i=1;i+1<points.length;i++)indices.push(at,at+i,at+i+1);
     });
