@@ -3,6 +3,7 @@ import {seedKey,fieldCell,fieldInCell,containsField,arable,fieldRidge,type Field
 import { introCampGround } from "./episodeLayout";
 import { sites, terrain, townDistrictAt } from "./region";
 import {sectorSpan} from "./villagePlan";
+import {civicEdgeClearance} from "./urbanPlan";
 import {infillInBounds,type Infill} from "./urbanInfill";
 import {presentInfill} from "./infillPresence";
 import { world } from "./state";
@@ -57,6 +58,14 @@ export function authoredGroundHeight(
       const d=Math.max(Math.abs(p.x-x)-p.w*.5,Math.abs(p.z-z)-p.d*.5);
       if(d<gap)gap=d;
     }
+  }
+  // A true paved metro block used to meet an omitted neighbouring block
+  // at a binary height boundary. Feather the natural side only; the flat
+  // civic deck, authored foundations, road beds, parks and wetlands retain
+  // their existing geometry and the same rendering/physics lattice.
+  if(gap>4&&!strip&&t.urban&&!t.surface&&t.edge>2&&t.road>4.2&&t.h>0){
+    const district=townDistrictAt(x,z);
+    if(district)gap=Math.min(gap,civicEdgeClearance(district,x,z,limit-4)+4);
   }
   const camp =
     world.episode && world.episode.step >= 2 ? introCampGround(x, z) : 0;

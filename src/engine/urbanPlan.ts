@@ -190,6 +190,25 @@ export function localCityRoadDistance(x:number,z:number,index:Map<string,CityStr
 export function cityBlockAt(plan:CityPlan,x:number,z:number) {
   return plan.blocks[dot(Math.floor((x-plan.hub.x)/plan.step),Math.floor((z-plan.hub.z)/plan.step))];
 }
+/** Distance outside an existing metro block's paved border. The current
+ * missing block and only immediately adjacent grid cells are considered;
+ * no extra terrain/noise/road queries or broad feature scans. Deliberately
+ * unpaved parts of an existing block and all town wetland rules stay intact. */
+export function civicEdgeClearance(plan:Pick<CityPlan,"kind"|"hub"|"step"|"blocks">,x:number,z:number,width:number){
+  if(plan.kind!=="metro"||width<=0)return Infinity;
+  const step=plan.step,limit=Math.min(width,step),u=x-plan.hub.x,v=z-plan.hub.z;
+  const i=Math.floor(u/step),j=Math.floor(v/step);
+  if(plan.blocks[dot(i,j)])return Infinity;
+  const dx=u-i*step,dz=v-j*step;
+  const left=dx<limit?-1:0,right=step-dx<limit?1:0;
+  const north=dz<limit?-1:0,south=step-dz<limit?1:0;
+  let nearest=Infinity;
+  for(let a=left;a<=right;a++)for(let b=north;b<=south;b++){
+    if(a===0&&b===0||!plan.blocks[dot(i+a,j+b)])continue;
+    nearest=Math.min(nearest,Math.max(a<0?dx:a>0?step-dx:0,b<0?dz:b>0?step-dz:0));
+  }
+  return nearest;
+}
 export function cityPark(plan:CityPlan,x:number,z:number){
   const park=cityBlockAt(plan,x,z)?.park;
   return park&&Math.max(Math.abs(x-park.x),Math.abs(z-park.z))<=park.radius?park:undefined;
