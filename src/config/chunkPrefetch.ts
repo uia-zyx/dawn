@@ -14,9 +14,14 @@ export function nextBoundarySeconds(x:number,z:number,vx:number,vz:number,size=3
 export function approachingChunks(x:number,z:number,vx:number,vz:number,size=32){
   const speed=Math.hypot(vx,vz);
   if(speed<.5)return [];
-  const horizon=Math.min(size-.1,Math.max(21,speed*2.5))/speed;
+  // Fast diagonal travel may cover more than one tile width along its path
+  // while crossing only one boundary per axis. Cap the predicted cell, not
+  // length, so fast diagonal motion gets the whole 2.5s preparation window
+  // without requesting any second ring or exceeding the same six extras.
+  const horizon=Math.max(21,speed*2.5)/speed;
   const cx=Math.floor(x/size),cz=Math.floor(z/size);
-  const nx=Math.floor((x+vx*horizon)/size),nz=Math.floor((z+vz*horizon)/size);
+  const nx=Math.max(cx-1,Math.min(cx+1,Math.floor((x+vx*horizon)/size)));
+  const nz=Math.max(cz-1,Math.min(cz+1,Math.floor((z+vz*horizon)/size)));
   if(nx===cx&&nz===cz)return [];
   const result:{x:number;z:number}[]=[];
   const edges:{t:number;x:number;z:number}[]=[];
@@ -38,7 +43,7 @@ export function approachingChunks(x:number,z:number,vx:number,vz:number,size=32)
 /** Never starve optional streaming during consistently slow render frames.
  * A single stage per display frame; urgent deadlines override cooldown. */
 export function streamWorkDue(fast:boolean,since:number,seconds:number){
-  return since<0||seconds<.7||since>=(fast?.075:.2);
+  return since<0||seconds<.7||since+1e-6>=(fast?.075:.2);
 }
 
 /** The collision ring is mandatory. A chunk outside it can survive an edge

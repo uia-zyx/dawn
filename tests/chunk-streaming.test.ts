@@ -22,6 +22,8 @@ test("negative reverse travel and stopped motion have sensible deadlines",()=>{
 test("slow frames cannot starve the optional stages",()=>{
   expect(streamWorkDue(false,.01,2)).toBe(false);
   expect(streamWorkDue(false,.21,2)).toBe(true);
+  expect(streamWorkDue(false,.2-1e-12,2)).toBe(true);
+  expect(streamWorkDue(false,.19,2)).toBe(false);
   expect(streamWorkDue(false,.01,.5)).toBe(true);
   expect(streamWorkDue(true,.08,2)).toBe(true);
 });
@@ -67,4 +69,17 @@ test("straight and diagonal ring retention is bounded on thousands of positive/n
   expect(trim(active,cx,cz,[])).toEqual(ring(cx,cz));
  }
  expect(max).toBe(15);
+},30000);
+
+
+test("fast diagonal lookahead starts early while retaining exactly one grid neighbour per axis",()=>{
+ const prepared=approachingChunks(2.1,2.1,16,16);
+ expect(prepared).toHaveLength(6);
+ expect(prepared.some(p=>p.x===2&&p.z===2)).toBe(true);
+ expect(prepared.every(p=>Math.max(Math.abs(p.x),Math.abs(p.z))<=2)).toBe(true);
+ const negative=approachingChunks(-2.1,-2.1,-16,-16);
+ expect(negative).toHaveLength(6);
+ expect(negative.some(p=>p.x===-3&&p.z===-3)).toBe(true);
+ // A long diagonal path never asks for a second predicted centre.
+ expect(approachingChunks(31,31,16,16).every(p=>p.x<=2&&p.z<=2)).toBe(true);
 });
