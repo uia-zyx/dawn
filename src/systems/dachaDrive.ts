@@ -1,6 +1,6 @@
 import {
   approachCrossing,
-  dachaCrashWreck, dachaUnavailable,
+  dachaCrashWreck, dachaUnavailable, dachaGuidance,
   projectDrive,
   roadCrashContact,
 } from "../config/dachaDrive";
@@ -34,24 +34,27 @@ export function ensureDachaCar() {
 export function dachaGoal() {
   const map = active();
   if (!map) return;
-  const car = tripCar(),
-    seated = !!car && car === w.player.car;
+  const car = tripCar(),seated=!!car&&car===w.player.car;
+  const guide=dachaGuidance(car,seated,w.episode?.driveImpact!==undefined);
   return {
     ...map.goals[1],
-    ...(seated ? map.drive.exit : (car ?? map.drive.park)),
-    place: seated ? "Дорога на дачу" : "Машина у обочины",
-    title: "Поездка на дачу",
-    hint: car && dachaUnavailable(car) ? "Машина повреждена. Отойдите от огня; если поездка остановилась, воспользуйтесь журналом [J]." : seated
-      ? "Езжайте по полосе к выезду: [W] газ, [A/D] руль, [Пробел] тормоз. Следите за перекрёстком."
-      : "Подойдите к синей машине и сядьте за руль [E].",
+    ...(guide.traveling ? map.drive.exit : (car ?? map.drive.park)),
+    place:guide.place,
+    title:"Поездка на дачу",
+    hint:guide.hint,
   };
 }
 
+export function dachaContactHint(){
+  const car=tripCar();
+  return dachaGuidance(car,!!car&&car===w.player.car,w.episode?.driveImpact!==undefined).contact;
+}
+
 export function dachaPath() {
-  const map = active();
-  if (!map || !w.player.car || w.player.car !== tripCar()) return;
-  const { park, exit } = map.drive;
-  return [park, exit];
+  const map=active(),car=tripCar();
+  if(!map||!car||car!==w.player.car||dachaUnavailable(car)||w.episode?.driveImpact!==undefined)return;
+  const {park,exit}=map.drive;
+  return [park,exit];
 }
 
 export function dachaPrompt() {
@@ -79,7 +82,7 @@ export function dachaInteract() {
   if (w.floor !== 1 || w.lift || w.player.car || dist(w.player, car) >= 3.7)
     return false;
   if (dachaUnavailable(car)) {
-    notify("Машина не на ходу. В журнале [J] можно продолжить сюжет или вернуть машину.");
+    notify(dachaGuidance(car,false).contact);
     return true;
   }
   Object.assign(w.player, {

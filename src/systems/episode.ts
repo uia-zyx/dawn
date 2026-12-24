@@ -1,4 +1,4 @@
-import { dachaGoal, dachaPath, ensureDachaCar, recoverDachaCar, updateDachaDrive } from "./dachaDrive";
+import { dachaGoal, dachaPath, dachaContactHint, ensureDachaCar, recoverDachaCar, updateDachaDrive } from "./dachaDrive";
 import { meetStoryPet,petJournalActions } from "./petStory";
 import { leavingCamp } from "../config/petStory";
 import { activateCampBasin } from "../engine/region";
@@ -386,7 +386,7 @@ export function episodeContact() {
   if (!g || !e) return false;
   const stage = e.step;
   if(stage===1){
-    notify(w.player.car ? "Езжайте к выезду из города" : "Подойдите к синей машине и сядьте [E]");
+    notify(dachaContactHint());
     return true;
   }
   if (

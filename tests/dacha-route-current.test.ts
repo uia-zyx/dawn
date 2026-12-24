@@ -1,0 +1,41 @@
+import {expect,test,vi} from "vitest";
+const quality=vi.hoisted(()=>({low:false}));
+vi.mock("../src/engine/render",()=>({camera:{orthoRight:12,orthoTop:10},get lowPower(){return quality.low;},VoxelBatch:class{constructor(){throw Error("unexpected voxel rebuild");}}}));
+vi.mock("../src/engine/landscape",()=>({landscape:()=>{throw Error("unexpected landscape rebuild");},syncStoneMeshes:()=>{throw Error("unexpected stone rebuild");}}));
+vi.mock("../src/engine/water",()=>({surface:()=>{throw Error("unexpected water rebuild");}}));
+vi.mock("../src/engine/plantLayer",()=>({disposePlants:()=>{},plantVisibility:()=>{},rebuildPlants:()=>{throw Error("unexpected plant rebuild");}}));
+vi.mock("../src/engine/doorView",()=>({drawDoorFrame:()=>{}}));
+vi.mock("../src/systems/vehicles",()=>({createCar:()=>({})}));
+vi.mock("../src/systems/cityLife",()=>({cityDrivers:[]}));
+vi.mock("../src/systems/search",()=>({collect:()=>{}}));
+vi.mock("../src/systems/hud",()=>({notify:()=>{}}));
+vi.mock("../src/systems/particles",()=>({burst:()=>{}}));
+vi.mock("../src/systems/audio",()=>({sound:()=>{}}));
+import {chunks,createChunk,resetWorldChunks,generatedCars,damage,destroyed,collected} from "../src/engine/world";
+import {world} from "../src/engine/state";
+import {generate} from "../src/engine/region";
+import {obstacleAt,vehicleWorldContact} from "../src/engine/collision";
+import type {Car} from "../src/engine/types";
+import {planEpisode} from "../src/engine/episodeLayout";
+test("dacha current parking and route physical obstacle audit",()=>{
+ const results=[];
+ for(const seed of ["dawn","winter","north","Аврора","6","bridge","holiday"]){
+  resetWorldChunks();generatedCars.clear();damage.clear();destroyed.clear();collected.clear();world.seed=seed;world.cars=[];world.drops=[];world.episode={step:1};generate(seed);
+  const {drive}=planEpisode(seed),{park,road,junction,cross}=drive;
+  const recovery={x:park.x+road.z*2.7,z:park.z-road.x*2.7};
+  const minX=Math.floor((Math.min(park.x,junction.x)-30)/32), maxX=Math.floor((Math.max(park.x,junction.x)+30)/32);
+  const minZ=Math.floor((Math.min(park.z,junction.z)-30)/32), maxZ=Math.floor((Math.max(park.z,junction.z)+30)/32);
+  for(let cx=minX;cx<=maxX;cx++)for(let cz=minZ;cz<=maxZ;cz++)createChunk(cx,cz,true);
+  const car={style:"sedan",x:park.x,z:park.z,angle:drive.angle,speed:0,vx:0,vz:0,hp:160} as Car;
+  const length=(junction.x-park.x)*road.x+(junction.z-park.z)*road.z;
+  const lane=vehicleWorldContact(car,road.x*(length+6),road.z*(length+6));
+  const van={style:"van",x:junction.x+cross.x*10.8-cross.z*1.25,z:junction.z+cross.z*10.8+cross.x*1.25,angle:Math.atan2(-cross.x,-cross.z),hp:160} as Car;
+  const vanLane=vehicleWorldContact(van,-cross.x*16,-cross.z*16);
+  const blocked=obstacleAt(recovery.x,recovery.z,.4,1);
+  results.push({seed,park,recovery,blocked:blocked&&{id:blocked.id,type:blocked.type},lane:lane&&{id:lane.prop.id,time:lane.contact.time},vanLane:vanLane&&{id:vanLane.prop.id,time:vanLane.contact.time},objects:[...chunks.values()].reduce((n,c)=>n+c.objects.length,0)});
+ }
+ console.log("DACHA_COLLISIONS",JSON.stringify(results));
+ expect(results.length).toBe(7);
+ expect(results.every(r=>!r.blocked&&!r.lane&&!r.vanLane)).toBe(true);
+ resetWorldChunks();
+},120000);

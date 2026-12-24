@@ -193,3 +193,24 @@ export function dachaUnavailable(car:DachaCondition) {
   return dachaCrashWreck(car) || car.fuel<=0 || (car.waterlog??0)>.86 ||
     car.wreckKind==="flooded";
 }
+
+/** One description drives the objective, map route and Q/E guidance.
+ * A stalled car remains the target instead of a distant unreachable exit. */
+export function dachaGuidance(car:DachaCondition|undefined,seated:boolean,impact=false){
+  if(impact)return {traveling:false,place:"Авария",hint:"Авария уже произошла. Продолжение сюжета.",contact:"Авария уже произошла. Продолжение сюжета."};
+  if(car&&dachaUnavailable(car)){
+    const reason=(car.fire??0)>0?"Машина горит.":dachaCrashWreck(car)?"Машина разбита.":
+      (car.waterlog??0)>.86||car.wreckKind==="flooded"?"Двигатель залит.":"Топливо закончилось.";
+    const hint=reason+" "+(seated?"[E] выйдите из машины. ":(car.fire??0)>0?"Отойдите от огня. ":"")+"[J] верните машину на парковку или продолжите сюжет.";
+    return {traveling:false,place:"Машина не на ходу",hint,contact:hint};
+  }
+  return seated?{
+    traveling:true,place:"Дорога на дачу",
+    hint:"Езжайте по полосе к выезду: [W] газ, [A/D] руль, [Пробел] тормоз. Следите за перекрёстком.",
+    contact:"Езжайте к выезду из города",
+  }:{
+    traveling:false,place:"Машина у обочины",
+    hint:"Подойдите к синей машине и сядьте за руль [E].",
+    contact:"Подойдите к синей машине и сядьте [E]",
+  };
+}
