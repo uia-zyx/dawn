@@ -1,3 +1,4 @@
+import {nearbyExploration} from "./exploration";
 import {doorProgress,occupiedDoor} from "../engine/doorState";
 import { nearbyCityChatter } from "./cityLife";
 import { dachaInteract } from "./dachaDrive";
@@ -34,6 +35,8 @@ export function interact() {
   if (dachaInteract()) return;
   const action = disarmed()?undefined:nearbyAction();
   if (action) return action.run();
+  const discovery=nearbyExploration();
+  if(discovery)return discovery.run();
   const door = nearDoor();
   const person = nearbyPerson();
   if (w.floor > 1) return person ? speak(person) : notify("Спуститесь на первый этаж по лестнице");

@@ -1,3 +1,5 @@
+import {bearing} from "../config/exploration";
+import {nearbyExploration} from "../systems/exploration";
 import {toggleFlashlight} from "../systems/flashlight";
 import {walkMode} from "../systems/walkControls";
 import {readMobileDevice} from "../config/mobile";
@@ -99,7 +101,7 @@ export function Hud() {
     roof = sheltered();
   const pressure = !pE ? dangerAt(p) : undefined;
   const person = nearbyPerson(),
-    action = disarmed() ? undefined : nearbyAction(),
+    action = (disarmed() ? undefined : nearbyAction())??nearbyExploration(),
     door = nearDoor();
   const ground = terrain(p.x, p.z);
   const biome = habitatLabel[habitat(ground)];
@@ -198,7 +200,7 @@ export function Hud() {
         <div id="score">
           <div id="wave" data-world-x={g?.x} data-world-z={g?.z}>
             {g
-              ? g.place + " · " + formatDistance(range)
+              ? g.place + " · " + formatDistance(range) + (range>4?" · "+bearing(p,g):"")
               : w.ending || "ВЫЖИВАНИЕ"}
           </div>
           <div id="kills">

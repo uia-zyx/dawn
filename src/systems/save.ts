@@ -128,6 +128,7 @@ export function save(checkpointOnly=false) {
       tireTracks: tireTrackRecords(),
       ruts: [...ruts].map(([key,depth])=>[key,Number(depth.toFixed(3))]),
       seen: world.seen,
+      discoveries:world.discoveries,
       cache: world.cache,
       rawWater: world.rawWater,
       fish: world.fish,
@@ -234,6 +235,7 @@ export function restore(s: Snapshot) {
   world.pendingScene=readPendingScene(s.pendingScene,s);
   s.damage.forEach(([id, hp]) => damage.set(id, hp));
   world.seen = s.seen;
+  world.discoveries=s.discoveries;
   world.cache = s.cache;
   world.rawWater = s.rawWater;
   world.fish = s.fish;

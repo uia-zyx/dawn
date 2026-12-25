@@ -29,6 +29,7 @@ function Receiver({ puzzle, pass }: { puzzle: RadioPuzzle } & Pass) {
   return (
     <div className="receiver">
       <div className="field-channel">
+        <small aria-hidden="true">ПРИЁМНИК · УКВ</small>
         <output>{frequencyText(value)}</output>
         <span>МГц</span>
         <meter min={0} max={100} value={strength} aria-label="Сила сигнала" />
@@ -54,6 +55,9 @@ function Receiver({ puzzle, pass }: { puzzle: RadioPuzzle } & Pass) {
               onChange={(e) => seek(Number(e.target.value))}
             />
           </label>
+          <div className="receiver-scale" aria-hidden="true">
+            <span>82,4</span><span>88</span><span>94</span><span>100</span><span>106</span>
+          </div>
           <div className="field-actions">
             {[
               [-10, "−1 МГц"],

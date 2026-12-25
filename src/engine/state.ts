@@ -1,3 +1,4 @@
+import type {Discovery} from "../config/exploration";
 import type { PetDog } from "../config/animals";
 import type { BrushCell } from "../config/brushSpread";
 import type { PendingScene } from "../config/pendingScene";
@@ -20,6 +21,7 @@ export const world = {
   front: 0,
   air: 12,
   seen: [] as number[],
+  discoveries:[] as Discovery[],
   cache: false,
   rawWater: 0,
   fish: 0,

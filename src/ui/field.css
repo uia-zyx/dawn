@@ -120,3 +120,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+.receiver-scale {
+  display:flex;
+  justify-content:space-between;
+  color:#aec6bb;
+  font-variant-numeric:tabular-nums;
+  font-size:.72rem;
+  padding:0 .25rem;
+  margin:-.15rem 0 .45rem;
+}

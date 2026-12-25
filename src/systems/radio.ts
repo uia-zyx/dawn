@@ -1,3 +1,5 @@
+import {bearing} from "../config/exploration";
+import {explorationJournal} from "./exploration";
 import { allCars, parkedCars } from "./entityStream";
 import { petJournalActions } from "./petStory";
 import { finalChallenge, legacyChallenge } from "../config/fieldChallenges";
@@ -66,7 +68,7 @@ export function journal() {
           g.place +
           " · " +
           formatDistance(dist(world.player, g)) +
-          "\nЖёлтая метка показывает текущее действие. Используйте E у полевого объекта или Q у метки. Обход полевой работы не выбирает исход за вас."
+          "\nНаправление: "+bearing(world.player,g)+". Ищите описанные ориентиры у дороги. У полевого объекта нажмите E; у сюжетного поста — Q. Обход полевой работы не выбирает исход за вас."
         : endings[world.ending] ||
           "Исследуйте районы с разной плотностью заражённых. В этом режиме прогресс кампании сохраняется отдельно.") +
       "\n\n" +
@@ -78,6 +80,7 @@ export function journal() {
         .join("\n"),
     [
       ["Вернуться", resumeGame],
+      ["Полевая тетрадь · "+world.discoveries.length,()=>explorationJournal(journal)],
       ...petJournalActions(journal),
       ...(m?expeditionActions(m,journal):[]),
       ...(!world.survival
@@ -138,7 +141,7 @@ export function contact() {
   if (!g) return journal();
   if (dist(world.player, g) > 3)
     return notify(
-      "Подойдите к маяку · " + formatDistance(dist(world.player, g)),
+      "Дальше: " + g.place + " · " + bearing(world.player,g) + " · " + formatDistance(dist(world.player, g)),
     );
   if (world.floor !== 1 || world.lift)
     return notify("Спуститесь на уровень дороги");

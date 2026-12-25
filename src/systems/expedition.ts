@@ -96,7 +96,7 @@ export function journalSummary(m: Mission) {
           `Последствие: ${w.journey.choices[n - 1] ? last.resultA : last.resultB}`,
         ]
       : []),
-    "М → «Маршрут» показывает путь. Голубая метка мини-карты ведёт по дороге; жёлтая показывает сюжетную цель.",
+    "М → «Маршрут» показывает путь. Сверяйте ориентиры, расстояние и направление; тонкий круг мини-карты отмечает район цели.",
   ].join("\n") + [last && operationJournal(last),operationJournal(m)].filter(Boolean).map(s=>"\n\n"+s).join("") + roadStoryJournal();
 }
 export function provision(m?: Mission, shared = true) {
