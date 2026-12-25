@@ -1,3 +1,5 @@
+import {drawExplorationProps} from "../systems/exploration";
+import {drawShortwave} from "./shortwave";
 import { operationTarget } from "../systems/fieldOperations";
 import { nearbyRoadStory } from "../systems/roadStories";
 import { localGuide } from "../config/cityGuide";
@@ -186,11 +188,11 @@ export function marker() {
   const k = Math.min(2.1, 70 / Math.max(1, Math.abs(dx), Math.abs(dz)));
   ctx.save();
   ctx.translate(80 + dx * k * (world.zone === 4 ? -1 : 1), 80 + dz * k);
-  ctx.rotate(Math.PI / 4);
-  ctx.fillStyle = "#ffbe36";
-  ctx.fillRect(-5, -5, 10, 10);
-  ctx.strokeStyle = "#181411";
-  ctx.strokeRect(-5, -5, 10, 10);
+  ctx.strokeStyle="#bde3dc";
+  ctx.lineWidth=1.6;
+  ctx.beginPath();
+  ctx.arc(0,0,3.8,0,Math.PI*2);
+  ctx.stroke();
   ctx.restore();
   const side=nearbyRoadStory(39);
   if(side){
@@ -218,11 +220,12 @@ function storyBeacon(){
     dynamic.box(x,.29,z,.74,.58,.51,color);
     dynamic.box(x,.59,z,.79,.07,.55,0x505854);
     dynamic.box(x,.635,z,.35,.025,.07,edge);
-    if(s.prop==="radio")dynamic.box(x-.28,.93,z,.044,.66,.05,0x8e998a);
+    if(s.prop==="radio"){dynamic.offset=before;drawShortwave(x,z,.72,true);return;}
   }
   dynamic.offset=before;
 }
 export function beacon() {
+  drawExplorationProps();
   storyBeacon();
   const g = goal();
   if (!g || dist(g, world.player) > 38) return;
@@ -231,20 +234,6 @@ export function beacon() {
   dynamic.offset += Math.max(0, elevation(x, z));
   const office = activeOfficePoint();
   if (office) {
-    const n = 1.09 + 0.13 * Math.sin(world.elapsed * 2.7);
-    for (let i = 0; i < 16; i++) {
-      const angle = (Math.PI * i) / 8;
-      dynamic.box(
-        x + Math.sin(angle) * n,
-        0.055,
-        z + Math.cos(angle) * n,
-        0.32,
-        0.045,
-        0.1,
-        0x84e7be,
-        angle,
-      );
-    }
     if (office.interior) {
       dynamic.box(x + 0.96, 0.58, z - 0.61, 0.78, 1.14, 0.86, 0x665643);
       dynamic.box(x + 0.94, 1.2, z - 0.55, 0.82, 0.13, 0.86, 0x776853);
@@ -259,7 +248,6 @@ export function beacon() {
     return;
   }
 
-  const gold = 0xffbc28;
   const m = mission();
   if (m) {
     const y = 0.1,
@@ -293,19 +281,6 @@ export function beacon() {
       dynamic.box(x + 2.7, y + 1.84, z - 0.75, 0.67, 0.06, 0.058, 0x888173);
     }
   }
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8;
-    dynamic.box(
-      x + 1.6 * Math.sin(a),
-      0.16,
-      z + 1.6 * Math.cos(a),
-      0.46,
-      0.06,
-      0.12,
-      gold,
-      a,
-    );
-  }
   if ("trace" in g && g.trace) {
     // Separate evidence stash: clothing, paper tag and dust on a low crate.
     dynamic.box(x, 0.12, z, 1.56, 0.1, 0.95, 0x554435, 0.15);
@@ -325,21 +300,9 @@ export function beacon() {
         0.15,
       );
   } else {
-    dynamic.box(x, 0.46, z, 1.3, 0.9, 0.7, 0x443f32);
-    dynamic.box(x, 0.73, z + 0.36, 1, 0.2, 0.04, gold);
-    dynamic.box(x - 0.48, 1.52, z, 0.05, 1.3, 0.05, 0x333333);
+    dynamic.offset = before;
+    drawShortwave(x,z,.80,true);
+    return;
   }
-  const y = 2.7 + 0.17 * Math.sin(world.elapsed * 3);
-  for (let i = -3; i <= 3; i++)
-    dynamic.box(
-      x,
-      y + i * 0.14,
-      z,
-      0.14 * (4 - Math.abs(i)),
-      0.15,
-      0.14 * (4 - Math.abs(i)),
-      gold,
-      world.elapsed,
-    );
-  dynamic.offset = before;
+  dynamic.offset=before;
 }

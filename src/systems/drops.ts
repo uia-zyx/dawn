@@ -1,4 +1,4 @@
-import {announcePickup} from "../ui/store";
+import {announcePickup} from "./lootFeedback";
 import { weapons } from "../config/weapons";
 import { dist } from "../engine/math";
 import { collected } from "../engine/world";

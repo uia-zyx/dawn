@@ -285,7 +285,7 @@ export function enterEpisodeJournal() {
       (officeIndex() + 1) +
       " из " +
       officeStops.length +
-      "\nНа мини-карте голубая метка ведёт по дороге, жёлтая показывает место задачи.\n\n"
+      "\nНа мини-карте голубая линия ведёт по дороге, тонкий круг отмечает район задачи.\n\n"
     : "";
   const actions:Action[]=[["Вернуться", resumeGame], ...commuteActions(), ...petJournalActions(enterEpisodeJournal)];
   if (w.episode?.step===1 && w.episode.driveImpact===undefined) actions.push([

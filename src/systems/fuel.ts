@@ -1,4 +1,4 @@
-import {announcePickup} from "../ui/store";
+import {announcePickup} from "./lootFeedback";
 import { waterDepth } from "../engine/river";
 import type { Car } from "../engine/types";
 import {transferFuel, fuelReserveLimit, tankLiters, spendFuel, wreckFuelRemaining, recordWreckFuel} from "../config/fuelTransfer";

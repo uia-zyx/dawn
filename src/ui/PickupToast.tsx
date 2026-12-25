@@ -1,21 +1,23 @@
-import {useEffect} from "react";
+import {useEffect,useSyncExternalStore} from "react";
+import {clearPickup,getPickup,subscribePickup} from "../systems/lootFeedback";
 import {useUI} from "./store";
 import {inventoryItems,itemAmount} from "../config/inventoryItems";
 import {ItemIcon} from "./ItemIcon";
 import "./inventory.css";
 
 export function PickupToast(){
-  const pickup=useUI(s=>s.pickup);
+  const pickup=useSyncExternalStore(subscribePickup,getPickup,getPickup);
   const menu=useUI(s=>s.menu);
   const film=useUI(s=>s.film);
   useEffect(()=>{
     if(!pickup)return;
     const token=pickup.serial;
     const timer=setTimeout(()=>{
-      if(useUI.getState().pickup?.serial===token)useUI.setState({pickup:undefined});
+      clearPickup(token);
     },3600);
     return ()=>clearTimeout(timer);
   },[pickup?.serial]);
+  useEffect(()=>{if(menu)clearPickup();},[menu]);
   if(!pickup||menu||film)return null;
   return <aside className="pickup-toast" role="status" aria-label="Получено" aria-live="polite">
     <div className="pickup-heading"><span>В РЮКЗАКЕ</span><small>Получено</small></div>

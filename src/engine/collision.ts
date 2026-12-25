@@ -1,4 +1,4 @@
-import {announcePickup} from "../ui/store";
+import {announcePickup} from "../systems/lootFeedback";
 import {collisionCandidates,collisionBoundsCandidates,invalidateObstacleIndex} from "./obstacleIndex";
 import {doorBlocks,doorLeaf,doorPosts} from "./doorGeometry";
 import {doorProgress,doorSide} from "./doorState";

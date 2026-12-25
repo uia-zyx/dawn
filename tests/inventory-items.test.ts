@@ -32,3 +32,18 @@ test("detailed backpack and distinct pooled drop meshes use bounded geometry",()
     }
   }
 });
+
+import {announcePickup,clearPickup,getPickup,subscribePickup} from "../src/systems/lootFeedback";
+test("pickup event stream works without React, DOM or a game scene",()=>{
+  clearPickup();
+  let notifications=0;
+  const unsubscribe=subscribePickup(()=>notifications++);
+  announcePickup([{id:"med",count:1}]);
+  const first=getPickup()!;
+  announcePickup([{id:"med",count:1},{id:"wood",count:2}]);
+  clearPickup(first.serial);
+  expect(getPickup()?.items).toEqual([{id:"med",count:2},{id:"wood",count:2}]);
+  expect(notifications).toBe(2);
+  unsubscribe();clearPickup();
+  expect(notifications).toBe(2);
+});

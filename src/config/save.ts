@@ -56,6 +56,8 @@ const zombie = body.extend({
 export const schema = z.object({
   flashlight: flag.default(false),
   pet: point.extend({name:z.string().min(1).max(35),angle:num,step:num,hp:num.min(0).max(100),waiting:flag.default(false)}).optional(),
+  discoveries:z.array(point.extend({id:z.string().regex(/^-?\d+:-?\d+$/),kind:z.enum(["book","supply","signal","trail"]),
+    variant:z.int().min(0).max(3),destination:point,state:z.union([z.literal(0),z.literal(1),z.literal(2)])})).max(2048).default([]),
   seen: z.array(z.int().min(0).max(6)).default([]),
   cache: flag.default(false),
   rawWater: num.default(0),

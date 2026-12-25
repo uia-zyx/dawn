@@ -1,4 +1,4 @@
-import {mergePickups,type ItemId,type PickupItem} from "../config/inventoryItems";
+import type {ItemId} from "../config/inventoryItems";
 import type { ReactNode } from "react";
 import { create } from "zustand";
 import { world } from "../engine/state";
@@ -20,7 +20,6 @@ interface UI {
   modal: Modal | null;
   message: string;
   tick: number;
-  pickup?:{items:PickupItem[];serial:number};
 }
 export const useUI = create<UI>(() => ({
   menu: true,
@@ -41,14 +40,4 @@ export function show(
   world.mouseDown = world.queuedShot = false;
   for (const k in keys) keys[k] = false;
   useUI.setState({ modal: { title, body, buttons, form, desktop, variant } });
-}
-
-let pickupSerial=0;
-export function announcePickup(items:readonly PickupItem[]){
-  const added=mergePickups(items);
-  if(!added.length)return;
-  const prior=useUI.getState().pickup;
-  // Merge nearby sequential acquisitions (individual crate clicks, stacked drops).
-  const combined=mergePickups([...(prior?.items??[]),...added]).slice(-8);
-  useUI.setState({pickup:{items:combined,serial:++pickupSerial}});
 }
