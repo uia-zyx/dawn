@@ -15,6 +15,14 @@ with sync_playwright() as api:
  p.route("http://localhost/",lambda r:r.fulfill(path=bundle,content_type="text/html"))
  p.add_init_script("""localStorage.setItem("ds.shadows","false");localStorage.setItem("ds.quality","low");
  if(sessionStorage.fixture){const s=JSON.parse(sessionStorage.fixture);s.savedRevision=Math.max(Date.now()+1000,JSON.parse(localStorage.getItem("ds.save.2")||"{}").savedRevision||0)+1;localStorage.setItem("ds.save.2",JSON.stringify(s));sessionStorage.removeItem("fixture");}
+ // Observe actual UI commits, not timing-dependent later locator calls. Software
+ // GL can block long enough that a transient toast disappears between commands.
+ window.__pickupFrames=[];
+ const observePickup=()=>{const t=document.querySelector(".pickup-toast");if(!t)return;
+   const frame=Object.fromEntries([...t.querySelectorAll("li[data-item]")].map(e=>[e.dataset.item,{quantity:e.querySelector("b")?.textContent,drawn:!!e.querySelector("svg.item-art")} ]));
+   if(JSON.stringify(frame)!==JSON.stringify(window.__pickupFrames.at(-1))){window.__pickupFrames.push(frame);if(window.__pickupFrames.length>32)window.__pickupFrames.shift();}
+ };
+ new MutationObserver(observePickup).observe(document,{subtree:true,childList:true,characterData:true});
  """)
  p.goto("http://localhost/");p.fill(".seed input","dawn");p.click("#start")
  s=raw_save(p);s.pop("episode",None)
@@ -25,11 +33,13 @@ with sync_playwright() as api:
  s["supplies"].update(wood=4,bandages=3,fuel=1,parts=2,molotov=2)
  s["drops"]=[dict(x=s["player"]["x"],z=s["player"]["z"],life=120,type=t) for t in ["med","parts","ammo"]]
  p.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)",s);p.reload();p.click("#start")
- p.wait_for_selector(".pickup-toast li[data-item=med]")
- assert p.locator(".pickup-toast li[data-item=parts]").count()==1
- assert p.locator(".pickup-toast li[data-item=ammo]").count()==1
- assert p.locator(".pickup-toast li[data-item=shotgunAmmo]").count()==1
- p.screenshot(path=proof/"pickup.png")
+ expected={"med":"+1","parts":"+1","ammo":"+30","shotgunAmmo":"+8","rifleAmmo":"+4","arrows":"+4","bolts":"+4"}
+ p.wait_for_function("expected=>window.__pickupFrames.some(frame=>Object.entries(expected).every(([k,n])=>frame[k]?.quantity===n&&frame[k]?.drawn))",arg=expected)
+ frames=p.evaluate("window.__pickupFrames")
+ assert any(all(frame.get(k,{}).get("quantity")==amount and frame[k]["drawn"] for k,amount in expected.items()) for frame in frames),frames
+ if p.locator(".pickup-toast").count():
+  p.screenshot(path=proof/"pickup.png")
+ print("PICKUP UI",frames[-1],flush=True)
  p.keyboard.press("Escape");saved=raw_save(p)
  assert saved["player"]["meds"]==s["player"]["meds"]+1
  assert saved["supplies"]["parts"]==s["supplies"]["parts"]+1

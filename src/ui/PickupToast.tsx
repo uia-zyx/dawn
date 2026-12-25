@@ -14,7 +14,7 @@ export function PickupToast(){
     const token=pickup.serial;
     const timer=setTimeout(()=>{
       clearPickup(token);
-    },3600);
+    },Math.min(8500,Math.max(4200,2500+pickup.items.length*700)));
     return ()=>clearTimeout(timer);
   },[pickup?.serial]);
   useEffect(()=>{if(menu)clearPickup();},[menu]);
