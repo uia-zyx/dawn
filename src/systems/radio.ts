@@ -1,3 +1,4 @@
+import {announcePickup} from "./lootFeedback";
 import {bearing} from "../config/exploration";
 import {explorationJournal} from "./exploration";
 import { allCars, parkedCars } from "./entityStream";
@@ -218,10 +219,11 @@ function legacyOptions(n: number) {
     } else {
       world.player.meds++;
       weapons[1].reserve += 30;
+      announcePickup([{id:"med",count:1},{id:"ammo",count:30}]);
     }
-    if (n === 4 && yes) world.supplies.fuel += 2;
+    if (n === 4 && yes) {world.supplies.fuel += 2;announcePickup([{id:"fuel",count:2}]);}
     if (n === 6 && yes) world.vitals.temp = 37;
-    if (n === 9 && yes) world.supplies.food += 3;
+    if (n === 9 && yes) {world.supplies.food += 3;announcePickup([{id:"food",count:3}]);}
     if (n === 3) changeWeather(4);
     if (n === 6) changeWeather(2);
     if (n === 12 && yes) for (let i = 0; i < 2; i++) spawnZombie();

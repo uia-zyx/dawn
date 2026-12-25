@@ -1,3 +1,4 @@
+import {announcePickup} from "./lootFeedback";
 import {setSkyFogColor} from "../engine/skyState";
 import { zones } from "../config/anomalies";
 import { world as w } from "../engine/state";
@@ -40,6 +41,7 @@ export function updateZone() {
     w.cache = true;
     w.player.meds += 3;
     w.supplies.fuel += 2;
+    announcePickup([{id:"med",count:3},{id:"fuel",count:2}]);
     notify("Тайник · 3 аптечки и 2 канистры");
   }
 }

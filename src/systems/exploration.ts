@@ -1,3 +1,4 @@
+import {announcePickup} from "./lootFeedback";
 import {bearing,bookPages,dialFrequency,explorationCell,planDiscovery,titleOf,type Discovery} from "../config/exploration";
 import {episodeActive} from "../config/episode";
 import {atBuilding,elevation,terrain} from "../engine/region";
@@ -72,8 +73,8 @@ function discover(d:Discovery){
 function resolve(d:Discovery,state:1|2,text:string){
   if(d.state!==0){resumeGame();return;}
   d.state=state;
-  if(state===1&&d.kind==="supply")w.supplies.bandages+=2;
-  if(state===1&&d.kind==="trail")w.supplies.parts++;
+  if(state===1&&d.kind==="supply"){w.supplies.bandages+=2;announcePickup([{id:"bandages",count:2}]);}
+  if(state===1&&d.kind==="trail"){w.supplies.parts++;announcePickup([{id:"parts",count:1}]);}
   save();
   show(titleOf(d),text,[["Продолжить путь",resumeGame]]);
 }
