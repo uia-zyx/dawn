@@ -1,3 +1,4 @@
+import {announcePickup} from "../ui/store";
 import {collisionCandidates,collisionBoundsCandidates,invalidateObstacleIndex} from "./obstacleIndex";
 import {doorBlocks,doorLeaf,doorPosts} from "./doorGeometry";
 import {doorProgress,doorSide} from "./doorState";
@@ -150,6 +151,7 @@ export function damageObject(o: Prop, amount: number) {
   if (["tree", "pine", "fence"].includes(o.type)) {
     world.supplies.wood++;
     notify("+1 дерево");
+    announcePickup([{id:"wood",count:1}]);
   }
   if (o.type === "crate") {
     collect(o);

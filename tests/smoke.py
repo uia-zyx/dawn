@@ -56,6 +56,12 @@ with sync_playwright() as api:
     key("2")
     key("i")
     page.get_by_text("Рюкзак",exact=True).wait_for()
+    page.locator(".inventory-dialog [data-item=med] .item-art").wait_for()
+    assert page.locator(".inventory-dialog .bag-group").count()==4
+    assert page.locator(".inventory-dialog [role=meter]").count()==4
+    assert page.locator(".inventory-dialog .bag-hero svg").count()==1
+    if os.environ.get("DAWN_INVENTORY_SHOT"):
+        page.screenshot(path=os.environ["DAWN_INVENTORY_SHOT"])
     key("Escape")
     page.wait_for_selector('#modal',state='hidden')
     key("Escape")
@@ -268,7 +274,9 @@ with sync_playwright() as api:
         page.screenshot(path=os.environ["DAWN_INTERIOR_SHOT"])
     page.wait_for_function("document.querySelector('#tip').innerText.includes('ЯЩИК')")
     key("e")
+    page.locator(".loot-dialog #actions button .item-art").first.wait_for()
     select()
+    page.locator(".pickup-toast li[data-item] .item-art").first.wait_for(timeout=5000)
     taken=read()
     assert len(taken["collected"])==len(upstairs["collected"])+1
     load(taken)

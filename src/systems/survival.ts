@@ -1,8 +1,14 @@
+import {createElement} from "react";
+import type {BagCounts,ItemId} from "../config/inventoryItems";
+import {gainedItems,itemAmount} from "../config/inventoryItems";
+import {InventoryPanel} from "../ui/Inventory";
+import {weapons} from "../config/weapons";
+import {keyLabel} from "../config/controls";
 import { campActions } from "./camp";
 import { world as w } from "../engine/state";
 import { balance } from "../config/balance";
-import { hurtPlayer } from "./player";
-import { show, type Action } from "../ui/store";
+import { hurtPlayer,heal } from "./player";
+import { show,announcePickup, type Action } from "../ui/store";
 import { resumeGame } from "./session";
 import { nearestCar, repairCar } from "./vehicles";
 import { save } from "./save";
@@ -45,6 +51,12 @@ export function updateVitals(dt: number) {
   )
     hurtPlayer(2);
 }
+function bagCounts():BagCounts{
+  const {supplies:s,player:p}=w;
+  const stock=(i:number)=>weapons[i].ammo+weapons[i].reserve;
+  return {...s,med:p.meds,fuelStock:w.fuelStock,fish:w.fish,rawWater:w.rawWater,flashlight:1,
+    pistolAmmo:stock(0),ammo:stock(1),shotgunAmmo:stock(2),rifleAmmo:stock(3),arrows:stock(4),bolts:stock(5)};
+}
 export function inventory() {
   w.state = "reading";
   const s = w.supplies,
@@ -52,39 +64,42 @@ export function inventory() {
     p = w.player,
     car = p.car || nearestCar();
   const list: Action[] = [];
-  function option(label: string, enabled: boolean, action: () => void) {
+  function option(label: string, enabled: boolean, action: () => void, icon?:ItemId) {
     if (enabled)
       list.push([
         label,
         () => {
+          const before=bagCounts();
           action();
+          announcePickup(gainedItems(before,bagCounts()));
           save();
           inventory();
-        },
+        },icon,
       ]);
   }
   option("Выпить воду", s.water > 0 && v.water < 100, () => {
     s.water--;
     v.water = Math.min(100, v.water + 50);
-  });
+  },"water");
   option("Съесть паёк", s.food > 0 && v.hunger < 100, () => {
     s.food--;
     v.hunger = Math.min(100, v.hunger + 45);
-  });
+  },"food");
   option("Перевязать рану", s.bandages > 0 && v.bleeding, () => {
     s.bandages--;
     v.bleeding = false;
-  });
+  },"bandages");
   option("Собрать аптечку · 2 бинта", s.bandages >= 2, () => {
     s.bandages -= 2;
     p.meds++;
-  });
+  },"med");
   option("Сделать шину · 2 дерева", s.wood >= 2 && p.hp < 100, () => {
     s.wood -= 2;
     p.hp = Math.min(100, p.hp + 15);
-  });
-  if (nearbyFuel()) list.push(["Слить топливо в канистру", () => { drainFuel(); inventory(); }]);
-  if (refuelTarget()) list.push(["Заправить машину",()=>{refuel();inventory();}]);
+  },"wood");
+  option("Использовать аптечку", p.meds>0 && p.hp<100, heal,"med");
+  if (nearbyFuel()) list.push(["Слить топливо в канистру", () => { drainFuel(); inventory(); },"fuelStock"]);
+  if (refuelTarget()) list.push(["Заправить машину",()=>{refuel();inventory();},"fuel"]);
   if (car) {
     option(
       car.wheelsLost?"Починить кузов и колесо · 1 деталь":"Починить кузов · 1 деталь",
@@ -92,7 +107,7 @@ export function inventory() {
       () => {
         s.parts--;
         repairCar(car,60,.53);
-      },
+      },"parts",
     );
     option(
       "Отдохнуть в машине · 2 часа",
@@ -115,9 +130,20 @@ export function inventory() {
   });
   campActions(option);
   list.push(["Закрыть", resumeGame]);
-  show(
-    "Рюкзак",
-    `Сытость ${Math.ceil(v.hunger)}%  Вода ${Math.ceil(v.water)}%  Сон ${Math.ceil(v.rest)}%\nТемпература ${v.temp.toFixed(1)} °C ${v.bleeding ? "· КРОВОТЕЧЕНИЕ" : ""}\n\nПаёк ×${s.food}    Вода ×${s.water}    Бинты ×${s.bandages}\nДетали ×${s.parts}  Канистры ×${s.fuel} (${fuelCanisterLiters} л/шт.) · запас ${w.fuelStock.toFixed(1)} / ${fuelReserveLimit} л  Дерево ×${s.wood}\n\nКоктейли ×${s.molotov}  ·  B — бросить\nРыба ×${w.fish}   Сырая вода ×${w.rawWater}\n\nV — удар по ящикам и деревьям. На берегу доступна рыбалка. У костра можно готовить.`,
-    list,
-  );
+  const weapon=weapons[w.currentWeapon]??weapons[0];
+  const view={
+    counts:bagCounts(),
+    stats:[
+      {name:"Здоровье",value:p.hp,color:"#b76b61"},
+      {name:"Сытость",value:v.hunger,color:"#c4a064"},
+      {name:"Вода",value:v.water,color:"#70afc7"},
+      {name:"Отдых",value:v.rest,color:"#93ab8a"},
+    ],
+    temperature:v.temp,bleeding:!!v.bleeding,weapon:weapon.name,
+    weaponAmmo:weapon.ammo+" / "+itemAmount(weapon.reserve),
+    flashlight:w.flashlight,fuelCapacity:fuelReserveLimit,fuelCanister:fuelCanisterLiters,
+    shortcut:keyLabel("KeyF")+" — аптечка · "+keyLabel("KeyV")+" — удар",
+  };
+  show("Рюкзак","Полевые припасы, состояние и доступные действия.",list,false,
+    createElement(InventoryPanel,{data:view}),"inventory");
 }

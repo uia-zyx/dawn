@@ -1,3 +1,4 @@
+import {announcePickup} from "../ui/store";
 import { waterDepth } from "../engine/river";
 import type { Car } from "../engine/types";
 import {transferFuel, fuelReserveLimit, tankLiters, spendFuel, wreckFuelRemaining, recordWreckFuel} from "../config/fuelTransfer";
@@ -31,6 +32,7 @@ export function drainFuel() {
   if(source.car) source.car.fuel=spendFuel(vehicleSpec(source.car.style).liters,source.car.fuel,amount);
   if(source.id) recordWreckFuel(collected,source.id,source.amount,amount);
   w.fuelStock=Math.min(fuelReserveLimit,w.fuelStock+amount);
+  announcePickup([{id:"fuelStock",count:amount,unit:"л"}]);
   notify("Слито "+amount.toFixed(1)+" л · в канистрах "+w.fuelStock.toFixed(1)+" л");
   save();
 }

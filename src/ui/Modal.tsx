@@ -1,3 +1,4 @@
+import {ItemIcon} from "./ItemIcon";
 import { Bindings } from "./Bindings";
 import { balance } from "../config/balance";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -23,10 +24,11 @@ export function Modal() {
             e.stopPropagation();
             close();
           }}
-          className={modal.desktop?"dialog office-dialog":"dialog"}
+          className={modal.variant?"dialog "+modal.variant+"-dialog":modal.desktop?"dialog office-dialog":"dialog"}
           id="modal"
           onPointerDownOutside={(e) => e.preventDefault()}
         >
+          {modal.variant&&<button type="button" className="bag-close" aria-label="Закрыть окно" onClick={close}>×</button>}
           <Dialog.Title>{modal.title}</Dialog.Title>
           <Dialog.Description>{modal.body}</Dialog.Description>
           {modal.form === "keys" ? (
@@ -75,9 +77,11 @@ export function Modal() {
               </div>
             )
           )}
+          {modal.variant==="loot"&&<div className="loot-illustration"><ItemIcon id="crate"/><span>Осмотрите содержимое. Забирайте только нужные припасы или весь доступный запас.</span></div>}
           {modal.desktop}
+          {modal.variant==="inventory"&&modal.buttons.length>1&&<h3 className="bag-action-title">Доступные действия</h3>}
           <div id="actions">
-            {modal.buttons.map(([label, action]) => (
+            {modal.buttons.map(([label, action, icon]) => (
               <button
                 key={label}
                 onClick={() => {
@@ -85,7 +89,8 @@ export function Modal() {
                   action();
                 }}
               >
-                {label}
+                {icon&&<ItemIcon id={icon}/>}
+                <span>{label}</span>
               </button>
             ))}
           </div>

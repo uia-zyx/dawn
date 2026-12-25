@@ -6,9 +6,10 @@ import { world as w } from "../engine/state";
 import { chunks, collected } from "../engine/world";
 import { atBuilding } from "../engine/region";
 import { dist, seeded } from "../engine/math";
-import { show, type Action } from "../ui/store";
+import {announcePickup, show, type Action } from "../ui/store";
 import { resumeGame } from "./session";
 import { save } from "./save";
+import type { PickupItem } from "../config/inventoryItems";
 import type { Prop } from "../engine/types";
 
 const names = {
@@ -31,11 +32,14 @@ export function contents(o: Prop) {
   return choices.filter(v=>!collected.has(v.id));
 }
 export function collect(o: Prop, only?: string) {
+  const picked:PickupItem[]=[];
   for (const { k, id } of contents(o))
     if (!only || id === only) {
       collected.add(id);
       w.supplies[k]++;
+      picked.push({id:k,count:1});
     }
+  announcePickup(picked);
   o.chunk.dirty = true;
 }
 export function nearbyAction() {
@@ -57,11 +61,12 @@ export function nearbyAction() {
           collected.add(cache);
           w.supplies.water++;
           w.supplies.parts++;
+          announcePickup([{id:"water",count:1},{id:"parts",count:1}]);
           save();
         }
         resumeGame();
-      }]]:[];
-      show(camp.label,full?"В ящике бутылка воды и запасная деталь.":"Ящик уже пуст.",[...actions,["Закрыть",resumeGame]]);
+      },"crate"]]:[];
+      show(camp.label,full?"В ящике бутылка воды и запасная деталь.":"Ящик уже пуст.",[...actions,["Закрыть",resumeGame]],false,undefined,"loot");
     }};
   }
   if (w.lift) return;
@@ -81,7 +86,7 @@ export function nearbyAction() {
               collect(o, id);
               save();
               inspect();
-            },
+            },k,
           ]);
           if (items.length)
             actions.push([
@@ -90,12 +95,13 @@ export function nearbyAction() {
                 collect(o);
                 save();
                 resumeGame();
-              },
+              },"crate",
             ]);
           show(
             "Ящик · этаж " + w.floor,
             items.length ? "Выберите припасы для рюкзака." : "Здесь пусто.",
             [...actions, ...tapeAction(s!, inspect), ["Закрыть", resumeGame]],
+            false,undefined,"loot",
           );
         }
         return { label: "ОСМОТРЕТЬ ЯЩИК", run: inspect };

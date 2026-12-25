@@ -1,3 +1,4 @@
+import {packPieces,lootPieces} from "../config/inventoryModels";
 import { heldItemArt, heldPartPosition } from "../config/heldItemArt";
 import {drawPendingTireTracks} from "./pendingTireTracks";
 import {entityPixelStyle} from "../config/entityPixelArt";
@@ -338,19 +339,7 @@ export function drawPerson(e: Person & {heightOffset?:number;headwear?:number;vi
     if(look.bag)b(0,1,-.265,.46,.49,.21,outfit.gear);
   }else{
     b(0,.994,.184,.415,.410,.083,0x46523d);
-    b(0,.978,-.271,.482,.552,.245,0x66523a);
-    b(0,1.238,-.281,.49,.108,.258,0x806344);
-    b(0,.909,-.411,.327,.233,.070,0x917247);
-    if(near){
-      for(const sign of [-1,1]){
-        b(sign*.189,1.106,-.406,.042,.25,.034,0x51412e);
-        b(sign*.18,.86,-.437,.067,.053,.025,0xbeaa75);
-        b(sign*.175,1.084,.238,.052,.255,.041,0x303a2e);
-        b(sign*.145,.873,.239,.137,.138,.058,0x696b46);
-        b(sign*.145,.946,.244,.137,.036,.065,0x81906a);
-      }
-      b(0,1.13,-.421,.27,.052,.034,0x7d694a);
-    }
+    for(const piece of packPieces(near))b(...piece);
     b(.302,1.14,.026,.097,.117,.180,0xb15c2e);
     for(const s of [-1,1])
       b(s*.218,.78,.207,.128,.14,.10,0x74623d);
@@ -631,22 +620,12 @@ export function renderModels() {
   for (const drop of world.drops) {
     if (world.floor > 1 || dist(drop, world.player) > 36||!onScreen(drop,1)) continue;
 
-    let y =
-      elevation(drop.x, drop.z) +
-      0.48 +
-      Math.sin(world.elapsed * 3 + drop.x) * 0.1;
+    const y=elevation(drop.x,drop.z)+.065+Math.sin(world.elapsed*3+drop.x)*.028;
+    const angle=Math.sin(drop.x*.67+drop.z*.31)*Math.PI;
+    const c=Math.cos(angle),s=Math.sin(angle);
+    for(const [x,h,z,w,height,d,color] of lootPieces(drop.type))
+      dynamic.box(drop.x+x*c+z*s,y+h,drop.z-x*s+z*c,w,height,d,color,angle);
 
-    if (drop.type === "med") {
-      dynamic.box(drop.x, y, drop.z, 0.65, 0.48, 0.53, 0xeeeeea);
-
-      dynamic.box(drop.x, y + 0.26, drop.z, 0.42, 0.05, 0.13, 0xe63838);
-
-      dynamic.box(drop.x, y + 0.27, drop.z, 0.13, 0.05, 0.42, 0xe63838);
-    } else {
-      dynamic.box(drop.x, y, drop.z, 0.7, 0.43, 0.55, 0x53613a);
-
-      dynamic.box(drop.x, y + 0.22, drop.z, 0.5, 0.08, 0.34, 0xd7ac4b);
-    }
   }
 
   for (const p of world.particles) {
