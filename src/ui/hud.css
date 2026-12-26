@@ -314,3 +314,6 @@
  #stats .hud-detail-toggle{min-height:44px;}
 }
 @media (prefers-reduced-motion:reduce){#stats .hud-detail-toggle svg,#stats .fill{transition:none;}}
+
+#stats .hud-meter-name{min-width:0;flex:1;}
+#stats .hud-meter .label b{flex:none;}

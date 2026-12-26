@@ -700,7 +700,7 @@ body:has(#film) #hud {
 .dialog{font-family:system-ui,sans-serif;background:#101b22f7;border:1px solid #d5c09855;border-radius:12px;padding:20px;max-height:min(92dvh,840px);box-shadow:0 12px 50px #000b;overscroll-behavior:contain;}
 .dialog h2{color:#f0d7a5;font:700 clamp(18px,3vw,24px)/1.2 system-ui,sans-serif;padding-right:46px;letter-spacing:0;}
 .dialog>p,.dialog p{font:400 14px/1.5 system-ui,sans-serif;color:#d0d9ce;margin:10px 0 15px;overflow-wrap:anywhere;}
-.dialog .dialog-close,.field-panel .dialog-close{position:absolute;right:11px;top:10px;width:36px;height:36px;min-height:36px;display:grid;place-items:center;padding:0;border:1px solid #b1b8a646;border-radius:7px;background:#1a2931;color:#e4e6d9;box-shadow:none;margin:0;text-shadow:none;z-index:2;}
+.dialog button.dialog-close,.field-panel button.dialog-close{position:absolute;right:11px;top:10px;width:36px;height:36px;min-height:36px;display:grid;place-items:center;padding:0;border:1px solid #b1b8a646;border-radius:7px;background:#1a2931;color:#e4e6d9;box-shadow:none;margin:0;text-shadow:none;z-index:2;}
 .dialog .dialog-close svg{width:19px;height:19px;}
 .dialog .dialog-close:hover,.dialog .dialog-close:focus-visible{background:#304047;color:#fff4d5;outline:2px solid #e6c785;}
 .dialog #actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:7px;}

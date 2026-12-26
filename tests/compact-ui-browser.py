@@ -14,13 +14,18 @@ with sync_playwright() as a:
   p.add_init_script("""localStorage.setItem('ds.shadows','false');localStorage.setItem('ds.quality','low');localStorage.setItem('ds.grain','false');
   if(sessionStorage.fixture){const s=JSON.parse(sessionStorage.fixture);s.savedRevision=Math.max(Date.now()+1000,JSON.parse(localStorage.getItem('ds.save.2')||'{}').savedRevision||0)+1;localStorage.setItem('ds.save.2',JSON.stringify(s));sessionStorage.removeItem('fixture');}""")
   p.goto("http://localhost/");p.locator("#start").click();p.wait_for_function("document.querySelector('#wave')?.innerText.includes('У подъезда')")
+  ready(p)
   return p,errors
+ def ready(p):
+  p.wait_for_function("document.querySelector('#game')?.dataset.rendererStatus==='webgl' && document.querySelector('#renderer-status')?.hidden===true",timeout=140000)
  def click(p,label):p.get_by_role("button",name=label,exact=True).click()
- def shot(p,name):p.screenshot(path=shots/(name+".png"),scale="css")
+ def shot(p,name):
+  p.wait_for_function("document.querySelector('#renderer-status')?.hidden===true",timeout=140000)
+  p.screenshot(path=shots/(name+".png"),scale="css")
  def load(p,s):
-  p.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)",s);p.reload();p.locator("#start").click();p.wait_for_selector("#ammoPanel")
+  p.evaluate("s=>sessionStorage.fixture=JSON.stringify(s)",s);p.reload();p.locator("#start").click();p.wait_for_selector("#ammoPanel");ready(p)
  def bounds(p):
-  bad=p.locator(".touch-controls button:visible, #hud .hud-map-toggle:visible, #hud .hud-detail-toggle:visible").evaluate_all("""buttons=>buttons.filter(b=>{const r=b.getBoundingClientRect();return r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||r.width<43||r.height<43}).map(b=>b.getAttribute('aria-label'))""")
+  bad=p.locator(".touch-controls button:visible, #hud .hud-map-toggle:visible, #hud .hud-detail-toggle:visible").evaluate_all("""buttons=>buttons.filter(b=>{const r=b.getBoundingClientRect();return r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||r.width<43||r.height<43}).map(b=>({label:b.getAttribute('aria-label'),box:b.getBoundingClientRect().toJSON(),screen:[innerWidth,innerHeight]}))""")
   assert not bad,bad
   r=[p.locator(i).bounding_box() for i in ["#stats","#score","#hudRight"]]
   assert all(q and q["y"]+q["height"]<300 for q in r),r
@@ -35,11 +40,11 @@ with sync_playwright() as a:
  s=raw_save(p);s.pop('episode',None);stop=s['waypoints'][0];s['player'].update(x=stop['x'],z=stop['z']+11,car=-1,hp=71,invincible=100);s['cars']=[];s['people']=[];s['zombies']=[];s['vitals'].update(hunger=65,water=58,rest=75,bleeding=False,temp=36.8);s['supplies'].update(wood=4,bandages=3,fuel=1,parts=2,molotov=2)
  load(p,s);assert p.locator("#hudVitalDetails").is_hidden();click(p,"Состояние персонажа");assert p.locator("#hudVitalDetails").is_visible();click(p,"Состояние персонажа")
  shot(p,"compact-field-desktop")
- click(p,"Рюкзак");p.wait_for_selector(".inventory-dialog");carried=p.locator(".bag-item").count();assert carried>0;click(p,"Все виды");assert p.locator(".bag-item").count()>=carried;click(p,"В наличии");assert p.locator(".bag-item").count()==carried;shot(p,"compact-inventory-desktop");p.keyboard.press("Escape");p.wait_for_selector("#hud")
+ click(p,"Рюкзак");p.wait_for_selector(".inventory-dialog");assert p.locator(".inventory-dialog #actions").bounding_box()["y"]<310;carried=p.locator(".bag-item").count();assert carried>0;click(p,"Все виды");assert p.locator(".bag-item").count()>=carried;click(p,"В наличии");assert p.locator(".bag-item").count()==carried;shot(p,"compact-inventory-desktop");p.keyboard.press("Escape");p.wait_for_selector("#hud")
  click(p,"Журнал");p.wait_for_selector(".journal-dialog");shot(p,"compact-journal-desktop");click(p,"Закрыть окно");p.wait_for_selector("#hud")
  assert not errors,errors;p.close()
- p,errors=page(390,844,True);p.wait_for_selector(".touch-stick");bounds(p);shot(p,"compact-city-mobile")
- load(p,s);p.wait_for_selector(".touch-stick");bounds(p);shot(p,"compact-field-mobile")
+ p,errors=page(390,844,True);p.wait_for_selector(".touch-stick");shot(p,"compact-city-mobile");bounds(p)
+ load(p,s);p.wait_for_selector(".touch-stick");shot(p,"compact-field-mobile");bounds(p)
  click(p,"Дополнительные действия");p.locator(".touch-extra").get_by_role("button",name="Рюкзак",exact=True).click();p.wait_for_selector(".inventory-dialog");assert p.locator(".inventory-dialog").evaluate("e=>e.scrollWidth<=e.clientWidth+2");shot(p,"compact-inventory-mobile");click(p,"Закрыть окно");p.wait_for_selector(".touch-stick")
  p.set_viewport_size({"width":844,"height":390});p.wait_for_timeout(500);bounds(p);shot(p,"compact-landscape-mobile")
  assert not errors,errors;b.close()

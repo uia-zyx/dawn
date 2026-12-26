@@ -15,6 +15,22 @@ export function Modal() {
     useUI.setState({ modal: null });
     if (world.state === "reading") resumeGame();
   }
+  const actions = (
+    <div id="actions">
+            {modal.buttons.map(([label, action, icon]) => (
+              <button
+                key={label}
+                onClick={() => {
+                  useUI.setState({ modal: null });
+                  action();
+                }}
+              >
+                {icon&&<ItemIcon id={icon}/>}
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+  );
   return (
     <Dialog.Root open onOpenChange={close}>
       <Dialog.Portal>
@@ -79,22 +95,9 @@ export function Modal() {
             )
           )}
           {modal.variant==="loot"&&<div className="loot-illustration"><ItemIcon id="crate"/><span>Осмотрите содержимое. Забирайте только нужные припасы или весь доступный запас.</span></div>}
+          {modal.variant==="inventory"&&<>{modal.buttons.length>1&&<h3 className="bag-action-title">Быстрые действия</h3>}{actions}</>}
           {modal.desktop}
-          {modal.variant==="inventory"&&modal.buttons.length>1&&<h3 className="bag-action-title">Доступные действия</h3>}
-          <div id="actions">
-            {modal.buttons.map(([label, action, icon]) => (
-              <button
-                key={label}
-                onClick={() => {
-                  useUI.setState({ modal: null });
-                  action();
-                }}
-              >
-                {icon&&<ItemIcon id={icon}/>}
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
+          {modal.variant!=="inventory"&&actions}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

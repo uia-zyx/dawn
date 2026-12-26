@@ -144,3 +144,7 @@
 .bag-empty{display:block;color:#a8b5a8;font:500 11px/1.3 system-ui;padding:2px 6px;}
 .bag-help{margin:8px 0 4px;}.inventory-dialog #actions{gap:5px;}
 @media(max-width:520px){.dialog.inventory-dialog{padding:12px;}.bag-overview{grid-template-columns:minmax(0,1fr);}.bag-hero{min-height:60px;}.bag-hero .item-art{width:53px;height:61px;}.dialog .bag-filter button{min-height:44px;}.bag-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+.inventory-dialog .bag-action-title{margin:0 0 5px;}
+.dialog.inventory-dialog #actions{margin:0 0 9px;}
+.dialog.inventory-dialog #actions button:last-child{grid-column:auto;}

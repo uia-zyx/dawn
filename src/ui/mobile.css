@@ -138,3 +138,9 @@
  .touch-device #hud #score{max-width:100%;padding:4px 5px;align-self:start;}
  .touch-device #hud #wave{font-size:11px;}
 }
+
+/* Clock and minimap toggle share one 116px lane without shrinking touch targets. */
+.touch-device #hud .hud-clock-row{width:116px;max-width:100%;display:flex;align-items:center;justify-content:space-between;gap:3px;}
+.touch-device #hud .hud-map-toggle{width:44px;min-width:44px;height:44px;min-height:44px;flex:0 0 44px;}
+.touch-device #hud #gameClock{flex:1 1 0;min-width:0;height:32px;min-height:32px;padding:3px 4px;gap:3px;font-size:12px;}
+.touch-device #hud #gameClock svg{width:12px;height:12px;flex-shrink:0;}
