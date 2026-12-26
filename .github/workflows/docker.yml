@@ -2,7 +2,7 @@ name: Docker image smoke
 
 on:
   push:
-    branches: [main]
+    branches: [main, validation/compact-ui-20261226]
   pull_request:
 
 permissions:
