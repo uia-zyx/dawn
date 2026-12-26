@@ -1,4 +1,4 @@
-import type {CSSProperties} from "react";
+import {useState,type CSSProperties} from "react";
 import type {BagCounts,ItemId} from "../config/inventoryItems";
 import {inventoryItems,itemAmount} from "../config/inventoryItems";
 import {ItemIcon} from "./ItemIcon";
@@ -29,13 +29,14 @@ function ItemTile({id,data}:{id:ItemId;data:InventoryView}){
   let amount=id==="flashlight"?data.flashlight?"ВКЛ":"ВЫКЛ":id==="fuelStock"?itemAmount(n)+" л":itemAmount(n);
   const hint=id==="fuel"?data.fuelCanister+" л/шт.":id==="fuelStock"?"до "+data.fuelCapacity+" л":info.hint;
   return <article className={"bag-item"+(empty?" bag-item-empty":"")} data-item={id}
-    aria-label={info.name+" · "+amount}>
+    aria-label={info.name+" · "+amount} title={info.name+" · "+hint}>
     <div className="bag-item-image" style={{"--item-tone":info.color} as CSSProperties}><ItemIcon id={id}/></div>
     <div className="bag-item-detail"><strong>{info.name}</strong><small>{hint}</small></div>
     <span className="bag-count">{amount}</span>
   </article>;
 }
 export function InventoryPanel({data}:{data:InventoryView}){
+  const [all,setAll]=useState(false);
   const resources=Object.entries(data.counts).filter(([id,count])=>id!=="flashlight"&&id!=="pack"&&(count??0)>0).length;
   return <div className="inventory-panel">
     <div className="bag-overview">
@@ -55,9 +56,10 @@ export function InventoryPanel({data}:{data:InventoryView}){
       </div>
     </div>
     <div className="bag-equip"><span>В РУКАХ</span><strong>{data.weapon}</strong><span>{data.weaponAmmo}</span></div>
-    {groups.map(g=><section className="bag-group" key={g.title}><h3>{g.title}<small>{g.items.filter(id=>(data.counts[id]??0)>0).length} / {g.items.length}</small></h3>
-      <div className="bag-grid">{g.items.map(id=><ItemTile key={id} id={id} data={data}/>)}</div>
-    </section>)}
+    <div className="bag-filter" role="group" aria-label="Показывать снаряжение"><button type="button" aria-pressed={!all} onClick={()=>setAll(false)}>В наличии</button><button type="button" aria-pressed={all} onClick={()=>setAll(true)}>Все виды</button></div>
+    {groups.map(g=>{const shown=all?g.items:g.items.filter(id=>(data.counts[id]??0)>0||id==="flashlight");return <section className="bag-group" key={g.title}><h3>{g.title}<small>{g.items.filter(id=>(data.counts[id]??0)>0).length} / {g.items.length}</small></h3>
+      {shown.length?<div className="bag-grid">{shown.map(id=><ItemTile key={id} id={id} data={data}/>)}</div>:<span className="bag-empty">Пока пусто</span>}
+    </section>;})}
     <p className="bag-help">{data.shortcut}. У воды можно набрать воду и рыбачить, у костра — приготовить запас.</p>
   </div>;
 }

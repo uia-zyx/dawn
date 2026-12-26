@@ -43,7 +43,9 @@ import { habitat, habitatLabel } from "../engine/biomes";
 import { cityBlockAt, cityPark } from "../engine/urbanPlan";
 import { terrain, townDistrictAt } from "../engine/region";
 import { sheltered } from "../systems/survival";
-import { Clock3, CircleHelp, PawPrint, Flashlight } from "lucide-react";
+import { Clock3, CircleHelp, PawPrint, Flashlight, Heart, Activity, Car, ChevronDown, BookOpen, Backpack, Map as MapIcon, Pause, Compass, type LucideIcon } from "lucide-react";
+import { performAction } from "../systems/input";
+import { useFieldTask } from "../systems/fieldTasks";
 import "./hud.css";
 
 export function publishHUD() {
@@ -59,15 +61,15 @@ function Meter({
   value: number;
   id: string;
 }) {
+  const Icon=id==="health"?Heart:id==="stamina"?Activity:Car;
+  const amount=Math.max(0,Math.min(100,value));
   return (
-    <>
-      <div className="label">
-        {label} {Math.ceil(value)}
+    <div className="hud-meter" title={label+" · "+Math.ceil(amount)+"%"}>
+      <div className="label"><Icon size={13} aria-hidden="true"/><span className="hud-meter-name">{label}</span><b>{Math.ceil(amount)}</b></div>
+      <div className="bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(amount)}>
+        <div className="fill" id={id} style={{ width: amount + "%" }} />
       </div>
-      <div className="bar">
-        <div className="fill" id={id} style={{ width: value + "%" }} />
-      </div>
-    </>
+    </div>
   );
 }
 function gameClock(hours: number) {
@@ -76,9 +78,15 @@ function gameClock(hours: number) {
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
 }
+function QuickButton({label,shortcut,icon:Icon,onClick,pressed}:{label:string;shortcut?:string;icon:LucideIcon;onClick:()=>void;pressed?:boolean}){
+  return <button type="button" className="hud-quick" aria-label={label} title={label+(shortcut?" · "+shortcut:"")} aria-pressed={pressed} onClick={onClick}
+    onKeyDown={e=>{if(e.key===" "||e.key==="Enter")e.stopPropagation();}}><Icon size={18} aria-hidden="true"/>{shortcut&&<kbd aria-hidden="true">{shortcut}</kbd>}</button>;
+}
 export function Hud() {
   const mount = useRef<HTMLDivElement>(null);
   const [help, setHelp] = useState(false);
+  const [details,setDetails]=useState(false),[miniMap,setMiniMap]=useState(true);
+  const helpButton=useRef<HTMLButtonElement>(null);
   useEffect(() => {
     map.width = map.height = 160;
     map.id = "map";
@@ -88,7 +96,15 @@ export function Hud() {
   const message = useUI((s) => s.message);
   const mobile=readMobileDevice();
   const tipLabel=(value:string)=>mobile?value.replace(/\[E\]/g,"ДЕЙСТВИЕ ·").replace(/\[Q\]/g,"ЦЕЛЬ ·").replace(/\[T\]/g,"ЕЩЁ ·").replace(/\[Y\]/g,"ЕЩЁ ·"):value;
-  const menu = useUI((s) => s.menu);
+  const menu = useUI((s) => s.menu),modal=useUI(s=>s.modal),atlas=useUI(s=>s.atlas),film=useUI(s=>s.film);
+  const field=useFieldTask(s=>s.task);
+  const obstructed=!!(menu||modal||atlas||film||field);
+  useEffect(()=>{if(obstructed)setHelp(false);},[obstructed]);
+  useEffect(()=>{
+    if(!help)return;
+    const close=(e:KeyboardEvent)=>{if(e.key!=="Escape")return;e.preventDefault();e.stopImmediatePropagation();setHelp(false);if(document.activeElement?.closest("#hudHelp"))helpButton.current?.focus();};
+    addEventListener("keydown",close,true);return()=>removeEventListener("keydown",close,true);
+  },[help]);
   const p = w.player,
     c = p.car,
     g = goal(),
@@ -136,8 +152,9 @@ export function Hud() {
         ? "[E] "+action.label
         : seatHint() || (!disarmed() && nearestCar()
           ? "[E] СЕСТЬ В МАШИНУ" : "")));
+  const urgentNeeds=!peacefulControls&&(w.vitals.bleeding||w.vitals.water<20||w.vitals.hunger<20);
   return (
-    <div id="hud" style={{ display: menu ? "none" : "block" }}>
+    <div id="hud" style={{ display: obstructed ? "none" : "block" }}>
       <div id="hudTop">
         <div id="stats" className="panel">
           <Meter id="health" label="ЗДОРОВЬЕ" value={p.hp} />
@@ -172,30 +189,14 @@ export function Hud() {
               </div>
             </>
           )}
-          {!peacefulControls && (
-            <div className="hud-meds">
-              Аптечки <strong>{p.meds}</strong>
-            </div>
-          )}
-          {!peacefulControls && (
-            <div
-              className={clsx("needs", {
-                urgent:
-                  w.vitals.bleeding ||
-                  w.vitals.water < 20 ||
-                  w.vitals.hunger < 20,
-              })}
-            >
-              {w.vitals.bleeding
-                ? "КРОВОТЕЧЕНИЕ"
-                : w.crouching
-                  ? "СКРЫТНО"
-                  : "Еда " +
-                    Math.ceil(w.vitals.hunger) +
-                    " · Вода " +
-                    Math.ceil(w.vitals.water)}
-            </div>
-          )}
+          {urgentNeeds&&<div className="needs urgent">{w.vitals.bleeding?"КРОВОТЕЧЕНИЕ":"Еда "+Math.ceil(w.vitals.hunger)+" · Вода "+Math.ceil(w.vitals.water)}</div>}
+          {!peacefulControls&&w.crouching&&<div className="needs">СКРЫТНО</div>}
+          {!peacefulControls&&<button type="button" className="hud-detail-toggle" aria-label="Состояние персонажа" aria-expanded={details} aria-controls="hudVitalDetails" onClick={()=>setDetails(v=>!v)} onKeyDown={e=>{if(e.key===" "||e.key==="Enter")e.stopPropagation();}}>
+            <span>Состояние</span><ChevronDown size={13} aria-hidden="true"/></button>}
+          {!peacefulControls&&<div id="hudVitalDetails" hidden={!details} className="hud-vital-details">
+            <div className="hud-meds">Аптечки <strong>{p.meds}</strong></div>
+            <div className={clsx("needs",{urgent:urgentNeeds})}>Еда {Math.ceil(w.vitals.hunger)} · Вода {Math.ceil(w.vitals.water)}</div>
+          </div>}
         </div>
         <div id="score">
           <div id="wave" data-world-x={g?.x} data-world-z={g?.z}>
@@ -240,16 +241,16 @@ export function Hud() {
           )}
         </div>
         <div id="hudRight">
-          <time
+          <div className="hud-clock-row"><time
             id="gameClock"
             dateTime={clock}
             aria-label={"Игровое время " + clock}
           >
             <Clock3 size={15} aria-hidden="true" focusable="false" />
             {clock}
-          </time>
+          </time><button type="button" className="hud-map-toggle" aria-label={miniMap?"Скрыть мини-карту":"Показать мини-карту"} aria-expanded={miniMap} aria-controls="hudMiniMap" onClick={()=>setMiniMap(v=>!v)} onKeyDown={e=>{if(e.key===" "||e.key==="Enter")e.stopPropagation();}}><Compass size={17} aria-hidden="true"/></button></div>
           <div id="mapPanel" className="panel">
-            <div ref={mount} />
+            <div id="hudMiniMap" hidden={!miniMap} ref={mount} />
             <div
               id="worldInfo"
               data-world-x={Math.floor(p.x)}
@@ -344,7 +345,9 @@ export function Hud() {
         )}
         <button
           type="button"
+          ref={helpButton}
           className="hud-help-button"
+          title="Управление"
           aria-label="Управление"
           aria-expanded={help}
           aria-controls={help ? "hudHelp" : undefined}
@@ -359,18 +362,14 @@ export function Hud() {
           }}
         >
           <CircleHelp size={17} aria-hidden="true" />
-          <span>Управление</span>
+          <span className="hud-sr">Управление</span>
         </button>
-        {!mobile&&!c&&<button type="button" className="hud-help-button" style={{marginLeft:5}}
-          aria-label="Фонарик" aria-pressed={w.flashlight} onClick={toggleFlashlight}><Flashlight size={17} aria-hidden="true"/>
-          <span>{w.flashlight?"Фонарь · вкл":"Фонарь · "+keyLabel("KeyU")}</span></button>}
-        {w.pet && (
-          <button type="button" className="hud-help-button" style={{marginLeft:5}}
-            aria-label={"Питомец · "+w.pet.name} onClick={()=>petMenu()}>
-            <PawPrint size={17} aria-hidden="true"/>
-            <span>{w.pet.name}{w.pet.hp<55?" · "+Math.ceil(w.pet.hp)+"%":""}</span>
-          </button>
-        )}
+        <QuickButton label="Карта" shortcut={keyLabel("KeyM")} icon={MapIcon} onClick={()=>performAction("KeyM")}/>
+        <QuickButton label="Журнал" shortcut={keyLabel("KeyJ")} icon={BookOpen} onClick={()=>performAction("KeyJ")}/>
+        {!peacefulControls&&<QuickButton label="Рюкзак" shortcut={keyLabel("KeyI")} icon={Backpack} onClick={()=>performAction("KeyI")}/>}
+        {!mobile&&!c&&<QuickButton label="Фонарик" shortcut={keyLabel("KeyU")} icon={Flashlight} pressed={w.flashlight} onClick={toggleFlashlight}/>}
+        {w.pet&&<QuickButton label={"Питомец · "+w.pet.name+(w.pet.hp<55?" · "+Math.ceil(w.pet.hp)+"%":"")} shortcut={keyLabel("KeyH")} icon={PawPrint} onClick={petMenu}/>}
+        <QuickButton label="Пауза" shortcut="Esc" icon={Pause} onClick={()=>performAction("Escape")}/>
       </div>
       <div id="tip">
         {tip&&tip===seatHint() ? <button type="button" className="hud-seat-action"

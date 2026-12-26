@@ -10,7 +10,7 @@ interface Modal {
   buttons: Action[];
   form?: boolean | "keys";
   desktop?:ReactNode;
-  variant?: "inventory"|"loot";
+  variant?: "inventory"|"loot"|"journal";
 }
 interface UI {
   film?: { heading: string; subtitle: string; index: number; total: number; paused: boolean; remaining?:number };

@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
+import { X } from "lucide-react";
 import {
   frequencyText,
   hashField,
@@ -319,6 +320,7 @@ function CurrentFieldPanel({
             else cancel();
           }}
         >
+          <button type="button" className="dialog-close" aria-label="Закрыть окно" onClick={()=>confirm?setConfirm(false):cancel()}><X size={19} aria-hidden="true"/></button>
           <div className="field-label">{labels[puzzle.kind]}</div>
           <Dialog.Title>{puzzle.title}</Dialog.Title>
           <Dialog.Description>{puzzle.clue}</Dialog.Description>

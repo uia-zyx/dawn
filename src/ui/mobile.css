@@ -109,3 +109,32 @@
   .touch-device .touch-tools {gap:3px;}
   .touch-device .touch-tools button {width:44px;padding:3px;}
 }
+
+/* Compact controls preserve native touch actions and 44px safe targets. */
+.touch-device .touch-controls{--stick:clamp(104px,15vw,128px);--key:clamp(46px,6.5vw,56px);gap:5px;}
+.touch-controls button{border-color:#dbe5d149;background:#14201db3;box-shadow:0 1px 5px #0003;border-radius:9px;}
+.touch-tools{gap:4px;}.touch-tools button{height:44px;padding:3px;}.touch-tools button span{font-size:9px;}
+.touch-actions{gap:5px;}.touch-actions .touch-action span{font-size:9px;}
+.touch-device #hud{--touch-standing:calc(clamp(104px,15vw,128px) + 52px);}
+.touch-device #hud #stats .label{font-size:9px;}.touch-device #hud #stats .hud-detail-toggle{min-height:44px;}
+.touch-device #hud #message{top:25%;}.touch-device #hud #ammoPanel{bottom:calc(var(--touch-inset-b) + 117px);}
+.touch-device #hud #tip{bottom:calc(var(--touch-inset-b) + var(--touch-standing));}
+.touch-device #hud .hud-map-toggle{width:44px;min-width:44px;min-height:44px;}.touch-device #hud #gameClock{min-height:44px;}
+.touch-device #hud #hudRight{width:116px;}.touch-device #hud #mapPanel{width:82px;}
+.touch-extra{padding:7px;gap:5px;}.touch-extra .touch-help{font-size:11px;}
+@media (orientation:portrait) and (max-width:580px){
+ .touch-device .touch-controls{--stick:clamp(100px,29vw,122px);--key:clamp(46px,12.5vw,54px);gap:4px;}
+ .touch-device #hud{--touch-standing:calc(clamp(100px,29vw,122px) + 55px);}
+ .touch-device #hudTop{grid-template-columns:minmax(100px,132px) 1fr;}.touch-device #hud #ammoPanel{bottom:calc(var(--touch-inset-b) + 115px);}.touch-device #hud #message{top:30%;}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .touch-device .touch-controls{--stick:clamp(94px,27vh,110px);--key:48px;}.touch-device #hud #hudRight{width:116px;}.touch-device #hudTop{grid-template-columns:minmax(100px,132px) minmax(0,1fr) 116px;}.touch-device #hud{--touch-standing:calc(clamp(94px,27vh,110px) + 50px);}.touch-device #hud #tip{bottom:calc(var(--touch-inset-b) + 98px);}.touch-device #hud #ammoPanel{bottom:calc(var(--touch-inset-b) + 104px);}
+}
+@media(max-width:350px){.touch-device .touch-controls{--stick:94px;--key:44px;gap:3px;}.touch-actions,.touch-tools{gap:3px;}}
+
+/* Keep the objective in the top row, leaving the center unobstructed. */
+@media (orientation:portrait) and (max-width:580px){
+ .touch-device #hudTop{grid-template-columns:112px minmax(0,1fr) 116px;grid-template-areas:"stats score map";gap:4px;}
+ .touch-device #hud #score{max-width:100%;padding:4px 5px;align-self:start;}
+ .touch-device #hud #wave{font-size:11px;}
+}

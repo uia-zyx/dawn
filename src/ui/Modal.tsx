@@ -1,4 +1,5 @@
 import {ItemIcon} from "./ItemIcon";
+import {X} from "lucide-react";
 import { Bindings } from "./Bindings";
 import { balance } from "../config/balance";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -28,7 +29,7 @@ export function Modal() {
           id="modal"
           onPointerDownOutside={(e) => e.preventDefault()}
         >
-          {modal.variant&&<button type="button" className="bag-close" aria-label="Закрыть окно" onClick={close}>×</button>}
+          {world.state!=="dead"&&<button type="button" className={modal.variant==="inventory"||modal.variant==="loot"?"bag-close dialog-close":"dialog-close"} aria-label="Закрыть окно" onClick={close}><X size={19} aria-hidden="true"/></button>}
           <Dialog.Title>{modal.title}</Dialog.Title>
           <Dialog.Description>{modal.body}</Dialog.Description>
           {modal.form === "keys" ? (

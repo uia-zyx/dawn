@@ -108,6 +108,7 @@ export function journal() {
           ] as Action[])
         : []),
     ],
+    false,undefined,"journal",
   );
 }
 export function finish(name: string) {
