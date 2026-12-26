@@ -317,3 +317,11 @@
 
 #stats .hud-meter-name{min-width:0;flex:1;}
 #stats .hud-meter .label b{flex:none;}
+
+/* Grid's automatic min-content tracks must not escape the small stats card.
+   Long translated labels may ellipsize, but numeric values and bars never do. */
+#hud #stats{grid-template-columns:minmax(0,1fr);min-width:0;}
+#stats .hud-meter{grid-template-columns:minmax(0,1fr);width:100%;min-width:0;max-width:100%;}
+#stats .hud-meter .label,#stats .hud-meter .bar{width:100%;min-width:0;max-width:100%;}
+#stats .hud-meter-name{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#stats .hud-meter .label b{flex:0 0 auto;}
